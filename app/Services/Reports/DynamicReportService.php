@@ -1021,10 +1021,13 @@ class DynamicReportService
     {
         switch ($slug) {
             case 'closing-stock':
-                $query = ClosingStock::query()
+                $baseQuery = ClosingStock::query()
                     ->when($from && $to, function ($q) use ($from, $to) {
                         $q->where(function ($dq) use ($from, $to) {
-                            $dq->whereBetween('as_on_date', [$from, $to])
+                            $dq->where(function ($aq) use ($from, $to) {
+                                $aq->whereDate('as_on_date', '>=', $from)
+                                   ->whereDate('as_on_date', '<=', $to);
+                            })
                                ->orWhere(function ($sq) use ($from, $to) {
                                    $sq->whereNull('as_on_date')
                                       ->whereDate('created_at', '>=', $from)
@@ -1054,70 +1057,65 @@ class DynamicReportService
                                 ->orWhere('batch_no', 'like', "%{$search}%")
                                 ->orWhere('store_name', 'like', "%{$search}%");
                         });
-                    })
-                    ->orderBy('store_name')
-                    ->orderByDesc('closing_stock');
-
-                $paginator = $query->paginate($this->perPage)->withQueryString();
-
-                $rows = $paginator->through(fn ($item) => [
-                    'cells' => [
-                        '<strong>' . e($item->store_name ?: $item->store_id) . '</strong>',
-                        '<code>' . e($item->item_code) . '</code>',
-                        e($item->item_name),
-                        e($item->cat1_name ?: ($item->brand_name ?: '-')),
-                        e($item->cat2_name ?: '-'),
-                        e($item->cat3_name ?: '-'),
-                        e($item->isbn ?: '-'),
-                        '<span class="badge badge-light border">' . e($item->batch_no ?: 'Default') . '</span>',
-                        $item->expiry_date ? date('d M Y', strtotime($item->expiry_date)) : '-',
-                        $item->closing_stock > 0
-                            ? '<strong class="text-success">' . number_format($item->closing_stock) . '</strong>'
-                            : ($item->closing_stock < 0 ? '<strong class="text-danger">' . number_format($item->closing_stock) . '</strong>' : '<span class="text-muted">0</span>'),
-                        '₹ ' . number_format($item->net_cost, 2),
-                        $item->closing_stock_amount > 0
-                            ? '<strong>₹ ' . number_format($item->closing_stock_amount, 2) . '</strong>'
-                            : ($item->closing_stock_amount < 0 ? '<strong class="text-danger">₹ ' . number_format($item->closing_stock_amount, 2) . '</strong>' : '₹ 0.00'),
-                        '₹ ' . number_format($item->mrp, 2),
-                        e($item->hsn_code ?: '-'),
-                        strtolower($item->status) === 'active'
-                            ? '<span class="badge badge-success">Active</span>'
-                            : '<span class="badge badge-secondary">' . e($item->status) . '</span>'
-                    ]
-                ]);
-
-                // Filtered KPIs
-                $kpiQuery = ClosingStock::query()
-                    ->when($from && $to, function ($q) use ($from, $to) {
-                        $q->where(function ($dq) use ($from, $to) {
-                            $dq->whereBetween('as_on_date', [$from, $to])
-                               ->orWhere(function ($sq) use ($from, $to) {
-                                   $sq->whereNull('as_on_date')
-                                      ->whereDate('created_at', '>=', $from)
-                                      ->whereDate('created_at', '<=', $to);
-                               });
-                        });
-                    })
-                    ->when($branchId, function ($q) use ($branchId) {
-                        $branch = Branch::find($branchId);
-                        $branchName = $branch ? strtoupper(trim($branch->name)) : '';
-                        $q->where(function ($sub) use ($branchId, $branchName) {
-                            $sub->where('branch_id', $branchId)
-                                ->orWhere('store_id', (string) $branchId);
-                            if ($branchName !== '') {
-                                $sub->orWhere(DB::raw('UPPER(store_name)'), 'like', "%{$branchName}%");
-                            }
-                        });
                     });
 
-                $totalQty = (float) (clone $kpiQuery)->sum('closing_stock');
-                $totalValuation = (float) (clone $kpiQuery)->sum('closing_stock_amount');
-                $totalBatches = (clone $kpiQuery)->count();
-                $inStockBatches = (clone $kpiQuery)->where('closing_stock', '>', 0)->count();
+                $paginator = (clone $baseQuery)
+                    ->orderBy('store_name')
+                    ->orderByDesc('closing_stock')
+                    ->paginate($this->perPage)
+                    ->withQueryString();
+
+                $pageQty = 0.0;
+                $pageValuation = 0.0;
+                foreach ($paginator->getCollection() as $rowItem) {
+                    $qtyVal = (float) $rowItem->closing_stock;
+                    $costVal = (float) $rowItem->net_cost;
+                    $pageQty += $qtyVal;
+                    $pageValuation += round($qtyVal * $costVal, 2);
+                }
+
+                $rows = $paginator->through(function ($item) {
+                    $qtyVal = (float) $item->closing_stock;
+                    $netCost = (float) $item->net_cost;
+                    // Valuation strictly without GST: closing_stock * net_cost (net_cost is excl. GST)
+                    $valWithoutGst = round($qtyVal * $netCost, 2);
+
+                    return [
+                        'cells' => [
+                            '<strong>' . e($item->store_name ?: $item->store_id) . '</strong>',
+                            '<code>' . e($item->item_code) . '</code>',
+                            e($item->item_name),
+                            e($item->cat1_name ?: ($item->brand_name ?: '-')),
+                            e($item->cat2_name ?: '-'),
+                            e($item->cat3_name ?: '-'),
+                            e($item->isbn ?: '-'),
+                            '<span class="badge badge-light border">' . e($item->batch_no ?: 'Default') . '</span>',
+                            $item->expiry_date ? date('d M Y', strtotime($item->expiry_date)) : '-',
+                            $qtyVal > 0
+                                ? '<strong class="text-success">' . number_format($qtyVal) . '</strong>'
+                                : ($qtyVal < 0 ? '<strong class="text-danger">' . number_format($qtyVal) . '</strong>' : '<span class="text-muted">0</span>'),
+                            number_format($netCost, 2),
+                            $valWithoutGst > 0
+                                ? '<strong>' . number_format($valWithoutGst, 2) . '</strong>'
+                                : ($valWithoutGst < 0 ? '<strong class="text-danger">' . number_format($valWithoutGst, 2) . '</strong>' : '0.00'),
+                            number_format((float) $item->mrp, 2),
+                            e($item->hsn_code ?: '-'),
+                            strtolower($item->status) === 'active'
+                                ? '<span class="badge badge-success">Active</span>'
+                                : '<span class="badge badge-secondary">' . e($item->status) . '</span>'
+                        ]
+                    ];
+                });
+
+                // Filtered KPIs (matching search + branch + date filters)
+                $totalQty = (float) (clone $baseQuery)->sum('closing_stock');
+                $totalValuation = round((float) (clone $baseQuery)->selectRaw('COALESCE(SUM(closing_stock * net_cost), 0) as total_val')->value('total_val'), 2);
+                $totalBatches = (clone $baseQuery)->count();
+                $inStockBatches = (clone $baseQuery)->where('closing_stock', '>', 0)->count();
 
                 return [
                     'title' => 'Closing Stock Report (110204)',
-                    'subtitle' => 'TruePOS Branch-wise Closing Stock & Inventory Valuation with Batch, Category, Expiry & Cost Breakdown',
+                    'subtitle' => 'TruePOS Branch-wise Closing Stock & Inventory Valuation (Without GST) with Batch, Category, Expiry & Cost Breakdown',
                     'columns' => [
                         '#',
                         'Store / Branch',
@@ -1131,7 +1129,7 @@ class DynamicReportService
                         'Expiry Date',
                         'Closing Stock',
                         'Net Cost',
-                        'Valuation Amount',
+                        'Valuation Amount (Excl. GST)',
                         'MRP',
                         'HSN Code',
                         'Status'
@@ -1155,9 +1153,19 @@ class DynamicReportService
                         'text-center',
                     ],
                     'rows' => $rows,
+                    'closing_stock_totals' => [
+                        'page' => [
+                            'qty' => $pageQty,
+                            'valuation' => round($pageValuation, 2),
+                        ],
+                        'grand' => [
+                            'qty' => $totalQty,
+                            'valuation' => $totalValuation,
+                        ],
+                    ],
                     'kpis' => [
                         ['label' => 'Total Closing Stock', 'value' => number_format($totalQty) . ' Units', 'icon' => 'fas fa-boxes', 'color' => 'success'],
-                        ['label' => 'Total Valuation (Net Cost)', 'value' => '₹ ' . number_format($totalValuation, 2), 'icon' => 'fas fa-rupee-sign', 'color' => 'primary'],
+                        ['label' => 'Total Valuation (Excl. GST)', 'value' => number_format($totalValuation, 2), 'icon' => 'fas fa-calculator', 'color' => 'primary'],
                         ['label' => 'Total Catalog Batches', 'value' => number_format($totalBatches), 'icon' => 'fas fa-warehouse', 'color' => 'info'],
                         ['label' => 'In-Stock Batches', 'value' => number_format($inStockBatches), 'icon' => 'fas fa-check-circle', 'color' => 'warning'],
                     ],

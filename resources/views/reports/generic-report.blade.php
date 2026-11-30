@@ -298,6 +298,27 @@
                                 <td colspan="2"></td>
                             </tr>
                         </tfoot>
+                    @elseif (isset($closing_stock_totals) && isset($rows) && count($rows) > 0)
+                        <tfoot class="bg-light font-weight-bold border-top">
+                            <tr class="table-secondary">
+                                <td colspan="10" class="text-right text-dark font-weight-bold">
+                                    <i class="fas fa-file-alt text-secondary mr-1"></i> Page Total:
+                                </td>
+                                <td class="text-right text-dark">{{ number_format($closing_stock_totals['page']['qty']) }}</td>
+                                <td></td>
+                                <td class="text-right text-dark">{{ number_format($closing_stock_totals['page']['valuation'], 2) }}</td>
+                                <td colspan="3"></td>
+                            </tr>
+                            <tr class="bg-white border-top">
+                                <td colspan="10" class="text-right text-dark font-weight-bold" style="font-size: 0.95rem;">
+                                    <i class="fas fa-calculator text-primary mr-1"></i> Filtered Grand Total:
+                                </td>
+                                <td class="text-right text-dark font-weight-bold" style="font-size: 0.95rem;">{{ number_format($closing_stock_totals['grand']['qty']) }}</td>
+                                <td></td>
+                                <td class="text-right text-primary font-weight-bold" style="font-size: 0.95rem;">{{ number_format($closing_stock_totals['grand']['valuation'], 2) }}</td>
+                                <td colspan="3"></td>
+                            </tr>
+                        </tfoot>
                     @endif
                 </table>
             </div>
