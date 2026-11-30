@@ -1997,19 +1997,48 @@ class ReportController extends Controller
             $rows = $reportData['rows'] ?? [];
 
             $exportRows = [];
+            $numericColIndexes = [];
+            if ($module === 'closing-stock') {
+                foreach ($exportColumns as $idx => $cName) {
+                    if (in_array($cName, ['Closing Stock', 'Net Cost', 'Valuation Amount (Excl. GST)', 'MRP'], true)) {
+                        $numericColIndexes[$idx] = $cName;
+                    }
+                }
+            }
+
             foreach ($rows as $r) {
                 $cells = is_array($r) ? ($r['cells'] ?? []) : (is_object($r) ? ($r->cells ?? []) : []);
                 $rowClean = [];
+                $colPos = 0;
                 foreach ($columns as $cIdx => $colName) {
                     if ($colName === '#' || $colName === 'Action') {
                         continue;
                     }
                     $cellIdx = $hasHash ? ($cIdx - 1) : $cIdx;
                     $val = $cells[$cellIdx] ?? '';
-                    $valClean = html_entity_decode(strip_tags((string) $val), ENT_QUOTES, 'UTF-8');
-                    $rowClean[] = trim($valClean);
+                    $valClean = trim(html_entity_decode(strip_tags((string) $val), ENT_QUOTES, 'UTF-8'));
+                    if (isset($numericColIndexes[$colPos])) {
+                        $numStr = str_replace([',', '₹', ' '], '', $valClean);
+                        $valClean = is_numeric($numStr) ? (float) $numStr : $valClean;
+                    }
+                    $rowClean[] = $valClean;
+                    $colPos++;
                 }
                 $exportRows[] = $rowClean;
+            }
+
+            if ($module === 'closing-stock' && isset($reportData['closing_stock_totals']['grand'])) {
+                $grand = $reportData['closing_stock_totals']['grand'];
+                $totalRow = array_fill(0, count($exportColumns), '');
+                $totalRow[0] = 'Total';
+                foreach ($exportColumns as $idx => $cName) {
+                    if ($cName === 'Closing Stock') {
+                        $totalRow[$idx] = round((float) $grand['qty'], 3);
+                    } elseif ($cName === 'Valuation Amount (Excl. GST)') {
+                        $totalRow[$idx] = round((float) $grand['valuation'], 2);
+                    }
+                }
+                $exportRows[] = $totalRow;
             }
 
             return $this->exportQueryOrData(

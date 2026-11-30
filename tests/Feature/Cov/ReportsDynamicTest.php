@@ -478,7 +478,7 @@ class ReportsDynamicTest extends TestCase
         $r = $this->rpt('closing-stock');
         $this->assertCount(3, $this->texts($r));
         $this->assertSame('15 Units', $this->kpi($r, 'Total Closing Stock'));
-        $this->assertSame('₹ 560.00', $this->kpi($r, 'Total Valuation (Net Cost)'));
+        $this->assertSame('560.00', $this->kpi($r, 'Total Valuation (Excl. GST)'));
         $this->assertSame('3', $this->kpi($r, 'Total Catalog Batches'));
         $this->assertSame('2', $this->kpi($r, 'In-Stock Batches'));
 
@@ -488,12 +488,66 @@ class ReportsDynamicTest extends TestCase
         $this->assertStringContainsString('Dog Food', $rows[0]); // closing_stock desc within store
         $this->assertStringContainsString('Blocked', $rows[1]);
         $this->assertSame('8 Units', $this->kpi($r, 'Total Closing Stock'));
-        $this->assertSame('₹ 420.00', $this->kpi($r, 'Total Valuation (Net Cost)'));
+        $this->assertSame('420.00', $this->kpi($r, 'Total Valuation (Excl. GST)'));
         $this->assertSame('1', $this->kpi($r, 'In-Stock Batches'));
 
         $rows = $this->texts($this->rpt('closing-stock', ['search' => 'avian']));
         $this->assertCount(1, $rows);
         $this->assertStringContainsString('Bird Seed', $rows[0]);
+    }
+
+    public function test_closing_stock_without_gst_no_rupee_and_excel_totals(): void
+    {
+        $today = now()->toDateString();
+        ClosingStock::create([
+            'item_code' => '10896',
+            'item_name' => 'Snookie Blueberry Stick 100gm',
+            'store_name' => 'MAIN STORE',
+            'store_id' => (string) $this->b1->id,
+            'branch_id' => $this->b1->id,
+            'closing_stock' => 11,
+            'net_cost' => 142.37,
+            'mrp' => 280.00,
+            'closing_stock_amount' => 3080.00, // intentionally wrong MRP*qty to verify recalc
+            'as_on_date' => $today,
+            'status' => 'Active',
+            'batch_no' => 'B1',
+        ]);
+        ClosingStock::create([
+            'item_code' => '2996',
+            'item_name' => 'Sava Bonhans 30 Tab',
+            'store_name' => 'MAIN STORE',
+            'store_id' => (string) $this->b1->id,
+            'branch_id' => $this->b1->id,
+            'closing_stock' => 10,
+            'net_cost' => 295.71,
+            'mrp' => 431.25,
+            'closing_stock_amount' => 4312.50,
+            'as_on_date' => $today,
+            'status' => 'Active',
+            'batch_no' => 'B2',
+        ]);
+
+        $r = $this->actingAs($this->owner)->get("/reports/view/closing-stock?from={$today}&to={$today}&branch_id=all");
+        $r->assertOk();
+        $totals = $r->viewData('closing_stock_totals');
+        $this->assertEquals(21.0, $totals['grand']['qty'], 'Grand qty mismatch: ' . json_encode($totals));
+        $this->assertEquals(4523.17, $totals['grand']['valuation']);
+        $r->assertDontSee('₹');
+        $r->assertSee('1,566.07');
+        $r->assertSee('2,957.10');
+        $r->assertSee('4,523.17');
+
+        // Verify Excel export has no ₹, uses without-GST valuation, and includes bottom Total row
+        $exp = $this->actingAs($this->owner)->get("/reports/view/closing-stock?from={$today}&to={$today}&branch_id=all&export=excel");
+        $exp->assertOk();
+        $file = $exp->baseResponse->getFile();
+        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getPathname());
+        $sheet = $spreadsheet->getActiveSheet();
+        $this->assertSame(4, $sheet->getHighestRow()); // Header + 2 rows + Total row
+        $this->assertSame('Total', $sheet->getCell('A4')->getValue());
+        $this->assertEquals(21, $sheet->getCell('J4')->getValue());
+        $this->assertEquals(4523.17, $sheet->getCell('L4')->getValue());
     }
 
     public function test_itemwise_stock_statement_and_category_summary(): void
