@@ -1695,7 +1695,7 @@ class DynamicReportService
                     });
 
                     $expiredCount = ClosingStock::whereNotNull('expiry_date')->where('expiry_date', '<', date('Y-m-d'))->where('closing_stock', '>', 0)->count();
-                    $riskValuation = ClosingStock::whereNotNull('expiry_date')->where('expiry_date', '<=', date('Y-m-d', strtotime('+30 days')))->where('closing_stock', '>', 0)->sum('closing_stock_amount');
+                    $riskValuation = (float) ClosingStock::whereNotNull('expiry_date')->where('expiry_date', '<=', date('Y-m-d', strtotime('+30 days')))->where('closing_stock', '>', 0)->selectRaw('COALESCE(SUM(closing_stock * net_cost), 0) as v')->value('v');
                 } else {
                     $query = ItemStock::with(['item.brand', 'item.supplier', 'branch'])
                         ->where('quantity', '>', 0)
