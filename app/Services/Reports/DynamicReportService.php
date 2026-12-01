@@ -1114,8 +1114,8 @@ class DynamicReportService
                 $inStockBatches = (clone $baseQuery)->where('closing_stock', '>', 0)->count();
 
                 return [
-                    'title' => 'Closing Stock Report (110204)',
-                    'subtitle' => 'TruePOS Branch-wise Closing Stock & Inventory Valuation (Without GST) with Batch, Category, Expiry & Cost Breakdown',
+                    'title' => 'Closing Stock Report (Gofrugal Import Snapshot)',
+                    'subtitle' => 'Historical TruePOS/Gofrugal Batch-wise Closing Stock Snapshot (Excl. GST) — For Live Stock use Current Stock Branchwise',
                     'columns' => [
                         '#',
                         'Store / Branch',
