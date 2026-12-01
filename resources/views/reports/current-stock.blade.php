@@ -69,10 +69,6 @@
                     <label class="small font-weight-bold mb-1">Updated From</label>
                     <input type="date" name="from" value="{{ request('from') }}" class="form-control form-control-sm">
                 </div>
-                <div class="col-md-2 col-sm-6 mb-2">
-                    <label class="small font-weight-bold mb-1">Updated To</label>
-                    <input type="date" name="to" value="{{ request('to') }}" class="form-control form-control-sm">
-                </div>
                 <div class="col-md-4 col-sm-12 mb-2 d-flex">
                     <button type="submit" class="btn btn-primary btn-sm mr-1 flex-fill"><i class="fas fa-filter"></i> Apply</button>
                     <a href="{{ route('reports.current-stock') }}" class="btn btn-outline-secondary btn-sm mr-1"><i class="fas fa-undo"></i> Reset</a>
@@ -89,7 +85,7 @@
                         <th class="text-right">Cost Price</th>
                         <th class="text-right">Selling</th>
                         <th class="text-right">MRP</th>
-                        <th class="text-right">Value on Cost</th>
+                        <th class="text-right">Value on Cost (Excl. GST)</th>
                         <th class="text-right">Value on Selling</th>
                     </tr>
                 </thead>
@@ -118,7 +114,7 @@
                             <td class="text-right">₹ {{ number_format($cost, 2) }}</td>
                             <td class="text-right">₹ {{ number_format($sell, 2) }}</td>
                             <td class="text-right">₹ {{ number_format($mrp, 2) }}</td>
-                            <td class="text-right font-weight-bold">₹ {{ number_format($row->quantity * $cost, 2) }}</td>
+                            <td class="text-right font-weight-bold">{{ number_format($row->quantity * $cost, 2) }}</td>
                             <td class="text-right font-weight-bold text-primary">₹ {{ number_format($row->quantity * $sell, 2) }}</td>
                         </tr>
                     @empty
@@ -131,7 +127,7 @@
                             <td colspan="2" class="text-right font-weight-bold">Total Stock & Value (All Matching):</td>
                             <td class="text-right font-weight-bold text-success" style="font-size: 1.05rem;">{{ number_format((float) $totals->qty) }}</td>
                             <td colspan="3"></td>
-                            <td class="text-right font-weight-bold">₹ {{ number_format((float) $totals->cost_value, 2) }}</td>
+                            <td class="text-right font-weight-bold">{{ number_format((float) $totals->cost_value, 2) }}</td>
                             <td class="text-right font-weight-bold text-primary">₹ {{ number_format((float) $totals->sell_value, 2) }}</td>
                         </tr>
                     </tfoot>

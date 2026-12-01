@@ -592,21 +592,54 @@ class ReportController extends Controller
         }
 
         if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
+            $exportRows = [];
+            $sumQty = 0.0;
+            $sumCostVal = 0.0;
+            $sumSellVal = 0.0;
+
+            foreach ($query->orderBy('branch_id')->orderBy('item_stocks.id')->get() as $r) {
+                $qty = (float) $r->quantity;
+                $cost = (float) ($r->cost_price > 0 ? $r->cost_price : ($r->item?->cost_price ?? 0));
+                $sell = (float) ($r->sell_price > 0 ? $r->sell_price : ($r->item?->sell_price ?? 0));
+                $costVal = round($qty * $cost, 2);
+                $sellVal = round($qty * $sell, 2);
+
+                $sumQty += $qty;
+                $sumCostVal += $costVal;
+                $sumSellVal += $sellVal;
+
+                $exportRows[] = [
+                    $r->item?->item_code ?? '',
+                    $r->item?->name ?? '',
+                    $r->item?->brand?->name ?? '',
+                    $r->item?->supplier?->name ?? '',
+                    $r->item?->categoryValue?->name ?? '',
+                    $r->branch?->name ?? '',
+                    $qty,
+                    round($cost, 2),
+                    $costVal,
+                    round($sell, 2),
+                    $sellVal,
+                ];
+            }
+
+            $exportRows[] = [
+                'Total', '', '', '', '', '',
+                round($sumQty, 3),
+                '',
+                round($sumCostVal, 2),
+                '',
+                round($sumSellVal, 2),
+            ];
+
+            $cols = [
+                'Item Code', 'Item Name', 'Brand', 'Supplier', 'Category', 'Branch / Location',
+                'Stock Qty', 'Cost Price', 'Value on Cost (Excl. GST)', 'Selling Price', 'Selling Value',
+            ];
+
             return $this->exportQueryOrData(
-                $query->orderBy('branch_id')->orderBy('item_stocks.id'),
-                [
-                    'Item Code' => fn ($r) => $r->item?->item_code ?? '',
-                    'Item Name' => fn ($r) => $r->item?->name ?? '',
-                    'Brand' => fn ($r) => $r->item?->brand?->name ?? '',
-                    'Supplier' => fn ($r) => $r->item?->supplier?->name ?? '',
-                    'Category' => fn ($r) => $r->item?->categoryValue?->name ?? '',
-                    'Branch / Location' => fn ($r) => $r->branch?->name ?? '',
-                    'Stock Qty' => fn ($r) => (float) $r->quantity,
-                    'Cost Price' => fn ($r) => number_format((float) (($r->cost_price > 0 ? $r->cost_price : ($r->item?->cost_price ?? 0))), 2),
-                    'Cost Value' => fn ($r) => number_format((float) ($r->quantity * ($r->cost_price > 0 ? $r->cost_price : ($r->item?->cost_price ?? 0))), 2),
-                    'Selling Price' => fn ($r) => number_format((float) (($r->sell_price > 0 ? $r->sell_price : ($r->item?->sell_price ?? 0))), 2),
-                    'Selling Value' => fn ($r) => number_format((float) ($r->quantity * ($r->sell_price > 0 ? $r->sell_price : ($r->item?->sell_price ?? 0))), 2),
-                ],
+                $exportRows,
+                array_combine($cols, array_keys($cols)),
                 'current-stock-report_'.date('Y-m-d').'.xlsx',
                 null,
                 $request->query('export') === 'csv' ? 'csv' : 'excel'
