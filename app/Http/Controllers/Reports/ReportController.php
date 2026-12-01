@@ -27,6 +27,7 @@ use App\Models\SalesBillPayment;
 use App\Models\SalesOrder;
 use App\Models\SalesQuotation;
 use App\Models\SalesReturn;
+use App\Models\StockLedger;
 use App\Models\StockTransfer;
 use App\Models\Supplier;
 use App\Models\TenderType;
@@ -555,16 +556,24 @@ class ReportController extends Controller
         $search = $request->input('search');
         $itemCode = trim((string) $request->input('item_code'));
 
-        $query = ItemStock::with(['item.brand', 'item.supplier', 'branch'])
-            ->where('quantity', '>', 0);
+        $rawAsOn = trim((string) $request->input('as_on_date'));
+        $asOnDate = null;
+        if ($rawAsOn !== '') {
+            try {
+                $asOnDate = Carbon::parse($rawAsOn)->format('Y-m-d');
+            } catch (\Exception $e) {
+                $asOnDate = null;
+            }
+        }
+        $isHistoricalAsOn = $asOnDate !== null && $asOnDate < now()->format('Y-m-d');
+
+        $query = ItemStock::with(['item.brand', 'item.supplier', 'item.categoryValue', 'branch']);
+        if (! $isHistoricalAsOn) {
+            $query->where('quantity', '>', 0);
+        }
 
         if ($branchId) {
             $query->where('branch_id', $branchId);
-        }
-
-        if ($request->filled('from') || $request->filled('to')) {
-            $query->whereDate('item_stocks.updated_at', '>=', $from)
-                  ->whereDate('item_stocks.updated_at', '<=', $to);
         }
 
         if ($search) {
@@ -591,78 +600,140 @@ class ReportController extends Controller
             $query->whereHas('item', fn ($q) => $q->where('category_value_id', $categoryValueId));
         }
 
-        if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
-            $exportRows = [];
+        if ($isHistoricalAsOn) {
+            // Read-only historical rollback via StockLedger: qty(as_on) = live_qty - SUM(qty_in - qty_out after as_on)
+            $afterMap = StockLedger::whereDate('document_date', '>', $asOnDate)
+                ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+                ->groupBy('branch_id', 'item_id')
+                ->selectRaw('branch_id, item_id, SUM(qty_in - qty_out) as net_after')
+                ->get()
+                ->keyBy(fn ($r) => $r->branch_id . '_' . $r->item_id);
+
+            $allStocks = $query->orderBy('branch_id')->orderBy('item_stocks.id')->get();
+            $filtered = collect();
             $sumQty = 0.0;
             $sumCostVal = 0.0;
             $sumSellVal = 0.0;
+            $combinedStocks = [];
 
-            foreach ($query->orderBy('branch_id')->orderBy('item_stocks.id')->get() as $r) {
-                $qty = (float) $r->quantity;
-                $cost = (float) ($r->cost_price > 0 ? $r->cost_price : ($r->item?->cost_price ?? 0));
-                $sell = (float) ($r->sell_price > 0 ? $r->sell_price : ($r->item?->sell_price ?? 0));
-                $costVal = round($qty * $cost, 2);
-                $sellVal = round($qty * $sell, 2);
-
-                $sumQty += $qty;
-                $sumCostVal += $costVal;
-                $sumSellVal += $sellVal;
-
-                $exportRows[] = [
-                    $r->item?->item_code ?? '',
-                    $r->item?->name ?? '',
-                    $r->item?->brand?->name ?? '',
-                    $r->item?->supplier?->name ?? '',
-                    $r->item?->categoryValue?->name ?? '',
-                    $r->branch?->name ?? '',
-                    $qty,
-                    round($cost, 2),
-                    $costVal,
-                    round($sell, 2),
-                    $sellVal,
-                ];
+            foreach ($allStocks as $st) {
+                $k = $st->branch_id . '_' . $st->item_id;
+                $netAfter = isset($afterMap[$k]) ? (float) $afterMap[$k]->net_after : 0.0;
+                $histQty = round((float) $st->quantity - $netAfter, 3);
+                if ($histQty <= 0) {
+                    continue;
+                }
+                $st->quantity = $histQty;
+                $cost = (float) ($st->cost_price > 0 ? $st->cost_price : ($st->item?->cost_price ?? 0));
+                $sell = (float) ($st->sell_price > 0 ? $st->sell_price : ($st->item?->sell_price ?? 0));
+                $sumQty += $histQty;
+                $sumCostVal += ($histQty * $cost);
+                $sumSellVal += ($histQty * $sell);
+                $combinedStocks[$st->item_id] = ($combinedStocks[$st->item_id] ?? 0.0) + $histQty;
+                $filtered->push($st);
             }
 
-            $exportRows[] = [
-                'Total', '', '', '', '', '',
-                round($sumQty, 3),
-                '',
-                round($sumCostVal, 2),
-                '',
-                round($sumSellVal, 2),
-            ];
+            if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
+                return $this->exportCurrentStockCollection($filtered, 'current-stock-as-on-'.$asOnDate.'.xlsx', $request->query('export'));
+            }
 
-            $cols = [
-                'Item Code', 'Item Name', 'Brand', 'Supplier', 'Category', 'Branch / Location',
-                'Stock Qty', 'Cost Price', 'Value on Cost (Excl. GST)', 'Selling Price', 'Selling Value',
+            $totals = (object) [
+                'qty' => $sumQty,
+                'cost_value' => $sumCostVal,
+                'sell_value' => $sumSellVal,
             ];
-
-            return $this->exportQueryOrData(
-                $exportRows,
-                array_combine($cols, array_keys($cols)),
-                'current-stock-report_'.date('Y-m-d').'.xlsx',
-                null,
-                $request->query('export') === 'csv' ? 'csv' : 'excel'
+            $page = max(1, (int) $request->input('page', 1));
+            $perPage = 100;
+            $rows = new \Illuminate\Pagination\LengthAwarePaginator(
+                $filtered->forPage($page, $perPage)->values(),
+                $filtered->count(),
+                $perPage,
+                $page,
+                ['path' => $request->url(), 'query' => $request->query()]
             );
+        } else {
+            if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
+                return $this->exportCurrentStockCollection(
+                    $query->orderBy('branch_id')->orderBy('item_stocks.id')->get(),
+                    'current-stock-report_'.date('Y-m-d').'.xlsx',
+                    $request->query('export')
+                );
+            }
+
+            // Totals for the whole filtered set come from SQL; only one page of rows is loaded/rendered.
+            $totals = (clone $query)->join('items as ti', 'ti.id', '=', 'item_stocks.item_id')
+                ->selectRaw('COALESCE(SUM(item_stocks.quantity * COALESCE(NULLIF(item_stocks.cost_price,0), ti.cost_price, 0)),0) as cost_value, COALESCE(SUM(item_stocks.quantity * COALESCE(NULLIF(item_stocks.sell_price,0), ti.sell_price, 0)),0) as sell_value, COALESCE(SUM(item_stocks.quantity),0) as qty')->first();
+            $rows = $query->orderBy('branch_id')->orderBy('item_stocks.id')->paginate(100)->withQueryString();
+
+            // Calculate combined stocks across all branches per item for multi-branch view
+            $combinedStocks = ItemStock::where('quantity', '>', 0)
+                ->groupBy('item_id')
+                ->selectRaw('item_id, SUM(quantity) as total_combined_qty')
+                ->pluck('total_combined_qty', 'item_id');
         }
-
-        // Totals for the whole filtered set come from SQL; only one page of rows is loaded/rendered.
-        $totals = (clone $query)->join('items as ti', 'ti.id', '=', 'item_stocks.item_id')
-            ->selectRaw('COALESCE(SUM(item_stocks.quantity * COALESCE(NULLIF(item_stocks.cost_price,0), ti.cost_price, 0)),0) as cost_value, COALESCE(SUM(item_stocks.quantity * COALESCE(NULLIF(item_stocks.sell_price,0), ti.sell_price, 0)),0) as sell_value, COALESCE(SUM(item_stocks.quantity),0) as qty')->first();
-        $rows = $query->orderBy('branch_id')->orderBy('item_stocks.id')->paginate(100)->withQueryString();
-
-        // Calculate combined stocks across all branches per item for multi-branch view
-        $combinedStocks = ItemStock::where('quantity', '>', 0)
-            ->groupBy('item_id')
-            ->selectRaw('item_id, SUM(quantity) as total_combined_qty')
-            ->pluck('total_combined_qty', 'item_id');
 
         $branches = $this->getBranchesForUser();
         $brands = Brand::orderBy('name')->pluck('name', 'id');
         $suppliers = Supplier::orderBy('name')->pluck('name', 'id');
         $categories = ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id');
 
-        return view('reports.current-stock', compact('rows', 'totals', 'branchId', 'branches', 'brands', 'suppliers', 'categories', 'brandId', 'supplierId', 'categoryValueId', 'search', 'itemCode', 'from', 'to', 'combinedStocks'));
+        return view('reports.current-stock', compact('rows', 'totals', 'branchId', 'branches', 'brands', 'suppliers', 'categories', 'brandId', 'supplierId', 'categoryValueId', 'search', 'itemCode', 'from', 'to', 'combinedStocks', 'asOnDate', 'isHistoricalAsOn'));
+    }
+
+    private function exportCurrentStockCollection($collection, string $filename, ?string $exportType)
+    {
+        $exportRows = [];
+        $sumQty = 0.0;
+        $sumCostVal = 0.0;
+        $sumSellVal = 0.0;
+
+        foreach ($collection as $r) {
+            $qty = (float) $r->quantity;
+            $cost = (float) ($r->cost_price > 0 ? $r->cost_price : ($r->item?->cost_price ?? 0));
+            $sell = (float) ($r->sell_price > 0 ? $r->sell_price : ($r->item?->sell_price ?? 0));
+            $costVal = round($qty * $cost, 2);
+            $sellVal = round($qty * $sell, 2);
+
+            $sumQty += $qty;
+            $sumCostVal += $costVal;
+            $sumSellVal += $sellVal;
+
+            $exportRows[] = [
+                $r->item?->item_code ?? '',
+                $r->item?->name ?? '',
+                $r->item?->brand?->name ?? '',
+                $r->item?->supplier?->name ?? '',
+                $r->item?->categoryValue?->name ?? '',
+                $r->branch?->name ?? '',
+                $qty,
+                round($cost, 2),
+                $costVal,
+                round($sell, 2),
+                $sellVal,
+            ];
+        }
+
+        $exportRows[] = [
+            'Total', '', '', '', '', '',
+            round($sumQty, 3),
+            '',
+            round($sumCostVal, 2),
+            '',
+            round($sumSellVal, 2),
+        ];
+
+        $cols = [
+            'Item Code', 'Item Name', 'Brand', 'Supplier', 'Category', 'Branch / Location',
+            'Stock Qty', 'Cost Price', 'Value on Cost (Excl. GST)', 'Selling Price', 'Selling Value',
+        ];
+
+        return $this->exportQueryOrData(
+            $exportRows,
+            array_combine($cols, array_keys($cols)),
+            $filename,
+            null,
+            $exportType === 'csv' ? 'csv' : 'excel'
+        );
     }
 
     public function salesReturnSummary(Request $request)

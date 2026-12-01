@@ -291,6 +291,32 @@ class ReportsCoreTest extends TestCase
         $this->assertSame(['Food'], $r->viewData('categories')->values()->all());
     }
 
+    public function test_current_stock_as_on_date_historical_rollback(): void
+    {
+        $a = $this->item('Alpha', ['item_code' => 'AL1', 'cost_price' => 10, 'sell_price' => 20]);
+        // Live qty = 4, but 2 units were sold AFTER 2026-10-30 -> As On 2026-10-30 qty was 6!
+        ItemStock::create(['item_id' => $a->id, 'branch_id' => $this->b1->id, 'quantity' => 4, 'cost_price' => 10, 'sell_price' => 20]);
+        \App\Models\StockLedger::create([
+            'item_id' => $a->id,
+            'branch_id' => $this->b1->id,
+            'movement_type' => 'SALE',
+            'reference_type' => \App\Models\SalesBill::class,
+            'reference_id' => 1,
+            'qty_in' => 0,
+            'qty_out' => 2,
+            'unit_cost' => 10,
+            'document_date' => now()->toDateString(),
+            'posted_at' => now(),
+        ]);
+
+        $yesterday = now()->subDay()->toDateString();
+        $r = $this->get(route('reports.current-stock', ['as_on_date' => $yesterday]))->assertOk();
+        $this->assertTrue($r->viewData('isHistoricalAsOn'));
+        $t = $r->viewData('totals');
+        $this->assertEquals(6.0, (float) $t->qty);
+        $this->assertEquals(60.0, (float) $t->cost_value);
+    }
+
     public function test_reorder_report_thresholds_and_status_filters(): void
     {
         $brand = Brand::create(['name' => 'Acme', 'status' => true]);

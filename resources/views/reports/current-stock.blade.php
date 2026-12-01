@@ -66,8 +66,8 @@
                     </select>
                 </div>
                 <div class="col-md-2 col-sm-6 mb-2">
-                    <label class="small font-weight-bold mb-1">Updated From</label>
-                    <input type="date" name="from" value="{{ request('from') }}" class="form-control form-control-sm">
+                    <label class="small font-weight-bold mb-1">As On Date (CA / Historical)</label>
+                    <input type="date" name="as_on_date" value="{{ $asOnDate ?? request('as_on_date') }}" max="{{ date('Y-m-d') }}" class="form-control form-control-sm" title="Blank = Live Stock Today">
                 </div>
                 <div class="col-md-4 col-sm-12 mb-2 d-flex">
                     <button type="submit" class="btn btn-primary btn-sm mr-1 flex-fill"><i class="fas fa-filter"></i> Apply</button>
@@ -75,6 +75,13 @@
                     <button type="submit" name="export" value="excel" class="btn btn-success btn-sm font-weight-bold shadow-sm"><i class="fas fa-file-excel mr-1"></i> Export Excel</button>
                 </div>
             </form>
+
+            @if(!empty($isHistoricalAsOn))
+                <div class="alert alert-info py-2 px-3 small mb-3">
+                    <i class="fas fa-history mr-1"></i>
+                    Showing <strong>As On Date Stock Valuation</strong> as of <strong>{{ \Carbon\Carbon::parse($asOnDate)->format('d-m-Y') }}</strong> (calculated read-only from Stock Ledger).
+                </div>
+            @endif
 
             <table id="current-stock-table" class="table table-sm table-striped table-hover">
                 <thead class="bg-light">
