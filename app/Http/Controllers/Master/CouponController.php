@@ -161,7 +161,7 @@ class CouponController extends Controller
             'max_discount_cap' => ['nullable', 'numeric', 'min:0'],
             'min_bill_amount' => ['nullable', 'numeric', 'min:0'],
             'channel' => ['required', Rule::in(['retail', 'spa', 'both'])],
-            'trigger_type' => ['required', Rule::in(['manual', 'first_visit', 'second_visit', 'spa_cross_sell', 'followup_cycle'])],
+            'trigger_type' => ['required', Rule::in(['manual', 'first_visit', 'second_visit', 'spa_cross_sell', 'followup_cycle', 'inactive_winback', 'pet_birthday'])],
             'trigger_min_bill' => ['nullable', 'numeric', 'min:0'],
             'target_followup_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'valid_days' => ['required', 'integer', 'min:1', 'max:365'],

@@ -236,7 +236,7 @@ class CouponService
         ]);
     }
 
-    public function renderWhatsAppMessage(CustomerCoupon $customerCoupon): string
+    public function renderWhatsAppMessage(CustomerCoupon $customerCoupon, ?string $petName = null): string
     {
         $customerCoupon->loadMissing(['coupon', 'customer']);
         $coupon = $customerCoupon->coupon;
@@ -250,11 +250,13 @@ class CouponService
         $minBill = (float) ($coupon?->min_bill_amount ?? 0);
         $minBillStr = $minBill > 0 ? 'Rs. '.number_format($minBill, 0) : 'any amount';
         $expiryStr = $customerCoupon->expires_at ? $customerCoupon->expires_at->format('d M Y') : 'No Expiry';
+        $resolvedPet = $petName ?: ($customer?->pets()->value('name') ?: 'your pet');
 
         return str_replace(
-            ['{customer_name}', '{coupon_code}', '{discount}', '{min_bill}', '{expiry_date}'],
+            ['{customer_name}', '{pet_name}', '{coupon_code}', '{discount}', '{min_bill}', '{expiry_date}'],
             [
                 $customer?->name ?? 'Pet Parent',
+                $resolvedPet,
                 $customerCoupon->unique_code,
                 $coupon ? $coupon->formattedDiscount() : '',
                 $minBillStr,
@@ -264,7 +266,7 @@ class CouponService
         );
     }
 
-    public function sendCouponWhatsApp(CustomerCoupon $customerCoupon): array
+    public function sendCouponWhatsApp(CustomerCoupon $customerCoupon, ?string $petName = null): array
     {
         $customerCoupon->loadMissing(['coupon', 'customer']);
         $customer = $customerCoupon->customer;
@@ -281,7 +283,7 @@ class CouponService
             return ['success' => false, 'error' => 'Invalid phone number'];
         }
 
-        $message = $this->renderWhatsAppMessage($customerCoupon);
+        $message = $this->renderWhatsAppMessage($customerCoupon, $petName);
         $res = $wa->sendTextMessage($phone, $message);
 
         if ($res['success'] ?? false) {

@@ -263,4 +263,67 @@ class CouponAndRewardSystemTest extends TestCase
         $this->expectException(ValidationException::class);
         $svc->calculateDiscount($cc, $this->custA->id, $lines, 'retail', 0, $branch2->id);
     }
+
+    public function test_inactive_winback_and_pet_birthday_reminders_fire_without_duplicates(): void
+    {
+        Http::fake();
+
+        // Inactive customer (last bill 65 days ago)
+        SalesBill::create([
+            'bill_number' => 'SI-OLD-1',
+            'bill_date' => now()->subDays(65),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1200,
+            'status' => 'Posted',
+        ]);
+
+        // Pet whose birthday is today
+        \App\Models\CustomerPet::create([
+            'customer_id' => $this->custB->id,
+            'name' => 'Bruno',
+            'birth_date' => now()->format('d-m-') . '2022',
+        ]);
+
+        $winback = Coupon::create([
+            'name' => 'WinBack 200',
+            'code_prefix' => 'MISSYOU',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 200,
+            'min_bill_amount' => 1000,
+            'channel' => 'both',
+            'trigger_type' => 'inactive_winback',
+            'target_followup_days' => 60,
+            'valid_days' => 20,
+            'is_active' => true,
+        ]);
+
+        $bday = Coupon::create([
+            'name' => 'Pet Birthday Treat',
+            'code_prefix' => 'BDAY',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 150,
+            'min_bill_amount' => 500,
+            'channel' => 'both',
+            'trigger_type' => 'pet_birthday',
+            'valid_days' => 10,
+            'whatsapp_template' => 'Happy Birthday {pet_name}! Use {coupon_code} for {discount} off.',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('coupons:send-refill-reminders')->assertExitCode(0);
+
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $winback->id)->where('customer_id', $this->custA->id)->count());
+        $bdayCc = CustomerCoupon::where('coupon_id', $bday->id)->where('customer_id', $this->custB->id)->first();
+        $this->assertNotNull($bdayCc);
+        $this->assertStringContainsString('Happy Birthday Bruno!', app(CouponService::class)->renderWhatsAppMessage($bdayCc, 'Bruno'));
+
+        // Running again same day must not issue duplicates
+        $this->artisan('coupons:send-refill-reminders')->assertExitCode(0);
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $winback->id)->where('customer_id', $this->custA->id)->count());
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $bday->id)->where('customer_id', $this->custB->id)->count());
+    }
 }

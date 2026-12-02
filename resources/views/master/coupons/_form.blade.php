@@ -80,6 +80,8 @@
                 'second_visit' => '2nd Visit Comeback (After 1st Bill)',
                 'spa_cross_sell' => 'Retail ↔ Spa Cross-Sell',
                 'followup_cycle' => '30 / 45 Day Refill Cycle',
+                'inactive_winback' => '60+ Days Inactive Win-Back',
+                'pet_birthday' => 'Pet Birthday Wish + Offer',
             ] as $k => $lbl)
                 <option value="{{ $k }}" @selected(old('trigger_type', $coupon->trigger_type ?? 'manual') === $k)>{{ $lbl }}</option>
             @endforeach
@@ -152,7 +154,7 @@
 <div class="form-group">
     <label class="font-weight-bold">WhatsApp Message Template</label>
     <textarea name="whatsapp_template" rows="3" class="form-control" placeholder="Hi {customer_name}! Use code {coupon_code} for {discount} OFF on bills above {min_bill}. Valid till {expiry_date}.">{{ old('whatsapp_template', $coupon->whatsapp_template ?? '') }}</textarea>
-    <small class="text-muted">Placeholders: <code>{customer_name}</code>, <code>{coupon_code}</code>, <code>{discount}</code>, <code>{min_bill}</code>, <code>{expiry_date}</code></small>
+    <small class="text-muted">Placeholders: <code>{customer_name}</code>, <code>{pet_name}</code>, <code>{coupon_code}</code>, <code>{discount}</code>, <code>{min_bill}</code>, <code>{expiry_date}</code></small>
 </div>
 
 <div class="row mb-3">
