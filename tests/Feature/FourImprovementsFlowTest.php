@@ -266,8 +266,8 @@ class FourImprovementsFlowTest extends TestCase
             'mobile' => '9876501234',
             'status' => 1,
             'addresses' => [
-                ['label' => 'Home', 'address_line' => '101 Motera Road', 'pincode' => '380005', 'is_primary' => 1],
-                ['label' => 'Office', 'address_line' => '502 Satellite Plaza', 'pincode' => '380015', 'is_primary' => 0],
+                ['address_type' => 'Home', 'address_line' => '101 Motera Road', 'postal_code' => '380005', 'is_primary' => 1],
+                ['address_type' => 'Office', 'address_line' => '502 Satellite Plaza', 'postal_code' => '380015', 'is_primary' => 0],
             ],
         ]);
 

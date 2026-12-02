@@ -2785,16 +2785,21 @@
         const isPrimary = addrData ? Boolean(addrData.is_primary) : isFirst;
         const areaOptions = $('#posCust_area_id').html() || '<option value="">Select an area</option>';
 
+        const rowType = String(addrData?.address_type || addrData?.type || addrData?.label || (isFirst ? 'Home' : 'Other')).replace(/"/g, '&quot;');
+        const rowLine = String(addrData?.address_line || addrData?.line || '').replace(/"/g, '&quot;');
+        const rowPostal = String(addrData?.postal_code || addrData?.pincode || '').replace(/"/g, '&quot;');
+        const rowMap = String(addrData?.google_map_link || '').replace(/"/g, '&quot;');
+
         const rowHtml = `
             <div class="pos-address-row border rounded p-2 mb-2 bg-light" data-index="${idx}">
                 <input type="hidden" name="addresses[${idx}][id]" value="${addrData?.id || ''}">
                 <input type="hidden" name="addresses[${idx}][_delete]" class="pos-addr-delete-flag" value="0">
                 <div class="form-row align-items-center mb-1">
                     <div class="col-md-3">
-                        <input type="text" name="addresses[${idx}][label]" class="form-control form-control-sm" placeholder="Label (Home/Office)" value="${String(addrData?.label || (isFirst ? 'Home' : '')).replace(/"/g, '&quot;')}">
+                        <input type="text" name="addresses[${idx}][address_type]" class="form-control form-control-sm" placeholder="Type (Home/Office)" value="${rowType}">
                     </div>
                     <div class="col-md-6">
-                        <input type="text" name="addresses[${idx}][address_line]" class="form-control form-control-sm" placeholder="Full delivery address *" value="${String(addrData?.address_line || '').replace(/"/g, '&quot;')}">
+                        <input type="text" name="addresses[${idx}][address_line]" class="form-control form-control-sm" placeholder="Full delivery address *" value="${rowLine}">
                     </div>
                     <div class="col-md-3 d-flex justify-content-between align-items-center">
                         <label class="mb-0 small font-weight-bold text-primary" style="cursor:pointer;">
@@ -2810,10 +2815,10 @@
                         <select name="addresses[${idx}][area_id]" class="form-control form-control-sm pos-addr-area-select">${areaOptions}</select>
                     </div>
                     <div class="col-md-3">
-                        <input type="text" name="addresses[${idx}][pincode]" class="form-control form-control-sm" placeholder="Pincode" value="${String(addrData?.pincode || '').replace(/"/g, '&quot;')}">
+                        <input type="text" name="addresses[${idx}][postal_code]" class="form-control form-control-sm" placeholder="Pincode" value="${rowPostal}">
                     </div>
                     <div class="col-md-5">
-                        <input type="url" name="addresses[${idx}][google_map_link]" class="form-control form-control-sm" placeholder="Google Map Link (optional)" value="${String(addrData?.google_map_link || '').replace(/"/g, '&quot;')}">
+                        <input type="url" name="addresses[${idx}][google_map_link]" class="form-control form-control-sm" placeholder="Google Map Link (optional)" value="${rowMap}">
                     </div>
                 </div>
             </div>
@@ -3472,12 +3477,15 @@
                 let addrOptsHtml = '';
                 addresses.forEach(function (a) {
                     const isPrim = Boolean(a.is_primary);
-                    const typeLabel = a.type || 'Home';
-                    const areaPart = a.area ? ` - ${a.area}` : '';
+                    const typeLabel = a.type || a.address_type || 'Home';
+                    const lineText = a.line || a.address_line || '';
+                    const areaName = a.area || a.area_name || '';
+                    const formattedText = a.formatted || a.formatted_address || lineText;
+                    const areaPart = areaName ? ` - ${areaName}` : '';
                     const defaultTag = isPrim ? ' (Default)' : '';
                     const mapLink = a.google_map_link || customer.google_map_link || '';
-                    addrOptsHtml += `<option value="${a.id}" data-type="${escapeHtml(typeLabel)}" data-formatted="${escapeHtml(a.formatted || a.line || '')}" data-state="${escapeHtml(a.state || 'Gujarat')}" data-map-link="${escapeHtml(mapLink)}" ${isPrim ? 'selected' : ''}>
-                        [${escapeHtml(typeLabel)}] ${escapeHtml(a.line || a.area || 'Address')}${escapeHtml(areaPart)}${defaultTag}
+                    addrOptsHtml += `<option value="${a.id}" data-type="${escapeHtml(typeLabel)}" data-formatted="${escapeHtml(formattedText)}" data-state="${escapeHtml(a.state || 'Gujarat')}" data-map-link="${escapeHtml(mapLink)}" ${isPrim ? 'selected' : ''}>
+                        [${escapeHtml(typeLabel)}] ${escapeHtml(lineText || areaName || 'Address')}${escapeHtml(areaPart)}${defaultTag}
                     </option>`;
                 });
                 $addrSelect.html(addrOptsHtml);
@@ -3485,8 +3493,8 @@
                 const activeAddr = addresses.find(a => a.is_primary) || addresses[0];
                 state.customer_address_id = activeAddr ? activeAddr.id : null;
                 if (activeAddr) {
-                    $addrBadge.text(activeAddr.type || 'Home');
-                    $addrPreview.html(`<i class="fas fa-map-marker-alt text-danger mr-1"></i> ${escapeHtml(activeAddr.formatted || activeAddr.line || '')}`);
+                    $addrBadge.text(activeAddr.type || activeAddr.address_type || 'Home');
+                    $addrPreview.html(`<i class="fas fa-map-marker-alt text-danger mr-1"></i> ${escapeHtml(activeAddr.formatted || activeAddr.formatted_address || activeAddr.line || activeAddr.address_line || '')}`);
                     updateMapButton(activeAddr.google_map_link || customer.google_map_link);
                 } else {
                     updateMapButton(customer.google_map_link);
@@ -3737,10 +3745,10 @@
                     addresses.forEach(addr => addPosAddressRow(addr));
                 } else if (c.address1) {
                     addPosAddressRow({
-                        label: 'Home',
+                        address_type: 'Home',
                         address_line: c.address1,
                         area_id: c.area_id || '',
-                        pincode: c.postal_code || '',
+                        postal_code: c.postal_code || '',
                         google_map_link: c.google_map_link || '',
                         is_primary: true
                     });

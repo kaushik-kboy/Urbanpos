@@ -63,16 +63,16 @@ class SyncCustomerToFollowUpJob implements ShouldQueue
         $streetAddress = trim((string) ($primaryAddress?->address_line ?: $customer->address1 ?: ''));
         $city = trim((string) ($customer->city ?? ''));
         $state = trim((string) ($customer->state ?? ''));
-        $postalCode = trim((string) ($primaryAddress?->pincode ?: $customer->postal_code ?: ''));
-        $areaName = trim((string) ($primaryAddress?->area?->name ?: $customer->area?->name ?: ''));
+        $postalCode = trim((string) ($primaryAddress?->postal_code ?: $customer->postal_code ?: ''));
+        $areaName = trim((string) ($primaryAddress?->area?->name ?: $primaryAddress?->area_name ?: $customer->area?->name ?: ''));
         $googleMapLink = trim((string) ($primaryAddress?->google_map_link ?: $customer->google_map_link ?: ''));
 
         $addresses = $customer->addresses->map(fn ($addr) => [
             'id' => $addr->id,
-            'label' => $addr->label,
+            'address_type' => $addr->address_type ?: 'Home',
             'address_line' => $addr->address_line,
-            'area' => $addr->area?->name,
-            'pincode' => $addr->pincode,
+            'area' => $addr->area_name ?: $addr->area?->name,
+            'postal_code' => $addr->postal_code,
             'google_map_link' => $addr->google_map_link,
             'is_primary' => (bool) $addr->is_primary,
         ])->values()->all();
