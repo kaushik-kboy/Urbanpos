@@ -221,4 +221,55 @@ class ObservationExpiryAndBranchBatchesTest extends TestCase
         $this->assertSame('SAT-1', $satellite['batches'][0]['batch_no']);
         $this->assertEquals(12.0, (float) $satellite['batches'][0]['remaining_qty']);
     }
+
+    public function test_unbatched_expiry_check_does_not_overwrite_distinct_named_batches(): void
+    {
+        DB::table('closing_stocks')->insert([
+            [
+                'branch_id' => $this->motera->id,
+                'item_id' => $this->item->id,
+                'item_code' => 'RC001',
+                'item_name' => $this->item->name,
+                'batch_no' => 'BATCH-A',
+                'expiry_date' => '2026-08-01',
+                'mrp' => 900,
+                'net_cost' => 500,
+                'closing_stock' => 10,
+                'as_on_date' => now()->toDateString(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'branch_id' => $this->motera->id,
+                'item_id' => $this->item->id,
+                'item_code' => 'RC001',
+                'item_name' => $this->item->name,
+                'batch_no' => 'BATCH-B',
+                'expiry_date' => '2027-09-01',
+                'mrp' => 900,
+                'net_cost' => 500,
+                'closing_stock' => 15,
+                'as_on_date' => now()->toDateString(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        Sanctum::actingAs($this->staff, ['*']);
+        $sub = $this->postJson('/api/v1/observations', [
+            'type' => 'expiry_check',
+            'item_id' => $this->item->id,
+            'branch_id' => $this->motera->id,
+            'exp_date_observed' => '2028-01-01',
+            'idempotency_key' => 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+        ])->assertStatus(201);
+
+        Sanctum::actingAs($this->manager, ['*']);
+        $this->postJson("/api/v1/observations/{$sub->json('data.id')}/approve", [])->assertOk();
+
+        $expA = substr((string) DB::table('closing_stocks')->where('batch_no', 'BATCH-A')->value('expiry_date'), 0, 10);
+        $expB = substr((string) DB::table('closing_stocks')->where('batch_no', 'BATCH-B')->value('expiry_date'), 0, 10);
+        $this->assertSame('2026-08-01', $expA);
+        $this->assertSame('2027-09-01', $expB);
+    }
 }

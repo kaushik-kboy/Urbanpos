@@ -123,7 +123,16 @@
                                     </a>
 
                                     @if ($o['type'] === 'stock_count')
-                                        <button type="button" class="btn btn-xs btn-success" onclick="openApproveModal('{{ route('inventory.stock-verification.approve', $o['id']) }}', '{{ addslashes($o['item_name']) }}', '{{ $o['item_code'] }}', '{{ $physInt ?? 0 }}', '{{ $sysInt ?? 0 }}', '{{ $varInt ?? 0 }}', '{{ $o['exp_date_observed'] ?? '' }}')">
+                                        <button type="button"
+                                            class="btn btn-xs btn-success"
+                                            data-action="{{ route('inventory.stock-verification.approve', $o['id']) }}"
+                                            data-item="{{ $o['item_name'] ?? '' }}"
+                                            data-code="{{ $o['item_code'] ?? '' }}"
+                                            data-phys="{{ $physInt ?? 0 }}"
+                                            data-sys="{{ $sysInt ?? 0 }}"
+                                            data-var="{{ $varInt ?? 0 }}"
+                                            data-exp="{{ $o['exp_date_observed'] ?? '' }}"
+                                            onclick="openApproveModal(this.dataset.action, this.dataset.item, this.dataset.code, this.dataset.phys, this.dataset.sys, this.dataset.var, this.dataset.exp)">
                                             <i class="fas fa-check mr-1"></i> Approve
                                         </button>
                                     @else

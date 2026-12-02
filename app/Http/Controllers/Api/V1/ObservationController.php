@@ -816,6 +816,19 @@ class ObservationController extends Controller
             }
         }
 
+        $applyBatchScope = function ($query, string $batchCol, string $expCol) use ($targetBatchNo, $oldExpFromLabel): void {
+            if ($targetBatchNo !== null) {
+                $query->where($batchCol, $targetBatchNo);
+            } elseif ($oldExpFromLabel !== null) {
+                $query->whereDate($expCol, $oldExpFromLabel);
+            } else {
+                // Only update unbatched rows when no batch was specified and multiple batches exist
+                $query->where(function ($q) use ($batchCol) {
+                    $q->whereNull($batchCol)->orWhereRaw("TRIM({$batchCol}) = ''");
+                });
+            }
+        };
+
         // 1. Purchase Invoice Items (this branch)
         if (Schema::hasTable('purchase_invoice_items') && Schema::hasTable('purchase_invoices')) {
             $piQuery = DB::table('purchase_invoice_items as pii')
@@ -823,15 +836,15 @@ class ObservationController extends Controller
                 ->where('pi.branch_id', $branchId)
                 ->where('pii.item_id', $itemId);
 
-            if ($targetBatchNo !== null) {
-                $piQuery->where('pii.batch_no', $targetBatchNo);
-            } elseif ($oldExpFromLabel !== null) {
-                $piQuery->whereDate('pii.exp_date', $oldExpFromLabel);
-            } elseif (str_starts_with($rawBatch, 'Lot #')) {
+            if ($targetBatchNo === null && $oldExpFromLabel === null && str_starts_with($rawBatch, 'Lot #')) {
                 $lotId = (int) substr($rawBatch, 5);
                 if ($lotId > 0) {
                     $piQuery->where('pii.id', $lotId);
+                } else {
+                    $applyBatchScope($piQuery, 'pii.batch_no', 'pii.exp_date');
                 }
+            } else {
+                $applyBatchScope($piQuery, 'pii.batch_no', 'pii.exp_date');
             }
 
             $piIds = $piQuery->pluck('pii.id');
@@ -853,12 +866,7 @@ class ObservationController extends Controller
                     }
                 });
 
-            if ($targetBatchNo !== null) {
-                $csQuery->where('batch_no', $targetBatchNo);
-            } elseif ($oldExpFromLabel !== null) {
-                $csQuery->whereDate('expiry_date', $oldExpFromLabel);
-            }
-
+            $applyBatchScope($csQuery, 'batch_no', 'expiry_date');
             $csQuery->update(['expiry_date' => $newExpDate]);
         }
 
@@ -869,11 +877,7 @@ class ObservationController extends Controller
                 ->where('os.branch_id', $branchId)
                 ->where('osi.item_id', $itemId);
 
-            if ($targetBatchNo !== null) {
-                $osiQuery->where('osi.batch_no', $targetBatchNo);
-            } elseif ($oldExpFromLabel !== null) {
-                $osiQuery->whereDate('osi.exp_date', $oldExpFromLabel);
-            }
+            $applyBatchScope($osiQuery, 'osi.batch_no', 'osi.exp_date');
 
             $osiIds = $osiQuery->pluck('osi.id');
             if ($osiIds->isNotEmpty()) {
@@ -891,11 +895,7 @@ class ObservationController extends Controller
                 ->where('st.status', 'Received')
                 ->where('sti.item_id', $itemId);
 
-            if ($targetBatchNo !== null) {
-                $stiQuery->where('sti.batch_no', $targetBatchNo);
-            } elseif ($oldExpFromLabel !== null) {
-                $stiQuery->whereDate('sti.exp_date', $oldExpFromLabel);
-            }
+            $applyBatchScope($stiQuery, 'sti.batch_no', 'sti.exp_date');
 
             $stiIds = $stiQuery->pluck('sti.id');
             if ($stiIds->isNotEmpty()) {
@@ -911,12 +911,7 @@ class ObservationController extends Controller
                 ->where('branch_id', $branchId)
                 ->where('item_id', $itemId);
 
-            if ($targetBatchNo !== null) {
-                $slQuery->where('batch_no', $targetBatchNo);
-            } elseif ($oldExpFromLabel !== null) {
-                $slQuery->whereDate('exp_date', $oldExpFromLabel);
-            }
-
+            $applyBatchScope($slQuery, 'batch_no', 'exp_date');
             $slQuery->update(['exp_date' => $newExpDate]);
         }
     }
