@@ -2777,48 +2777,95 @@
     let posPetIndex = 0;
     let posAddressIndex = 0;
 
+    function refreshPosAddressCardChrome() {
+        const $visibleRows = $('#pos-cust-address-rows .pos-address-row').filter(function () {
+            return $(this).find('.pos-addr-delete-flag').val() !== '1';
+        });
+        $('#pos-addr-count-badge').text($visibleRows.length);
+        $visibleRows.each(function (i) {
+            $(this).find('.pos-addr-idx-label').text('#' + (i + 1));
+        });
+    }
+
     function addPosAddressRow(addrData = null) {
         const container = document.getElementById('pos-cust-address-rows');
         if (!container) return;
         const idx = posAddressIndex++;
-        const isFirst = container.querySelectorAll('.pos-address-row').length === 0;
+        const visibleCount = $('#pos-cust-address-rows .pos-address-row').filter(function () {
+            return $(this).find('.pos-addr-delete-flag').val() !== '1';
+        }).length;
+        const isFirst = visibleCount === 0;
         const isPrimary = addrData ? Boolean(addrData.is_primary) : isFirst;
-        const areaOptions = $('#posCust_area_id').html() || '<option value="">Select an area</option>';
+        const areaOptions = $('#posCust_area_id').html() || '<option value="">-- Select Area --</option>';
 
-        const rowType = String(addrData?.address_type || addrData?.type || addrData?.label || (isFirst ? 'Home' : 'Other')).replace(/"/g, '&quot;');
-        const rowLine = String(addrData?.address_line || addrData?.line || '').replace(/"/g, '&quot;');
-        const rowPostal = String(addrData?.postal_code || addrData?.pincode || '').replace(/"/g, '&quot;');
-        const rowMap = String(addrData?.google_map_link || '').replace(/"/g, '&quot;');
+        const rowType = String(addrData?.address_type || addrData?.type || addrData?.label || (isFirst ? 'Home' : 'Office'));
+        const rowLine = escapeHtml(addrData?.address_line || addrData?.line || '');
+        const rowState = escapeHtml(addrData?.state || 'Gujarat');
+        const rowCity = escapeHtml(addrData?.city || 'Ahmedabad');
+        const rowPostal = escapeHtml(addrData?.postal_code || addrData?.pincode || '');
+        const rowLandmark = escapeHtml(addrData?.landmark || '');
+        const rowMap = escapeHtml(addrData?.google_map_link || '');
+
+        const types = ['Home', 'Office', 'Shop', 'Warehouse', 'Farmhouse', 'Clinic', 'Other'];
+        if (rowType && !types.includes(rowType)) {
+            types.push(rowType);
+        }
+        const typeOptionsHtml = types.map(t => `<option value="${escapeHtml(t)}" ${t === rowType ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
 
         const rowHtml = `
-            <div class="pos-address-row border rounded p-2 mb-2 bg-light" data-index="${idx}">
+            <div class="pos-address-row card mb-3 border shadow-sm" data-index="${idx}">
                 <input type="hidden" name="addresses[${idx}][id]" value="${addrData?.id || ''}">
                 <input type="hidden" name="addresses[${idx}][_delete]" class="pos-addr-delete-flag" value="0">
-                <div class="form-row align-items-center mb-1">
-                    <div class="col-md-3">
-                        <input type="text" name="addresses[${idx}][address_type]" class="form-control form-control-sm" placeholder="Type (Home/Office)" value="${rowType}">
+                <input type="hidden" name="addresses[${idx}][is_primary]" class="pos-addr-is-primary-hidden" value="${isPrimary ? '1' : '0'}">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center py-2 px-3">
+                    <div class="d-flex align-items-center">
+                        <span class="badge badge-info mr-2 pos-addr-idx-label">#${visibleCount + 1}</span>
+                        <div class="custom-control custom-radio">
+                            <input type="radio" id="pos_primary_addr_${idx}" name="pos_primary_address_radio" value="${idx}" class="custom-control-input pos-addr-primary-radio" ${isPrimary ? 'checked' : ''}>
+                            <label class="custom-control-label small font-weight-bold text-dark" for="pos_primary_addr_${idx}" style="cursor:pointer;">Default / Primary Address</label>
+                        </div>
                     </div>
-                    <div class="col-md-6">
-                        <input type="text" name="addresses[${idx}][address_line]" class="form-control form-control-sm" placeholder="Full delivery address *" value="${rowLine}">
-                    </div>
-                    <div class="col-md-3 d-flex justify-content-between align-items-center">
-                        <label class="mb-0 small font-weight-bold text-primary" style="cursor:pointer;">
-                            <input type="checkbox" name="addresses[${idx}][is_primary]" value="1" class="pos-addr-primary-chk mr-1" ${isPrimary ? 'checked' : ''}> Primary
-                        </label>
-                        <button type="button" class="btn btn-xs btn-outline-danger pos-addr-remove-btn" title="Remove Address">
-                            <i class="fas fa-trash-alt"></i>
-                        </button>
-                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-xs pos-addr-remove-btn font-weight-bold" title="Remove Address">
+                        <i class="fas fa-trash-alt mr-1"></i> Remove
+                    </button>
                 </div>
-                <div class="form-row">
-                    <div class="col-md-4">
-                        <select name="addresses[${idx}][area_id]" class="form-control form-control-sm pos-addr-area-select">${areaOptions}</select>
-                    </div>
-                    <div class="col-md-3">
-                        <input type="text" name="addresses[${idx}][postal_code]" class="form-control form-control-sm" placeholder="Pincode" value="${rowPostal}">
-                    </div>
-                    <div class="col-md-5">
-                        <input type="url" name="addresses[${idx}][google_map_link]" class="form-control form-control-sm" placeholder="Google Map Link (optional)" value="${rowMap}">
+                <div class="card-body p-3">
+                    <div class="row">
+                        <div class="col-md-3 mb-2">
+                            <label class="small font-weight-bold mb-1">Address Type <span class="text-danger">*</span></label>
+                            <select name="addresses[${idx}][address_type]" class="form-control form-control-sm">${typeOptionsHtml}</select>
+                        </div>
+                        <div class="col-md-5 mb-2">
+                            <label class="small font-weight-bold mb-1">Address Line / Flat / Street <span class="text-danger">*</span></label>
+                            <input type="text" name="addresses[${idx}][address_line]" class="form-control form-control-sm" placeholder="Flat/Plot No, Society, Street" value="${rowLine}">
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <label class="small font-weight-bold mb-1">Area</label>
+                            <select name="addresses[${idx}][area_id]" class="form-control form-control-sm pos-addr-area-select">${areaOptions}</select>
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="small font-weight-bold mb-1">State</label>
+                            <input type="text" name="addresses[${idx}][state]" class="form-control form-control-sm" value="${rowState}" placeholder="Gujarat">
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="small font-weight-bold mb-1">City</label>
+                            <input type="text" name="addresses[${idx}][city]" class="form-control form-control-sm" value="${rowCity}" placeholder="Ahmedabad">
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="small font-weight-bold mb-1">Pincode</label>
+                            <input type="text" name="addresses[${idx}][postal_code]" class="form-control form-control-sm" placeholder="380005" value="${rowPostal}">
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="small font-weight-bold mb-1">Landmark</label>
+                            <input type="text" name="addresses[${idx}][landmark]" class="form-control form-control-sm" placeholder="Near..." value="${rowLandmark}">
+                        </div>
+                        <div class="col-md-12 mb-0">
+                            <label class="small font-weight-bold mb-1"><i class="fas fa-map-pin text-danger mr-1"></i> Google Map Link</label>
+                            <div class="input-group input-group-sm">
+                                <input type="url" name="addresses[${idx}][google_map_link]" class="form-control form-control-sm pos-addr-map-input" placeholder="https://maps.google.com/?q=... or https://maps.app.goo.gl/..." value="${rowMap}">
+                                ${rowMap ? `<div class="input-group-append"><a href="${rowMap}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm"><i class="fas fa-external-link-alt"></i> Open</a></div>` : ''}
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2831,27 +2878,41 @@
         if (addrData?.area_id) {
             $(rowEl).find('.pos-addr-area-select').val(String(addrData.area_id));
         }
+        refreshPosAddressCardChrome();
     }
 
     $(document).on('click', '#posAddAddressRowBtn', function () {
-        addPosAddressRow();
+        addPosAddressRow({ address_type: 'Office', state: 'Gujarat', city: 'Ahmedabad', is_primary: false });
     });
 
-    $(document).on('change', '.pos-addr-primary-chk', function () {
-        if ($(this).is(':checked')) {
-            $('.pos-addr-primary-chk').not(this).prop('checked', false);
-        }
+    $(document).on('change', '.pos-addr-primary-radio', function () {
+        const $selectedRow = $(this).closest('.pos-address-row');
+        $('#pos-cust-address-rows .pos-address-row').each(function () {
+            $(this).find('.pos-addr-is-primary-hidden').val(this === $selectedRow[0] ? '1' : '0');
+        });
     });
 
     $(document).on('click', '.pos-addr-remove-btn', function () {
         const $row = $(this).closest('.pos-address-row');
+        const wasPrimary = $row.find('.pos-addr-is-primary-hidden').val() === '1';
         const idVal = $row.find('input[name*="[id]"]').val();
         if (idVal) {
             $row.find('.pos-addr-delete-flag').val('1');
+            $row.find('.pos-addr-is-primary-hidden').val('0');
             $row.hide();
         } else {
             $row.remove();
         }
+        if (wasPrimary) {
+            const $firstVis = $('#pos-cust-address-rows .pos-address-row').filter(function () {
+                return $(this).find('.pos-addr-delete-flag').val() !== '1';
+            }).first();
+            if ($firstVis.length) {
+                $firstVis.find('.pos-addr-primary-radio').prop('checked', true);
+                $firstVis.find('.pos-addr-is-primary-hidden').val('1');
+            }
+        }
+        refreshPosAddressCardChrome();
     });
 
     function addPetRow(petData = null) {
@@ -3616,6 +3677,7 @@
         posPetIndex = 0;
         $('#pos-cust-address-rows').empty();
         posAddressIndex = 0;
+        addPosAddressRow({ address_type: 'Home', state: 'Gujarat', city: 'Ahmedabad', is_primary: true });
 
         // Set default values
         $('#posCust_title').val('Mr');
@@ -3743,11 +3805,13 @@
                 const addresses = resp.addresses || c.addresses || [];
                 if (addresses.length > 0) {
                     addresses.forEach(addr => addPosAddressRow(addr));
-                } else if (c.address1) {
+                } else {
                     addPosAddressRow({
                         address_type: 'Home',
-                        address_line: c.address1,
+                        address_line: c.address1 || '',
                         area_id: c.area_id || '',
+                        state: c.state || 'Gujarat',
+                        city: c.city || 'Ahmedabad',
                         postal_code: c.postal_code || '',
                         google_map_link: c.google_map_link || '',
                         is_primary: true
