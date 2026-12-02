@@ -735,15 +735,15 @@ class BatchStockService
 
                     // 2. Source reliability tier (lower number = deducted first)
                     // Closing stock & unassigned branch stock are legacy/imported snapshots where drift occurred.
-                    // Transfers and active tracked ledger entries represent recent physical stock movements that must be preserved.
+                    // Active tracked stock (purchase, transfer, ledger) share the same tier so oldest expiry (FIFO) wins.
                     $sourceOrder = [
                         'closing_stock' => 1,
                         'closing' => 1,
                         'branch_stock' => 1,
                         'opening' => 2,
                         'purchase' => 3,
-                        'ledger' => 4,
-                        'transfer' => 5,
+                        'transfer' => 3,
+                        'ledger' => 3,
                     ];
                     $srcA = $sourceOrder[$ba['source'] ?? 'purchase'] ?? 3;
                     $srcB = $sourceOrder[$bb['source'] ?? 'purchase'] ?? 3;
