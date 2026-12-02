@@ -37,6 +37,9 @@ class DispatchCouponTriggersJob implements ShouldQueue
 
         $activeCoupons = Coupon::active()
             ->whereIn('trigger_type', ['second_visit', 'spa_cross_sell'])
+            ->where(function ($q) use ($bill) {
+                $q->whereNull('branch_id')->orWhere('branch_id', $bill->branch_id);
+            })
             ->get();
 
         foreach ($activeCoupons as $coupon) {

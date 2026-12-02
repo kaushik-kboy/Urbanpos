@@ -28,6 +28,12 @@
         <div class="card-header">
             <form method="GET" action="{{ route('master.coupons.index') }}" class="form-inline">
                 <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm mr-2" placeholder="Search coupon or code...">
+                <select name="branch_id" class="form-control form-control-sm mr-2">
+                    <option value="">All Branches</option>
+                    @foreach($branches as $bId => $bName)
+                        <option value="{{ $bId }}" @selected((string) ($branchId ?? '') === (string) $bId)>{{ $bName }}</option>
+                    @endforeach
+                </select>
                 <button type="submit" class="btn btn-sm btn-primary mr-1">Search</button>
                 <a href="{{ route('master.coupons.index') }}" class="btn btn-sm btn-default">Reset</a>
             </form>
@@ -50,7 +56,10 @@
                 <tbody>
                     @forelse($coupons as $c)
                         <tr>
-                            <td class="font-weight-bold">{{ $c->name }}</td>
+                            <td class="font-weight-bold">
+                                {{ $c->name }}
+                                <div class="small text-muted">{{ $c->branch?->name ?? 'All Branches' }}</div>
+                            </td>
                             <td><code>{{ $c->code_prefix }}</code></td>
                             <td>
                                 <span class="badge badge-info text-uppercase">{{ $c->scope }}</span>

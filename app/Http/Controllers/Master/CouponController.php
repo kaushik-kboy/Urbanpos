@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\Coupon;
 use App\Models\CouponTarget;
@@ -25,18 +26,23 @@ class CouponController extends Controller
     public function index(Request $request)
     {
         $search = trim((string) $request->input('search'));
+        $branchId = $request->input('branch_id');
 
         $coupons = Coupon::query()
+            ->with('branch')
             ->withCount([
                 'customerCoupons as issued_count',
                 'customerCoupons as used_count' => fn ($q) => $q->where('status', 'used'),
             ])
             ->when($search !== '', fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('code_prefix', 'like', "%{$search}%"))
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
-        return view('master.coupons.index', compact('coupons', 'search'));
+        $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
+
+        return view('master.coupons.index', compact('coupons', 'search', 'branches', 'branchId'));
     }
 
     public function create()
@@ -146,6 +152,7 @@ class CouponController extends Controller
     private function validateCoupon(Request $request): array
     {
         $validated = $request->validate([
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'name' => ['required', 'string', 'max:255'],
             'code_prefix' => ['required', 'string', 'max:32'],
             'scope' => ['required', Rule::in(['bill', 'item', 'brand', 'category'])],
@@ -200,6 +207,7 @@ class CouponController extends Controller
     private function formData(?Coupon $coupon = null): array
     {
         return [
+            'branches' => Branch::where('status', true)->orderBy('name')->pluck('name', 'id'),
             'brands' => Brand::orderBy('name')->pluck('name', 'id'),
             'categories' => ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id'),
             'items' => Item::where('status', true)->orderBy('name')->limit(500)->pluck('name', 'id'),

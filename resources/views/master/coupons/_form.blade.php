@@ -9,11 +9,20 @@
 @endif
 
 <div class="row">
-    <div class="col-md-5 form-group">
+    <div class="col-md-3 form-group">
+        <label class="font-weight-bold">Branch</label>
+        <select name="branch_id" class="form-control">
+            <option value="">All Branches</option>
+            @foreach($branches as $bId => $bName)
+                <option value="{{ $bId }}" @selected((string) old('branch_id', $coupon->branch_id ?? '') === (string) $bId)>{{ $bName }}</option>
+            @endforeach
+        </select>
+    </div>
+    <div class="col-md-4 form-group">
         <label class="font-weight-bold">Campaign Name <span class="text-danger">*</span></label>
         <input type="text" name="name" value="{{ old('name', $coupon->name ?? '') }}" class="form-control" required placeholder="e.g. 2nd Visit Comeback ₹150 Off">
     </div>
-    <div class="col-md-3 form-group">
+    <div class="col-md-2 form-group">
         <label class="font-weight-bold">Code Prefix <span class="text-danger">*</span></label>
         <input type="text" name="code_prefix" value="{{ old('code_prefix', $coupon->code_prefix ?? 'PET150') }}" class="form-control text-uppercase" required>
     </div>
@@ -25,8 +34,8 @@
             @endforeach
         </select>
     </div>
-    <div class="col-md-2 form-group">
-        <label class="font-weight-bold">Valid Days <span class="text-danger">*</span></label>
+    <div class="col-md-1 form-group">
+        <label class="font-weight-bold">Days <span class="text-danger">*</span></label>
         <input type="number" name="valid_days" min="1" max="365" value="{{ old('valid_days', $coupon->valid_days ?? 20) }}" class="form-control" required>
     </div>
 </div>

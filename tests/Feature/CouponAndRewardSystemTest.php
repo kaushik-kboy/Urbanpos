@@ -228,4 +228,39 @@ class CouponAndRewardSystemTest extends TestCase
         // Refill reminder command runs cleanly
         $this->artisan('coupons:send-refill-reminders')->assertExitCode(0);
     }
+
+    public function test_branch_wise_coupon_is_restricted_to_its_branch(): void
+    {
+        $branch2 = Branch::create(['name' => 'Second Branch', 'state' => 'Gujarat', 'status' => true]);
+        $item = Item::create(['name' => 'Cat Food', 'item_code' => 'CF1', 'cost_price' => 400, 'sell_price' => 800, 'mrp' => 800, 'status' => true, 'allow_coupon' => true]);
+
+        $coupon = Coupon::create([
+            'branch_id' => $this->branch->id,
+            'name' => 'Main Branch Only',
+            'code_prefix' => 'MAIN100',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 100,
+            'min_bill_amount' => 500,
+            'channel' => 'both',
+            'trigger_type' => 'manual',
+            'valid_days' => 15,
+            'is_active' => true,
+        ]);
+
+        $svc = app(CouponService::class);
+        $cc = $svc->issueToCustomer($coupon, $this->custA);
+        $this->assertSame($this->branch->id, $cc->branch_id);
+
+        // Visible for Branch 1, hidden for Branch 2
+        $this->assertCount(1, $svc->getAvailableForCustomer($this->custA->id, 'retail', $this->branch->id));
+        $this->assertCount(0, $svc->getAvailableForCustomer($this->custA->id, 'retail', $branch2->id));
+
+        $lines = [['item_id' => $item->id, 'qty' => 1, 'sell_price' => 800, 'net_amount' => 800]];
+        $calc = $svc->calculateDiscount($cc, $this->custA->id, $lines, 'retail', 0, $this->branch->id);
+        $this->assertEquals(100.0, $calc['discount']);
+
+        $this->expectException(ValidationException::class);
+        $svc->calculateDiscount($cc, $this->custA->id, $lines, 'retail', 0, $branch2->id);
+    }
 }

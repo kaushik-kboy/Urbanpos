@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class CouponService
 {
-    public function getAvailableForCustomer(int $customerId, string $channel = 'retail'): Collection
+    public function getAvailableForCustomer(int $customerId, string $channel = 'retail', ?int $branchId = null): Collection
     {
         $customer = Customer::find($customerId);
         if (! $customer || $customer->exclude_from_rewards) {
@@ -22,9 +22,12 @@ class CouponService
         }
 
         return CustomerCoupon::availableForCustomer($customerId)
-            ->with(['coupon.targets'])
-            ->whereHas('coupon', function ($q) use ($channel) {
-                $q->whereIn('channel', [$channel, 'both']);
+            ->with(['coupon.targets', 'coupon.branch'])
+            ->whereHas('coupon', function ($q) use ($channel, $branchId) {
+                $q->whereIn('channel', [$channel, 'both'])
+                  ->when($branchId, fn ($bq) => $bq->where(function ($sub) use ($branchId) {
+                      $sub->whereNull('branch_id')->orWhere('branch_id', $branchId);
+                  }));
             })
             ->orderBy('expires_at')
             ->get();
@@ -40,9 +43,10 @@ class CouponService
         int $customerId,
         array $cartLines,
         string $channel = 'retail',
-        float $redeemedLoyaltyPoints = 0.0
+        float $redeemedLoyaltyPoints = 0.0,
+        ?int $branchId = null
     ): array {
-        $customerCoupon->loadMissing('coupon.targets');
+        $customerCoupon->loadMissing('coupon.targets', 'coupon.branch');
         $coupon = $customerCoupon->coupon;
 
         if ((int) $customerCoupon->customer_id !== $customerId) {
@@ -87,6 +91,13 @@ class CouponService
         if ($coupon->channel !== 'both' && $coupon->channel !== $channel) {
             throw ValidationException::withMessages([
                 'customer_coupon_id' => ["This coupon is only valid for {$coupon->channel} bills."],
+            ]);
+        }
+
+        if ($coupon->branch_id && $branchId && (int) $coupon->branch_id !== (int) $branchId) {
+            $bName = $coupon->branch?->name ?? 'selected branch';
+            throw ValidationException::withMessages([
+                'customer_coupon_id' => ["This coupon is only valid for {$bName}."],
             ]);
         }
 
@@ -216,6 +227,7 @@ class CouponService
         return CustomerCoupon::create([
             'coupon_id' => $coupon->id,
             'customer_id' => $customer->id,
+            'branch_id' => $coupon->branch_id,
             'unique_code' => $code,
             'status' => 'active',
             'issued_at' => now(),

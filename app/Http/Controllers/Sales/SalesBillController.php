@@ -446,7 +446,8 @@ class SalesBillController extends Controller
                         (int) $data['header']['customer_id'],
                         $lines,
                         $channel,
-                        (float) $request->input('redeemed_loyalty_points', 0)
+                        (float) $request->input('redeemed_loyalty_points', 0),
+                        ! empty($data['header']['branch_id']) ? (int) $data['header']['branch_id'] : null
                     );
                     $couponDiscount = $calc['discount'];
                     $couponCode = $cc->unique_code;
@@ -899,7 +900,8 @@ class SalesBillController extends Controller
     {
         $data = $this->loyaltyService->getCustomerLoyalty($customer);
         $channel = strtolower((string) request('channel', 'retail'));
-        $coupons = $this->couponService->getAvailableForCustomer($customer->id, $channel)
+        $branchId = request()->filled('branch_id') ? (int) request('branch_id') : null;
+        $coupons = $this->couponService->getAvailableForCustomer($customer->id, $channel, $branchId)
             ->map(fn (CustomerCoupon $cc) => [
                 'id' => $cc->id,
                 'code' => $cc->unique_code,
@@ -931,7 +933,8 @@ class SalesBillController extends Controller
             (int) $request->input('customer_id'),
             $request->input('items', []),
             strtolower((string) $request->input('channel', 'retail')),
-            (float) $request->input('redeemed_loyalty_points', 0)
+            (float) $request->input('redeemed_loyalty_points', 0),
+            $request->filled('branch_id') ? (int) $request->input('branch_id') : null
         );
 
         return response()->json([

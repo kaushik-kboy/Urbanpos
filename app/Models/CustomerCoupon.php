@@ -10,6 +10,7 @@ class CustomerCoupon extends Model
     protected $fillable = [
         'coupon_id',
         'customer_id',
+        'branch_id',
         'unique_code',
         'status',
         'issued_at',
@@ -36,6 +37,11 @@ class CustomerCoupon extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function usedSalesBill(): BelongsTo

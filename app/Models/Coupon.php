@@ -11,6 +11,7 @@ class Coupon extends Model
     use HasFactory;
 
     protected $fillable = [
+        'branch_id',
         'name',
         'code_prefix',
         'scope',
@@ -43,6 +44,11 @@ class Coupon extends Model
         'allow_with_loyalty' => 'boolean',
         'is_active' => 'boolean',
     ];
+
+    public function branch(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
 
     public function targets(): HasMany
     {

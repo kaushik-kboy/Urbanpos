@@ -4433,6 +4433,10 @@
                 url: "{{ url('sales/sales-bills/customer-loyalty') }}/" + customerId,
                 type: 'GET',
                 dataType: 'json',
+                data: {
+                    branch_id: $('select[name="branch_id"]').val() || $('input[name="branch_id"]').val() || '',
+                    channel: ($('select[name="invoice_type"]').val() || '').toLowerCase() === 'spa' ? 'spa' : 'retail'
+                },
                 success: function (res) {
                     if (res && res.enable_loyalty) {
                         $('#sb-loyalty-pts').text(Number(res.balance_points).toFixed(2));
@@ -4493,6 +4497,7 @@
                     customer_id: customerId,
                     items: items,
                     channel: ($('select[name="invoice_type"]').val() || '').toLowerCase() === 'spa' ? 'spa' : 'retail',
+                    branch_id: $('select[name="branch_id"]').val() || $('input[name="branch_id"]').val() || '',
                     redeemed_loyalty_points: parseFloat($('input[name="redeemed_loyalty_points"]').val()) || 0
                 },
                 success: function (res) {
