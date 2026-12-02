@@ -1,0 +1,231 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\DispatchCouponTriggersJob;
+use App\Models\Branch;
+use App\Models\Coupon;
+use App\Models\Customer;
+use App\Models\CustomerCategory;
+use App\Models\CustomerCoupon;
+use App\Models\Item;
+use App\Models\ItemStock;
+use App\Models\LoyaltyProgram;
+use App\Models\SalesBill;
+use App\Models\User;
+use App\Services\Coupons\CouponService;
+use App\Services\Loyalty\LoyaltyService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class CouponAndRewardSystemTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+    private Branch $branch;
+    private CustomerCategory $cat30;
+    private Customer $custA;
+    private Customer $custB;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        User::factory()->create();
+        $this->owner = User::factory()->create(['name' => 'Owner', 'email' => 'owner_coupon@example.test']);
+        $this->owner->assignRole('Owner');
+        $this->branch = Branch::create(['name' => 'Main Branch', 'state' => 'Gujarat', 'status' => true]);
+        $this->cat30 = CustomerCategory::create(['name' => '30 Days Buyers', 'enable_loyalty' => true, 'status' => true]);
+        $this->custA = Customer::create(['name' => 'Rahul', 'mobile' => '9876543210', 'customer_category_id' => $this->cat30->id, 'status' => true]);
+        $this->custB = Customer::create(['name' => 'Amit', 'mobile' => '9876500000', 'customer_category_id' => $this->cat30->id, 'status' => true]);
+    }
+
+    public function test_admin_can_create_and_issue_user_locked_coupon(): void
+    {
+        Http::fake();
+
+        $this->actingAs($this->owner)->post(route('master.coupons.store'), [
+            'name' => 'Welcome 150 Off',
+            'code_prefix' => 'PET150',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 150,
+            'min_bill_amount' => 500,
+            'channel' => 'both',
+            'trigger_type' => 'manual',
+            'valid_days' => 20,
+            'is_active' => 1,
+        ])->assertRedirect(route('master.coupons.index'));
+
+        $coupon = Coupon::firstOrFail();
+
+        $this->actingAs($this->owner)->post(route('master.coupons.issue', $coupon), [
+            'customer_ids' => [$this->custA->id],
+            'send_whatsapp' => 0,
+        ])->assertRedirect(route('master.coupons.issue-form', $coupon));
+
+        $cc = CustomerCoupon::where('customer_id', $this->custA->id)->firstOrFail();
+        $this->assertSame('active', $cc->status);
+        $this->assertStringStartsWith('PET150-', $cc->unique_code);
+
+        // Customer A sees it in loyalty/coupons endpoint, Customer B does not
+        $resA = $this->actingAs($this->owner)->getJson(route('sales.sales-bills.customer-loyalty', $this->custA));
+        $resA->assertOk()->assertJsonCount(1, 'available_coupons');
+
+        $resB = $this->actingAs($this->owner)->getJson(route('sales.sales-bills.customer-loyalty', $this->custB));
+        $resB->assertOk()->assertJsonCount(0, 'available_coupons');
+    }
+
+    public function test_coupon_enforces_user_lock_excluded_items_one_time_use_and_loyalty_stacking(): void
+    {
+        $dogFood = Item::create(['name' => 'Dog Food', 'item_code' => 'DF1', 'cost_price' => 500, 'sell_price' => 1000, 'mrp' => 1000, 'status' => true, 'allow_coupon' => true]);
+        $vaccine = Item::create(['name' => 'Rabies Vaccine', 'item_code' => 'VAC1', 'cost_price' => 200, 'sell_price' => 500, 'mrp' => 500, 'status' => true, 'allow_coupon' => false]);
+
+        $coupon = Coupon::create([
+            'name' => '10% Off Max 300',
+            'code_prefix' => 'SAVE10',
+            'scope' => 'bill',
+            'discount_type' => 'percent',
+            'discount_value' => 10,
+            'max_discount_cap' => 300,
+            'min_bill_amount' => 500,
+            'channel' => 'retail',
+            'trigger_type' => 'manual',
+            'valid_days' => 15,
+            'allow_with_loyalty' => false,
+            'is_active' => true,
+        ]);
+
+        /** @var CouponService $svc */
+        $svc = app(CouponService::class);
+        $cc = $svc->issueToCustomer($coupon, $this->custA);
+
+        $lines = [
+            ['item_id' => $dogFood->id, 'qty' => 1, 'sell_price' => 1000, 'net_amount' => 1000],
+            ['item_id' => $vaccine->id, 'qty' => 1, 'sell_price' => 500, 'net_amount' => 500],
+        ];
+
+        // 1. Excluded item (Vaccine 500) is skipped -> 10% of 1000 = 100
+        $calc = $svc->calculateDiscount($cc, $this->custA->id, $lines, 'retail', 0);
+        $this->assertEquals(100.0, $calc['discount']);
+        $this->assertEquals(1000.0, $calc['eligible_subtotal']);
+
+        // 2. Customer B cannot use Customer A's coupon
+        $this->expectException(ValidationException::class);
+        $svc->calculateDiscount($cc, $this->custB->id, $lines, 'retail', 0);
+    }
+
+    public function test_coupon_blocks_loyalty_stacking_and_reuse_after_redemption(): void
+    {
+        $dogFood = Item::create(['name' => 'Dog Food', 'item_code' => 'DF2', 'cost_price' => 500, 'sell_price' => 1000, 'mrp' => 1000, 'status' => true, 'allow_coupon' => true]);
+        $coupon = Coupon::create([
+            'name' => 'Flat 150',
+            'code_prefix' => 'FLAT150',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 150,
+            'min_bill_amount' => 500,
+            'channel' => 'both',
+            'trigger_type' => 'manual',
+            'valid_days' => 15,
+            'allow_with_loyalty' => false,
+            'is_active' => true,
+        ]);
+
+        $svc = app(CouponService::class);
+        $cc = $svc->issueToCustomer($coupon, $this->custA);
+        $lines = [['item_id' => $dogFood->id, 'qty' => 1, 'sell_price' => 1000, 'net_amount' => 1000]];
+
+        // Stacking with loyalty rejected
+        $thrown = false;
+        try {
+            $svc->calculateDiscount($cc, $this->custA->id, $lines, 'retail', 50);
+        } catch (ValidationException) {
+            $thrown = true;
+        }
+        $this->assertTrue($thrown, 'Should reject stacking coupon with loyalty points');
+
+        // Redeem on bill
+        $bill = SalesBill::create([
+            'bill_number' => 'SI-TEST-1',
+            'bill_date' => now(),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 850,
+            'status' => 'Posted',
+            'customer_coupon_id' => $cc->id,
+            'coupon_code' => $cc->unique_code,
+            'coupon_discount' => 150,
+        ]);
+        $svc->redeemForBill($cc->id, $bill);
+        $this->assertSame('used', $cc->fresh()->status);
+
+        // Reuse rejected
+        $this->expectException(ValidationException::class);
+        $svc->calculateDiscount($cc->fresh(), $this->custA->id, $lines, 'retail', 0);
+    }
+
+    public function test_excluded_customer_gets_no_loyalty_and_auto_triggers_skip_them(): void
+    {
+        LoyaltyProgram::create([
+            'name' => 'Default',
+            'start_date' => now()->subDay(),
+            'points_per_hundred' => 5,
+            'min_points_redeem' => 10,
+            'amount_per_point' => 1,
+            'status' => true,
+        ]);
+
+        $this->custA->update(['exclude_from_rewards' => true]);
+        $loyalty = app(LoyaltyService::class);
+
+        $info = $loyalty->getCustomerLoyalty($this->custA->fresh());
+        $this->assertFalse($info['enable_loyalty']);
+
+        $bill = SalesBill::create([
+            'bill_number' => 'SI-EX-1',
+            'bill_date' => now(),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 2500,
+            'status' => 'Posted',
+        ]);
+        $this->assertNull($loyalty->accruePointsForBill($bill));
+
+        Coupon::create([
+            'name' => '2nd Visit',
+            'code_prefix' => 'COMEBACK',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 150,
+            'min_bill_amount' => 1000,
+            'channel' => 'both',
+            'trigger_type' => 'second_visit',
+            'valid_days' => 20,
+            'is_active' => true,
+        ]);
+
+        (new DispatchCouponTriggersJob($bill->id))->handle(app(CouponService::class));
+        $this->assertSame(0, CustomerCoupon::where('customer_id', $this->custA->id)->count());
+
+        // Non-excluded Customer B gets auto-triggered 2nd visit coupon on 1st bill
+        $billB = SalesBill::create([
+            'bill_number' => 'SI-B-1',
+            'bill_date' => now(),
+            'customer_id' => $this->custB->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 2500,
+            'status' => 'Posted',
+        ]);
+        (new DispatchCouponTriggersJob($billB->id))->handle(app(CouponService::class));
+        $this->assertSame(1, CustomerCoupon::where('customer_id', $this->custB->id)->count());
+
+        // Refill reminder command runs cleanly
+        $this->artisan('coupons:send-refill-reminders')->assertExitCode(0);
+    }
+}

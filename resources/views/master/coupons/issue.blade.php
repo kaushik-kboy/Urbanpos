@@ -1,0 +1,117 @@
+@extends('adminlte::page')
+
+@section('title', 'Issue & Send Coupon')
+
+@section('content_header')
+    <div class="d-flex justify-content-between align-items-center">
+        <h1><i class="fab fa-whatsapp text-success mr-2"></i> Issue &amp; Send: {{ $coupon->name }}</h1>
+        <a href="{{ route('master.coupons.index') }}" class="btn btn-default">Back to Coupons</a>
+    </div>
+@stop
+
+@section('content')
+    @if(session('status'))
+        <div class="alert alert-success">{{ session('status') }}</div>
+    @endif
+    @if($errors->any())
+        <div class="alert alert-danger">{{ $errors->first() }}</div>
+    @endif
+
+    <div class="card card-success card-outline">
+        <div class="card-body">
+            <form method="POST" action="{{ route('master.coupons.issue', $coupon) }}">
+                @csrf
+                <div class="row">
+                    <div class="col-md-6 form-group">
+                        <label class="font-weight-bold">Select Specific Customer(s)</label>
+                        <select name="customer_ids[]" id="issue-customers" class="form-control" multiple></select>
+                        <small class="text-muted">Search by name or mobile. Customers marked "Exclude from Rewards" are skipped.</small>
+                    </div>
+                    <div class="col-md-4 form-group">
+                        <label class="font-weight-bold">OR Follow-Up Category (e.g. 30 / 45 Days)</label>
+                        <select name="customer_category_id" class="form-control">
+                            <option value="">-- Select Category --</option>
+                            @foreach($categories as $cat)
+                                <option value="{{ $cat->id }}">{{ $cat->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-2 form-group d-flex align-items-end">
+                        <div class="custom-control custom-checkbox mb-2">
+                            <input type="checkbox" class="custom-control-input" id="send_whatsapp" name="send_whatsapp" value="1" checked>
+                            <label class="custom-control-label font-weight-bold" for="send_whatsapp">Send WhatsApp</label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success font-weight-bold">
+                    <i class="fab fa-whatsapp mr-1"></i> Generate &amp; Send Coupons
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h5 class="mb-0">Recently Issued ({{ $recentIssued->count() }})</h5></div>
+        <div class="card-body table-responsive p-0">
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>Customer</th>
+                        <th>Status</th>
+                        <th>Expires</th>
+                        <th>WhatsApp</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($recentIssued as $cc)
+                        <tr>
+                            <td><code>{{ $cc->unique_code }}</code></td>
+                            <td>{{ $cc->customer?->name }} ({{ $cc->customer?->mobile ?: $cc->customer?->phone }})</td>
+                            <td>
+                                <span class="badge badge-{{ $cc->status === 'active' ? 'success' : ($cc->status === 'used' ? 'primary' : 'secondary') }}">
+                                    {{ strtoupper($cc->status) }}
+                                </span>
+                            </td>
+                            <td>{{ $cc->expires_at?->format('d M Y') ?: 'No Expiry' }}</td>
+                            <td>
+                                @if($cc->whatsapp_sent_at)
+                                    <span class="text-success small">Sent {{ $cc->whatsapp_sent_at->format('d M H:i') }}</span>
+                                @elseif($cc->whatsapp_error)
+                                    <span class="text-danger small">{{ $cc->whatsapp_error }}</span>
+                                @else
+                                    <span class="text-muted small">Not sent</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="text-center text-muted py-3">No coupons issued yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+@stop
+
+@section('js')
+<script>
+$(function () {
+    $('#issue-customers').select2({
+        placeholder: 'Search customer name or mobile...',
+        ajax: {
+            url: '{{ route("master.customers.search") }}',
+            dataType: 'json',
+            delay: 250,
+            data: function (params) { return { q: params.term }; },
+            processResults: function (data) {
+                return {
+                    results: (data.results || data || []).map(function (c) {
+                        return { id: c.id, text: c.text || (c.name + (c.mobile ? ' (' + c.mobile + ')' : '')) };
+                    })
+                };
+            }
+        }
+    });
+});
+</script>
+@stop

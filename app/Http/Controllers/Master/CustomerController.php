@@ -382,6 +382,7 @@ class CustomerController extends Controller
             'status' => $customer->status ?? true,
             'gst_type' => $customer->gst_type ?? 'Unregistered',
             'sms_consent' => $customer->sms_consent ?? false,
+            'exclude_from_rewards' => $customer->exclude_from_rewards ?? false,
             'payment_mode' => $customer->payment_mode ?? 'Cash Only',
             'sales_type' => $customer->sales_type ?? 'Local',
             'customer_type' => $customer->customer_type ?? (\App\Models\CustomerType::where('status', true)->value('name') ?? 'Regular'),
@@ -780,6 +781,7 @@ class CustomerController extends Controller
             'sales_formula' => ['nullable', 'string', 'max:255'],
             'gst_type' => ['required', 'string', 'max:100'],
             'sms_consent' => ['required', 'boolean'],
+            'exclude_from_rewards' => ['nullable', 'boolean'],
 
             // Contact Details
             'address1' => ['nullable', 'string', 'max:255'],

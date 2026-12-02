@@ -133,6 +133,9 @@
             <div class="field-wrapper col-md-6" data-field="allow_negative_stock" data-label="Allow Negative Stock" data-default-order="4">
                 <x-bool-select name="allow_negative_stock" label="Allow Negative Stock" :value="$i->allow_negative_stock ?? false" true-label="Yes" false-label="No" />
             </div>
+            <div class="field-wrapper col-md-6" data-field="allow_coupon" data-label="Allow Coupon Discount" data-default-order="5">
+                <x-bool-select name="allow_coupon" label="Allow Coupon Discount" :value="$i->allow_coupon ?? true" true-label="Yes" false-label="No" />
+            </div>
         </div>
     </div>
 

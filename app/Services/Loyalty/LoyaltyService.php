@@ -31,7 +31,8 @@ class LoyaltyService
             ];
         }
 
-        $enableLoyalty = (bool) ($customer->category?->enable_loyalty ?? false);
+        $isExcluded = (bool) ($customer->exclude_from_rewards ?? false);
+        $enableLoyalty = ! $isExcluded && (bool) ($customer->category?->enable_loyalty ?? false);
         $balance = $customer->loyaltyBalance();
         $program = $this->getActiveProgram();
 
@@ -59,7 +60,7 @@ class LoyaltyService
             $customer = Customer::with('category')->find($salesBill->customer_id);
         }
 
-        if (! $customer || ! ($customer->category?->enable_loyalty ?? false)) {
+        if (! $customer || ($customer->exclude_from_rewards ?? false) || ! ($customer->category?->enable_loyalty ?? false)) {
             return null;
         }
 

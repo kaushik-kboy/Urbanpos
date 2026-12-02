@@ -369,6 +369,7 @@ return [
                         ['text' => 'Area', 'url' => 'master/areas', 'icon' => 'fas fa-fw fa-map-marker-alt', 'can' => 'areas.create'],
                         ['text' => 'Loyalty Program Info', 'url' => 'master/loyalty-programs', 'icon' => 'fas fa-fw fa-award', 'can' => 'loyalty-programs.create'],
                         ['text' => 'Loyalty Points Update', 'url' => 'master/loyalty-points', 'icon' => 'fas fa-fw fa-star', 'can' => 'loyalty-programs.create'],
+                        ['text' => 'Coupons & Offers', 'url' => 'master/coupons', 'icon' => 'fas fa-fw fa-ticket-alt', 'can' => 'loyalty-programs.create'],
                         [
                             'text' => 'Pet Masters',
                             'icon' => 'fas fa-fw fa-paw',

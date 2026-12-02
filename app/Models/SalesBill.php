@@ -17,7 +17,7 @@ class SalesBill extends Model
     protected $fillable = [
         'bill_number', 'bill_date', 'customer_id', 'customer_address_id', 'customer_pet_id', 'customer_gstin', 'branch_id', 'user_id', 'sales_delivery_note_id', 'till_session_id', 'invoice_type', 'delivery_type', 'fulfillment',
         'delivery_time', 'sales_type', 'purchase_type', 'payment_type', 'item_disc_amount', 'disc_percent',
-        'bill_discount', 'disc_amount', 'round_off', 'total_gst', 'total_cgst', 'total_sgst', 'total_igst',
+        'bill_discount', 'customer_coupon_id', 'coupon_code', 'coupon_discount', 'disc_amount', 'round_off', 'total_gst', 'total_cgst', 'total_sgst', 'total_igst',
         'total_extra_cess', 'gst_calamity_cess',
         'total_qty', 'total_weight', 'total', 'remarks', 'message',
         'status', 'posting_key',
@@ -64,6 +64,11 @@ class SalesBill extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function customerCoupon(): BelongsTo
+    {
+        return $this->belongsTo(CustomerCoupon::class, 'customer_coupon_id');
     }
 
     public function customer(): BelongsTo

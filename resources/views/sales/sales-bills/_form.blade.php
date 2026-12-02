@@ -471,6 +471,22 @@
             </div>
             <span id="sb-loyalty-notice" class="badge badge-success"></span>
         </div>
+        {{-- Customer Available Coupons Box --}}
+        <input type="hidden" name="customer_coupon_id" id="sb-customer-coupon-id" value="{{ old('customer_coupon_id', $bill->customer_coupon_id ?? '') }}">
+        <input type="hidden" id="sb-coupon-discount" value="{{ old('coupon_discount', $bill->coupon_discount ?? 0) }}">
+        <div id="sb-customer-coupons-box" class="alert alert-light border py-1 px-2 d-none mb-1 shadow-sm">
+            <div class="d-flex align-items-center justify-content-between flex-wrap" style="gap: 6px;">
+                <span class="small font-weight-bold text-success"><i class="fas fa-ticket-alt mr-1"></i>Coupons (<span id="sb-coupon-count">0</span>):</span>
+                <div class="d-flex align-items-center flex-grow-1" style="gap: 4px;">
+                    <select id="sb-coupon-select" class="form-control form-control-sm">
+                        <option value="">-- Select Coupon --</option>
+                    </select>
+                    <button type="button" id="sb-apply-coupon-btn" class="btn btn-success btn-xs font-weight-bold text-nowrap">Apply</button>
+                    <button type="button" id="sb-clear-coupon-btn" class="btn btn-outline-danger btn-xs d-none text-nowrap">Remove</button>
+                </div>
+            </div>
+            <div id="sb-coupon-status-msg" class="small mt-1 d-none"></div>
+        </div>
     </div>
 
     {{-- Automobile Workshop Details (Active ONLY when business_type == 'automobile') --}}
@@ -2913,7 +2929,8 @@
             let extraCess = parseFloat($('input[name="total_extra_cess"]').val()) || 0;
             let calCess = parseFloat($('input[name="gst_calamity_cess"]').val()) || 0;
             let billDiscount = Math.max(0, parseFloat($('input[name="bill_discount"]').val()) || 0);
-            let rawTotal = Math.max(0, totalNet + extraCess + calCess - billDiscount);
+            let couponDiscount = Math.max(0, parseFloat($('#sb-coupon-discount').val()) || 0);
+            let rawTotal = Math.max(0, totalNet + extraCess + calCess - billDiscount - couponDiscount);
 
             let finalTotal = 0;
             let roundOff = 0;
@@ -4394,9 +4411,22 @@
             }
         });
 
+        function clearAppliedCoupon(recalc = true) {
+            $('#sb-customer-coupon-id').val('');
+            $('#sb-coupon-discount').val('0');
+            $('#sb-coupon-select').val('');
+            $('#sb-clear-coupon-btn').addClass('d-none');
+            $('#sb-coupon-status-msg').addClass('d-none').text('').removeClass('text-success text-danger');
+            if (recalc && typeof recalculateAll === 'function') {
+                recalculateAll();
+            }
+        }
+
         function fetchCustomerLoyalty(customerId) {
             if (!customerId) {
                 $('#sb-customer-loyalty-badge').addClass('d-none').removeClass('d-flex');
+                $('#sb-customer-coupons-box').addClass('d-none');
+                clearAppliedCoupon(true);
                 return;
             }
             $.ajax({
@@ -4412,9 +4442,79 @@
                     } else {
                         $('#sb-customer-loyalty-badge').addClass('d-none').removeClass('d-flex');
                     }
+
+                    const coupons = (res && Array.isArray(res.available_coupons)) ? res.available_coupons : [];
+                    const $sel = $('#sb-coupon-select');
+                    $sel.empty().append('<option value="">-- Select Coupon --</option>');
+                    if (coupons.length > 0) {
+                        coupons.forEach(function (c) {
+                            const exp = c.expires_at ? ' | Exp: ' + c.expires_at : '';
+                            $sel.append(`<option value="${c.id}">${c.code} (${c.discount_label}${exp})</option>`);
+                        });
+                        $('#sb-coupon-count').text(coupons.length);
+                        $('#sb-customer-coupons-box').removeClass('d-none');
+                    } else {
+                        $('#sb-coupon-count').text('0');
+                        $('#sb-customer-coupons-box').addClass('d-none');
+                        clearAppliedCoupon(false);
+                    }
                 }
             });
         }
+
+        $('#sb-apply-coupon-btn').on('click', function () {
+            const couponId = $('#sb-coupon-select').val();
+            const customerId = $('select[name="customer_id"]').val();
+            if (!couponId || !customerId) return;
+
+            const items = [];
+            $('#items-body tr.item-row').each(function () {
+                const itemId = $(this).find('.item-select').val();
+                const qty = parseFloat($(this).find('.qty-input').val()) || 0;
+                const price = parseFloat($(this).find('.price-input').val()) || 0;
+                const net = parseFloat($(this).find('.net-amount-input').val()) || (qty * price);
+                if (itemId && qty > 0) {
+                    items.push({ item_id: itemId, qty: qty, sell_price: price, net_amount: net });
+                }
+            });
+
+            if (items.length === 0) {
+                $('#sb-coupon-status-msg').removeClass('d-none text-success').addClass('text-danger').text('Add at least 1 item before applying a coupon.');
+                return;
+            }
+
+            $.ajax({
+                url: "{{ route('sales.sales-bills.preview-coupon') }}",
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    _token: "{{ csrf_token() }}",
+                    customer_coupon_id: couponId,
+                    customer_id: customerId,
+                    items: items,
+                    channel: ($('select[name="invoice_type"]').val() || '').toLowerCase() === 'spa' ? 'spa' : 'retail',
+                    redeemed_loyalty_points: parseFloat($('input[name="redeemed_loyalty_points"]').val()) || 0
+                },
+                success: function (res) {
+                    if (res && res.success) {
+                        $('#sb-customer-coupon-id').val(res.customer_coupon_id);
+                        $('#sb-coupon-discount').val(res.discount);
+                        $('#sb-clear-coupon-btn').removeClass('d-none');
+                        $('#sb-coupon-status-msg').removeClass('d-none text-danger').addClass('text-success')
+                            .text('Applied ' + res.code + ': -₹' + Number(res.discount).toFixed(2));
+                        if (typeof recalculateAll === 'function') recalculateAll();
+                    }
+                },
+                error: function (xhr) {
+                    const msg = xhr.responseJSON?.errors?.customer_coupon_id?.[0] || xhr.responseJSON?.message || 'Cannot apply coupon.';
+                    $('#sb-coupon-status-msg').removeClass('d-none text-success').addClass('text-danger').text(msg);
+                }
+            });
+        });
+
+        $('#sb-clear-coupon-btn').on('click', function () {
+            clearAppliedCoupon(true);
+        });
 
         $('select[name="customer_id"]').on('change', function () {
             fetchCustomerLoyalty($(this).val());

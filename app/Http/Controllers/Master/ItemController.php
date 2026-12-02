@@ -259,6 +259,9 @@ class ItemController extends Controller
         if (!isset($data['allow_negative_stock'])) {
             $data['allow_negative_stock'] = false;
         }
+        if (!isset($data['allow_coupon'])) {
+            $data['allow_coupon'] = true;
+        }
 
         // Nullable foreign key, integer, and string fields: convert empty strings to null
         $nullableFields = [
@@ -388,6 +391,7 @@ class ItemController extends Controller
             'shelf_life_days' => ['nullable', 'integer', 'min:0'],
             'minimum_shelf_life_days' => ['nullable', 'integer', 'min:0'],
             'allow_negative_stock' => ['required', 'boolean'],
+            'allow_coupon' => ['nullable', 'boolean'],
 
             // Category
             'department_value_id' => ['nullable', 'exists:item_category_values,id'],

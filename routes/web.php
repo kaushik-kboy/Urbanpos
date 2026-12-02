@@ -21,6 +21,7 @@ use App\Http\Controllers\Master\ItemController;
 use App\Http\Controllers\Master\ItemPriceChangeController;
 use App\Http\Controllers\Master\LoyaltyProgramController;
 use App\Http\Controllers\Master\LoyaltyPointsUpdateController;
+use App\Http\Controllers\Master\CouponController;
 use App\Http\Controllers\Master\PetTypeController;
 use App\Http\Controllers\Master\RegisterController;
 use App\Http\Controllers\Master\SupplierController;
@@ -198,6 +199,13 @@ Route::middleware('auth')->prefix('master')->name('master.')->group(function () 
     Route::middleware(['permission:loyalty-programs.create', 'branch.access'])
         ->post('loyalty-points', [LoyaltyPointsUpdateController::class, 'store'])->name('loyalty-points.store');
 
+    // Coupons & WhatsApp Offers
+    $gatedResource('coupons', CouponController::class, 'loyalty-programs');
+    Route::middleware(['permission:loyalty-programs.create'])
+        ->get('coupons/{coupon}/issue', [CouponController::class, 'issueForm'])->name('coupons.issue-form');
+    Route::middleware(['permission:loyalty-programs.create'])
+        ->post('coupons/{coupon}/issue', [CouponController::class, 'issue'])->name('coupons.issue');
+
     Route::get('aux/{module}', [MasterAuxController::class, 'renderModule'])->name('aux');
     Route::post('aux/item-ean-upc/update', [MasterAuxController::class, 'updateItemEanUpc'])->name('aux.item-ean-upc.update');
 });
@@ -352,6 +360,7 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     Route::post('sales-bills/verify-stock', [SalesBillController::class, 'verifyStock'])->name('sales-bills.verify-stock');
     Route::get('sales-bills/customer-search', [SalesBillController::class, 'customerSearch'])->name('sales-bills.customer-search');
     Route::get('sales-bills/customer-loyalty/{customer}', [SalesBillController::class, 'customerLoyalty'])->name('sales-bills.customer-loyalty');
+    Route::post('sales-bills/preview-coupon', [SalesBillController::class, 'previewCoupon'])->name('sales-bills.preview-coupon');
     Route::get('sales-bills/customer-invoices/{customer}', [SalesBillController::class, 'customerInvoices'])->name('sales-bills.customer-invoices');
     Route::post('sales-bills/quick-customer', [SalesBillController::class, 'quickCustomerStore'])->name('sales-bills.quick-customer');
     Route::get('sales-bills/quick-customer/{customer}', [SalesBillController::class, 'quickCustomerShow'])->name('sales-bills.quick-customer-show');

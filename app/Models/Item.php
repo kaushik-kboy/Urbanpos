@@ -12,7 +12,7 @@ class Item extends Model
 
     protected $fillable = [
         'item_code', 'ean_upc_code', 'name', 'alias', 'brand_id', 'supplier_id', 'product_type',
-        'cost_price', 'landing_cost', 'sell_price', 'mrp', 'status', 'store_pickup',
+        'cost_price', 'landing_cost', 'sell_price', 'mrp', 'status', 'allow_coupon', 'store_pickup',
         'tax_inclusive', 'batch_expiry_details', 'shelf_life_days', 'minimum_shelf_life_days',
         'allow_negative_stock', 'department_value_id', 'category_value_id', 'brand_value_id',
         'gst_tax_id', 'hsn_code', 'part_number', 'car_compatibility', 'warranty_months',
@@ -24,6 +24,7 @@ class Item extends Model
         'sell_price' => 'decimal:2',
         'mrp' => 'decimal:2',
         'status' => 'boolean',
+        'allow_coupon' => 'boolean',
         'store_pickup' => 'boolean',
         'tax_inclusive' => 'boolean',
         'allow_negative_stock' => 'boolean',
