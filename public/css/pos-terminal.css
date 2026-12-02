@@ -759,11 +759,27 @@ input[type="number"],
 }
 
 /* Quick Add Customer Modal Custom UI 2.0 */
+#posAddCustomerModal .modal-dialog {
+    max-height: calc(100vh - 1.5rem);
+}
+
 #posAddCustomerModal .modal-content {
     border-radius: 12px;
     border: none;
     box-shadow: 0 20px 40px rgba(11, 31, 82, 0.22);
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 1.5rem);
+}
+
+#posQuickCustomerForm {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    margin: 0;
 }
 
 #posAddCustomerModal .modal-header {
@@ -771,17 +787,47 @@ input[type="number"],
     color: #FFFFFF !important;
     padding: 12px 18px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
 }
 
 #posAddCustomerModal .modal-body {
     padding: 18px;
     background: #FFFFFF;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    min-height: 0;
 }
 
 #posAddCustomerModal .modal-footer {
     padding: 12px 18px;
     background: #F8FAFC;
     border-top: 1px solid var(--pos-border);
+    flex-shrink: 0;
+}
+
+@media (max-width: 767.98px) {
+    #posAddCustomerModal .modal-dialog {
+        margin: 0.5rem;
+        max-height: calc(100vh - 1rem);
+    }
+    #posAddCustomerModal .modal-content {
+        max-height: calc(100vh - 1rem);
+    }
+    #posAddCustomerModal .modal-body {
+        padding: 12px;
+    }
+    #posAddCustomerModal .pos-address-row .card-body {
+        padding: 10px !important;
+    }
+}
+
+#posSelectedCustAddresses,
+#posCustAddressSelect {
+    max-width: 100%;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #posAddCustomerModal .form-control {
