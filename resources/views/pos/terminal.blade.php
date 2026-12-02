@@ -802,8 +802,61 @@
 
                         <!-- 2. Contact Details Tab -->
                         <div class="tab-pane fade" id="pos-tab-contact" role="tabpanel">
+                            <!-- Section A: Multiple Delivery & Physical Addresses -->
+                            <div class="mb-3 pb-2 border-bottom">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div>
+                                        <h6 class="font-weight-bold text-dark mb-0">
+                                            <i class="fas fa-map-marked-alt text-primary mr-1"></i> Delivery &amp; Physical Addresses
+                                            <span class="badge badge-primary ml-1" id="pos-addr-count-badge">0</span>
+                                        </h6>
+                                        <small class="text-muted">Manage multiple locations (Home, Office, Shop, etc.). Primary address syncs with billing &amp; Follow-Up CRM.</small>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold shadow-sm text-nowrap" id="posAddAddressRowBtn">
+                                        <i class="fas fa-plus mr-1"></i> Add Address
+                                    </button>
+                                </div>
+                                <div id="pos-cust-address-rows"></div>
+                            </div>
+
+                            <!-- Hidden legacy top-level address fields (auto-mirrored from Primary Address card by backend & kept as area/state template source) -->
+                            <div class="d-none">
+                                <input type="text" name="address1" id="posCust_address1">
+                                <select name="area_id" id="posCust_area_id">
+                                    <option value="">-- Select Area --</option>
+                                    @if(isset($areas))
+                                        @foreach($areas as $aId => $aName)
+                                            <option value="{{ $aId }}">{{ $aName }}</option>
+                                        @endforeach
+                                    @endif
+                                </select>
+                                <select name="state" id="posCust_state">
+                                    <option value="">-- Select State --</option>
+                                    <optgroup label="⭐ Top States">
+                                        <option value="Gujarat" selected>Gujarat</option>
+                                        <option value="Rajasthan">Rajasthan</option>
+                                        <option value="Maharashtra">Maharashtra</option>
+                                    </optgroup>
+                                    <optgroup label="Other States & UTs">
+                                        @foreach(\App\Helpers\IndianStates::states() as $stVal => $stLabel)
+                                            @if(!in_array($stVal, ['Gujarat', 'Rajasthan', 'Maharashtra']))
+                                                <option value="{{ $stVal }}">{{ $stLabel }}</option>
+                                            @endif
+                                        @endforeach
+                                    </optgroup>
+                                </select>
+                                <select name="city" id="posCust_city">
+                                    <option value="">-- Select City --</option>
+                                    <option value="Ahmedabad" selected>Ahmedabad</option>
+                                </select>
+                                <input type="text" name="postal_code" id="posCust_postal_code">
+                                <input type="url" name="google_map_link" id="posCust_google_map_link">
+                                <div id="posCust_map_preview_btn"><a href="#" id="posCust_map_link_anchor"></a></div>
+                            </div>
+
+                            <!-- Section B: Communication & Tax Details -->
                             <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
-                                <h6 class="font-weight-bold text-muted text-uppercase small mb-0"><i class="fas fa-address-book mr-1 text-success"></i> Contact Details</h6>
+                                <h6 class="font-weight-bold text-muted text-uppercase small mb-0"><i class="fas fa-address-book mr-1 text-success"></i> Contact &amp; Tax Details</h6>
                                 <x-form-layout-customizer
                                     form-key="pos.customer.contact"
                                     container-id="pos-cust-contact-grid"
@@ -812,114 +865,39 @@
                                 />
                             </div>
 
-                            <!-- Multiple Delivery Addresses Repeater (Top of Contact Tab) -->
-                            <div class="mb-3 pb-2 border-bottom">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="font-weight-bold text-dark text-uppercase small mb-0">
-                                        <i class="fas fa-map-marker-alt mr-1 text-danger"></i> Multiple Delivery Addresses
-                                    </h6>
-                                    <button type="button" class="btn btn-xs btn-primary font-weight-bold" id="posAddAddressRowBtn">
-                                        <i class="fas fa-plus mr-1"></i> Add Address
-                                    </button>
-                                </div>
-                                <div id="pos-cust-address-rows"></div>
-                                <small class="text-muted d-block mt-1">Primary address automatically syncs with Address 1 for billing &amp; Follow-Up CRM.</small>
-                            </div>
-
                             <div class="row form-fields-grid" id="pos-cust-contact-grid">
-                                <div class="field-wrapper col-md-6 mb-3" data-field="address1" data-label="Address 1" data-default-order="1">
-                                    <label class="font-weight-600 small mb-1">Address 1</label>
-                                    <input type="text" name="address1" id="posCust_address1" class="form-control form-control-sm" placeholder="Street / House address">
+                                <div class="field-wrapper col-md-4 mb-3" data-field="phone" data-label="Landline / Phone" data-default-order="1">
+                                    <label class="font-weight-600 small mb-1">Landline / Phone</label>
+                                    <input type="text" name="phone" id="posCust_phone" class="form-control form-control-sm" placeholder="Phone">
                                 </div>
-                                <div class="field-wrapper col-md-6 mb-3" data-field="area_id" data-label="Area" data-default-order="2">
-                                    <label class="font-weight-600 small mb-1">Area</label>
-                                    <select name="area_id" id="posCust_area_id" class="form-control form-control-sm">
-                                        <option value="">Select an area</option>
-                                        @if(isset($areas))
-                                            @foreach($areas as $aId => $aName)
-                                                <option value="{{ $aId }}">{{ $aName }}</option>
-                                            @endforeach
-                                        @endif
-                                    </select>
+                                <div class="field-wrapper col-md-4 mb-3" data-field="std_code" data-label="STD Code" data-default-order="2">
+                                    <label class="font-weight-600 small mb-1">STD Code</label>
+                                    <input type="text" name="std_code" id="posCust_std_code" class="form-control form-control-sm" placeholder="STD Code">
                                 </div>
-
-                                <div class="field-wrapper col-md-4 mb-3" data-field="state" data-label="State" data-default-order="3">
-                                    <label class="font-weight-600 small mb-1">State</label>
-                                    <select name="state" id="posCust_state" class="form-control form-control-sm">
-                                        <option value="">-- Select State --</option>
-                                        <optgroup label="⭐ Top States">
-                                            <option value="Gujarat" selected>Gujarat</option>
-                                            <option value="Rajasthan">Rajasthan</option>
-                                            <option value="Maharashtra">Maharashtra</option>
-                                        </optgroup>
-                                        <optgroup label="Other States & UTs">
-                                            @foreach(\App\Helpers\IndianStates::states() as $stVal => $stLabel)
-                                                @if(!in_array($stVal, ['Gujarat', 'Rajasthan', 'Maharashtra']))
-                                                    <option value="{{ $stVal }}">{{ $stLabel }}</option>
-                                                @endif
-                                            @endforeach
-                                        </optgroup>
-                                    </select>
-                                </div>
-                                <div class="field-wrapper col-md-4 mb-3" data-field="city" data-label="City" data-default-order="4">
-                                    <label class="font-weight-600 small mb-1">City</label>
-                                    <select name="city" id="posCust_city" class="form-control form-control-sm">
-                                        <option value="">-- Select City --</option>
-                                        <option value="Ahmedabad" selected>Ahmedabad</option>
-                                    </select>
-                                </div>
-                                <div class="field-wrapper col-md-4 mb-3" data-field="country" data-label="Country" data-default-order="5">
+                                <div class="field-wrapper col-md-4 mb-3" data-field="country" data-label="Country" data-default-order="3">
                                     <label class="font-weight-600 small mb-1">Country</label>
                                     <input type="text" name="country" id="posCust_country" class="form-control form-control-sm" value="India">
                                 </div>
 
-                                <div class="field-wrapper col-md-4 mb-3" data-field="postal_code" data-label="Postal Code" data-default-order="6">
-                                    <label class="font-weight-600 small mb-1">Postal Code</label>
-                                    <input type="text" name="postal_code" id="posCust_postal_code" class="form-control form-control-sm" placeholder="Pincode">
-                                </div>
-                                <div class="field-wrapper col-md-4 mb-3" data-field="std_code" data-label="STD Code" data-default-order="7">
-                                    <label class="font-weight-600 small mb-1">STD Code</label>
-                                    <input type="text" name="std_code" id="posCust_std_code" class="form-control form-control-sm" placeholder="STD Code">
-                                </div>
-                                <div class="field-wrapper col-md-4 mb-3" data-field="phone" data-label="Landline / Phone" data-default-order="8">
-                                    <label class="font-weight-600 small mb-1">Landline / Phone</label>
-                                    <input type="text" name="phone" id="posCust_phone" class="form-control form-control-sm" placeholder="Phone">
-                                </div>
-
-                                <div class="field-wrapper col-md-6 mb-3" data-field="email" data-label="Email" data-default-order="9">
+                                <div class="field-wrapper col-md-6 mb-3" data-field="email" data-label="Email" data-default-order="4">
                                     <label class="font-weight-600 small mb-1">Email</label>
                                     <input type="email" name="email" id="posCust_email" class="form-control form-control-sm" placeholder="email@example.com">
                                 </div>
-                                <div class="field-wrapper col-md-6 mb-3" data-field="gst_no" data-label="GSTIN" data-default-order="10">
+                                <div class="field-wrapper col-md-6 mb-3" data-field="gst_no" data-label="GSTIN" data-default-order="5">
                                     <label class="font-weight-600 small mb-1">GSTIN</label>
                                     <input type="text" name="gst_no" id="posCust_gst_no" class="form-control form-control-sm" maxlength="15" placeholder="e.g. 22AAAAA0000A1Z5" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);">
                                 </div>
 
-                                <div class="field-wrapper col-md-6 mb-3" data-field="aadhar_no" data-label="Aadhar No" data-default-order="11">
+                                <div class="field-wrapper col-md-6 mb-3" data-field="aadhar_no" data-label="Aadhar No" data-default-order="6">
                                     <label class="font-weight-600 small mb-1">Aadhar No</label>
                                     <input type="text" name="aadhar_no" id="posCust_aadhar_no" class="form-control form-control-sm" placeholder="Aadhar number">
                                 </div>
-                                <div class="field-wrapper col-md-6 mb-3" data-field="pan_no" data-label="PAN No" data-default-order="12">
+                                <div class="field-wrapper col-md-6 mb-3" data-field="pan_no" data-label="PAN No" data-default-order="7">
                                     <label class="font-weight-600 small mb-1">PAN No</label>
                                     <input type="text" name="pan_no" id="posCust_pan_no" class="form-control form-control-sm" placeholder="PAN number">
                                 </div>
 
-                                <div class="field-wrapper col-md-12 mb-3" data-field="google_map_link" data-label="Google Map Link" data-default-order="13">
-                                    <label class="font-weight-600 small mb-1 text-danger">
-                                        <i class="fas fa-map-marked-alt mr-1"></i> Google Map Link (Delivery Location)
-                                    </label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="url" name="google_map_link" id="posCust_google_map_link" class="form-control form-control-sm" placeholder="https://maps.app.goo.gl/... or paste Google Maps share link">
-                                        <div class="input-group-append" id="posCust_map_preview_btn" style="display: none;">
-                                            <a href="#" target="_blank" rel="noopener" class="btn btn-outline-danger" id="posCust_map_link_anchor" title="Open Map">
-                                                <i class="fas fa-external-link-alt mr-1"></i> Test Link
-                                            </a>
-                                        </div>
-                                    </div>
-                                    <small class="text-muted">Used for rider navigation and delivery tracking in IndianPet Delivery module.</small>
-                                </div>
-
-                                <div class="field-wrapper col-md-12 mb-2" data-field="remarks" data-label="Remarks" data-default-order="14">
+                                <div class="field-wrapper col-md-12 mb-2" data-field="remarks" data-label="Remarks" data-default-order="8">
                                     <label class="font-weight-600 small mb-1">Remarks</label>
                                     <textarea name="remarks" id="posCust_remarks" class="form-control form-control-sm" rows="2" placeholder="Additional customer notes..."></textarea>
                                 </div>
