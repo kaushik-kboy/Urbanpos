@@ -804,7 +804,7 @@
                         <div class="tab-pane fade" id="pos-tab-contact" role="tabpanel">
                             <!-- Section A: Multiple Delivery & Physical Addresses -->
                             <div class="mb-3 pb-2 border-bottom">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap: 8px;">
                                     <div>
                                         <h6 class="font-weight-bold text-dark mb-0">
                                             <i class="fas fa-map-marked-alt text-primary mr-1"></i> Delivery &amp; Physical Addresses
