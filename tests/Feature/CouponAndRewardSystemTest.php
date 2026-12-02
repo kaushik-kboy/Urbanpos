@@ -326,4 +326,125 @@ class CouponAndRewardSystemTest extends TestCase
         $this->assertSame(1, CustomerCoupon::where('coupon_id', $winback->id)->where('customer_id', $this->custA->id)->count());
         $this->assertSame(1, CustomerCoupon::where('coupon_id', $bday->id)->where('customer_id', $this->custB->id)->count());
     }
+
+    public function test_end_to_end_http_sales_bill_store_with_coupon_and_cancel_reversal(): void
+    {
+        Http::fake();
+
+        $gst = \App\Models\GstTax::firstOrCreate(['percentage' => 18], ['name' => 'GST 18%', 'description' => 'GST 18%', 'status' => true]);
+        $item = Item::create([
+            'name' => 'Royal Canin 4kg',
+            'item_code' => 'RC4',
+            'cost_price' => 1000,
+            'sell_price' => 1500,
+            'mrp' => 1500,
+            'gst_tax_id' => $gst->id,
+            'tax_inclusive' => true,
+            'status' => true,
+            'allow_coupon' => true,
+        ]);
+        ItemStock::create(['item_id' => $item->id, 'branch_id' => $this->branch->id, 'quantity' => 10]);
+
+        $coupon = Coupon::create([
+            'branch_id' => $this->branch->id,
+            'name' => 'Flat 150 Bill',
+            'code_prefix' => 'E2E150',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 150,
+            'min_bill_amount' => 1000,
+            'channel' => 'retail',
+            'trigger_type' => 'manual',
+            'valid_days' => 15,
+            'is_active' => true,
+        ]);
+
+        $cc = app(CouponService::class)->issueToCustomer($coupon, $this->custA);
+
+        // 1. Preview endpoint returns exact 150 discount
+        $this->actingAs($this->owner)->postJson(route('sales.sales-bills.preview-coupon'), [
+            'customer_coupon_id' => $cc->id,
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'channel' => 'retail',
+            'items' => [['item_id' => $item->id, 'qty' => 1, 'sell_price' => 1500, 'net_amount' => 1500]],
+        ])->assertOk()->assertJsonPath('discount', 150);
+
+        // 2. Store SalesBill with coupon applied (1500 - 150 = 1350)
+        $this->actingAs($this->owner)->post(route('sales.sales-bills.store'), [
+            'bill_date' => now()->format('Y-m-d H:i:s'),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'invoice_type' => 'Retail Invoice',
+            'delivery_type' => 'Delivered',
+            'sales_type' => 'Local',
+            'customer_coupon_id' => $cc->id,
+            'items' => [[
+                'item_id' => $item->id,
+                'qty' => 1,
+                'sell_price' => 1500,
+                'mrp' => 1500,
+                'disc_percent' => 0,
+                'disc_amount' => 0,
+                'gst_percent' => 18,
+            ]],
+        ])->assertSessionHasNoErrors();
+
+        $bill = SalesBill::latest('id')->firstOrFail();
+        $this->assertEquals(150.0, (float) $bill->coupon_discount);
+        $this->assertSame($cc->unique_code, $bill->coupon_code);
+        $this->assertEquals(1350.0, (float) $bill->total);
+        $this->assertSame('used', $cc->fresh()->status);
+        $this->assertEquals($bill->id, $cc->fresh()->used_sales_bill_id);
+
+        // 3. Delete/Cancel bill restores coupon back to active
+        $this->actingAs($this->owner)->delete(route('sales.sales-bills.destroy', $bill))->assertRedirect();
+        $this->assertSame('active', $cc->fresh()->status);
+        $this->assertNull($cc->fresh()->used_sales_bill_id);
+    }
+
+    public function test_brand_scope_and_spa_channel_isolation(): void
+    {
+        $brandA = \App\Models\Brand::create(['name' => 'Royal Canin', 'status' => true]);
+        $brandB = \App\Models\Brand::create(['name' => 'Pedigree', 'status' => true]);
+
+        $itemA = Item::create(['name' => 'RC Pack', 'item_code' => 'RCB', 'brand_id' => $brandA->id, 'cost_price' => 500, 'sell_price' => 1000, 'mrp' => 1000, 'status' => true, 'allow_coupon' => true]);
+        $itemB = Item::create(['name' => 'Pedigree Pack', 'item_code' => 'PDB', 'brand_id' => $brandB->id, 'cost_price' => 200, 'sell_price' => 500, 'mrp' => 500, 'status' => true, 'allow_coupon' => true]);
+
+        $brandCoupon = Coupon::create([
+            'name' => '10% Off Royal Canin',
+            'code_prefix' => 'RC10',
+            'scope' => 'brand',
+            'discount_type' => 'percent',
+            'discount_value' => 10,
+            'min_bill_amount' => 500,
+            'channel' => 'spa',
+            'trigger_type' => 'manual',
+            'valid_days' => 15,
+            'is_active' => true,
+        ]);
+        \App\Models\CouponTarget::create([
+            'coupon_id' => $brandCoupon->id,
+            'target_type' => 'brand',
+            'target_id' => $brandA->id,
+            'is_excluded' => false,
+        ]);
+
+        $svc = app(CouponService::class);
+        $cc = $svc->issueToCustomer($brandCoupon, $this->custA);
+
+        // Hidden for retail, visible for spa
+        $this->assertCount(0, $svc->getAvailableForCustomer($this->custA->id, 'retail'));
+        $this->assertCount(1, $svc->getAvailableForCustomer($this->custA->id, 'spa'));
+
+        $lines = [
+            ['item_id' => $itemA->id, 'qty' => 1, 'sell_price' => 1000, 'net_amount' => 1000],
+            ['item_id' => $itemB->id, 'qty' => 1, 'sell_price' => 500, 'net_amount' => 500],
+        ];
+
+        // Applies 10% ONLY on Brand A (1000 -> 100), skips Brand B (500)
+        $calc = $svc->calculateDiscount($cc, $this->custA->id, $lines, 'spa');
+        $this->assertEquals(100.0, $calc['discount']);
+        $this->assertEquals(1000.0, $calc['eligible_subtotal']);
+    }
 }
