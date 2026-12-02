@@ -99,7 +99,7 @@ $(function () {
     $('#issue-customers').select2({
         placeholder: 'Search customer name or mobile...',
         ajax: {
-            url: '{{ route("master.customers.search") }}',
+            url: '{{ route("sales.sales-bills.customer-search") }}',
             dataType: 'json',
             delay: 250,
             data: function (params) { return { q: params.term }; },
