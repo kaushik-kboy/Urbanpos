@@ -2775,6 +2775,79 @@
     const CIM_PAGE_SIZE = 7;
     let lastCustomerSearchTerm = '';
     let posPetIndex = 0;
+    let posAddressIndex = 0;
+
+    function addPosAddressRow(addrData = null) {
+        const container = document.getElementById('pos-cust-address-rows');
+        if (!container) return;
+        const idx = posAddressIndex++;
+        const isFirst = container.querySelectorAll('.pos-address-row').length === 0;
+        const isPrimary = addrData ? Boolean(addrData.is_primary) : isFirst;
+        const areaOptions = $('#posCust_area_id').html() || '<option value="">Select an area</option>';
+
+        const rowHtml = `
+            <div class="pos-address-row border rounded p-2 mb-2 bg-light" data-index="${idx}">
+                <input type="hidden" name="addresses[${idx}][id]" value="${addrData?.id || ''}">
+                <input type="hidden" name="addresses[${idx}][_delete]" class="pos-addr-delete-flag" value="0">
+                <div class="form-row align-items-center mb-1">
+                    <div class="col-md-3">
+                        <input type="text" name="addresses[${idx}][label]" class="form-control form-control-sm" placeholder="Label (Home/Office)" value="${String(addrData?.label || (isFirst ? 'Home' : '')).replace(/"/g, '&quot;')}">
+                    </div>
+                    <div class="col-md-6">
+                        <input type="text" name="addresses[${idx}][address_line]" class="form-control form-control-sm" placeholder="Full delivery address *" value="${String(addrData?.address_line || '').replace(/"/g, '&quot;')}">
+                    </div>
+                    <div class="col-md-3 d-flex justify-content-between align-items-center">
+                        <label class="mb-0 small font-weight-bold text-primary" style="cursor:pointer;">
+                            <input type="checkbox" name="addresses[${idx}][is_primary]" value="1" class="pos-addr-primary-chk mr-1" ${isPrimary ? 'checked' : ''}> Primary
+                        </label>
+                        <button type="button" class="btn btn-xs btn-outline-danger pos-addr-remove-btn" title="Remove Address">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-4">
+                        <select name="addresses[${idx}][area_id]" class="form-control form-control-sm pos-addr-area-select">${areaOptions}</select>
+                    </div>
+                    <div class="col-md-3">
+                        <input type="text" name="addresses[${idx}][pincode]" class="form-control form-control-sm" placeholder="Pincode" value="${String(addrData?.pincode || '').replace(/"/g, '&quot;')}">
+                    </div>
+                    <div class="col-md-5">
+                        <input type="url" name="addresses[${idx}][google_map_link]" class="form-control form-control-sm" placeholder="Google Map Link (optional)" value="${String(addrData?.google_map_link || '').replace(/"/g, '&quot;')}">
+                    </div>
+                </div>
+            </div>
+        `;
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = rowHtml.trim();
+        const rowEl = wrapper.firstElementChild;
+        container.appendChild(rowEl);
+
+        if (addrData?.area_id) {
+            $(rowEl).find('.pos-addr-area-select').val(String(addrData.area_id));
+        }
+    }
+
+    $(document).on('click', '#posAddAddressRowBtn', function () {
+        addPosAddressRow();
+    });
+
+    $(document).on('change', '.pos-addr-primary-chk', function () {
+        if ($(this).is(':checked')) {
+            $('.pos-addr-primary-chk').not(this).prop('checked', false);
+        }
+    });
+
+    $(document).on('click', '.pos-addr-remove-btn', function () {
+        const $row = $(this).closest('.pos-address-row');
+        const idVal = $row.find('input[name*="[id]"]').val();
+        if (idVal) {
+            $row.find('.pos-addr-delete-flag').val('1');
+            $row.hide();
+        } else {
+            $row.remove();
+        }
+    });
 
     function addPetRow(petData = null) {
         const template = document.getElementById('pos-pet-row-template');
@@ -3533,6 +3606,8 @@
         $('#posCustFormAlert').addClass('d-none');
         $('#pos-pet-rows').empty();
         posPetIndex = 0;
+        $('#pos-cust-address-rows').empty();
+        posAddressIndex = 0;
 
         // Set default values
         $('#posCust_title').val('Mr');
@@ -3591,6 +3666,8 @@
         $('#posCustFormAlert').addClass('d-none');
         $('#pos-pet-rows').empty();
         posPetIndex = 0;
+        $('#pos-cust-address-rows').empty();
+        posAddressIndex = 0;
 
         $.ajax({
             url: `${window.CUSTOMER_QUICK_BASE_URL || (window.APP_URL + '/sales/sales-bills/quick-customer')}/${custId}`,
@@ -3650,6 +3727,23 @@
                 const pets = resp.pets || c.pets || [];
                 if (pets.length > 0) {
                     pets.forEach(pet => addPetRow(pet));
+                }
+
+                // Multiple Addresses population
+                $('#pos-cust-address-rows').empty();
+                posAddressIndex = 0;
+                const addresses = resp.addresses || c.addresses || [];
+                if (addresses.length > 0) {
+                    addresses.forEach(addr => addPosAddressRow(addr));
+                } else if (c.address1) {
+                    addPosAddressRow({
+                        label: 'Home',
+                        address_line: c.address1,
+                        area_id: c.area_id || '',
+                        pincode: c.postal_code || '',
+                        google_map_link: c.google_map_link || '',
+                        is_primary: true
+                    });
                 }
 
                 $('#pos-tab-general-link').tab('show');

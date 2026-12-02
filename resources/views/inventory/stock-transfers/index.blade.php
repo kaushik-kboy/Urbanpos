@@ -136,6 +136,7 @@
                             <td>
                                 @php
                                     $badge = match ($transfer->status) {
+                                        'Requested' => 'info',
                                         'Dispatched' => 'warning',
                                         'Received' => 'success',
                                         'Cancelled' => 'secondary',
@@ -147,8 +148,14 @@
                             <td class="text-right text-nowrap">
                                 <a href="{{ route('inventory.stock-transfers.show', $transfer) }}" class="btn btn-xs btn-outline-info mr-1" title="View"><i class="fas fa-eye"></i> View</a>
                                 <a href="{{ route('inventory.stock-transfers.print', $transfer) }}" target="_blank" class="btn btn-xs btn-outline-primary mr-1" title="Print"><i class="fas fa-print"></i> Print</a>
-                                @if ($transfer->status === 'Dispatched')
-                                    <form action="{{ route('inventory.stock-transfers.cancel', $transfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Cancel this transfer? Source stock will be restored.')">
+                                @if ($transfer->status === 'Requested')
+                                    <form action="{{ route('inventory.stock-transfers.dispatch', $transfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm dispatch? Stock will be deducted from source branch.')">
+                                        @csrf
+                                        <button class="btn btn-xs btn-primary mr-1" title="Confirm Dispatch"><i class="fas fa-truck-loading"></i> Dispatch</button>
+                                    </form>
+                                @endif
+                                @if (in_array($transfer->status, ['Requested', 'Dispatched'], true))
+                                    <form action="{{ route('inventory.stock-transfers.cancel', $transfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Cancel this transfer?')">
                                         @csrf
                                         <button class="btn btn-xs btn-outline-danger" title="Cancel"><i class="fas fa-times"></i></button>
                                     </form>

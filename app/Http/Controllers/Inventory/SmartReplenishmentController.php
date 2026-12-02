@@ -429,31 +429,35 @@ class SmartReplenishmentController extends Controller
             })->values();
         }
 
-        // Fetch In-Transit (Dispatched) Stock Transfers for 2-way verification & receiving
-        $inTransitQuery = StockTransfer::with([
+        $baseTransferQuery = fn (string $status) => StockTransfer::with([
             'fromBranch:id,name',
             'toBranch:id,name',
             'creator:id,name',
+            'dispatcher:id,name',
             'items.item:id,name,item_code,ean_upc_code',
         ])
-            ->where('status', 'Dispatched')
-            ->orderBy('id', 'desc');
+            ->where('status', $status)
+            ->when($userBranchId, function ($q) use ($userBranchId) {
+                $q->where(function ($sub) use ($userBranchId) {
+                    $sub->where('to_branch_id', $userBranchId)
+                        ->orWhere('from_branch_id', $userBranchId);
+                });
+            })
+            ->when(! $userBranchId && $activeBranchId, function ($q) use ($activeBranchId) {
+                $q->where(function ($sub) use ($activeBranchId) {
+                    $sub->where('to_branch_id', $activeBranchId)
+                        ->orWhere('from_branch_id', $activeBranchId);
+                });
+            })
+            ->orderBy('id', 'desc')
+            ->limit(100)
+            ->get();
 
-        if ($userBranchId) {
-            $inTransitQuery->where(function ($q) use ($userBranchId) {
-                $q->where('to_branch_id', $userBranchId)
-                    ->orWhere('from_branch_id', $userBranchId);
-            });
-        } elseif ($activeBranchId) {
-            $inTransitQuery->where(function ($q) use ($activeBranchId) {
-                $q->where('to_branch_id', $activeBranchId)
-                    ->orWhere('from_branch_id', $activeBranchId);
-            });
-        }
+        // Pending Source Confirmation (Requested) & In-Transit (Dispatched) Stock Transfers
+        $requestedTransfers = $baseTransferQuery('Requested');
+        $inTransitTransfers = $baseTransferQuery('Dispatched');
 
-        $inTransitTransfers = $inTransitQuery->limit(100)->get();
-
-        return view('inventory.replenishment.transfers', compact('branches', 'activeBranchId', 'transferRecommendations', 'inTransitTransfers'));
+        return view('inventory.replenishment.transfers', compact('branches', 'activeBranchId', 'transferRecommendations', 'requestedTransfers', 'inTransitTransfers'));
     }
 
     /**
@@ -817,45 +821,31 @@ class SmartReplenishmentController extends Controller
                 'transfer_date' => $today,
                 'from_branch_id' => $fromBranchId,
                 'to_branch_id' => $toBranchId,
-                'status' => 'Dispatched',
+                'status' => 'Requested',
                 'remarks' => $finalRemarks,
                 'total_qty' => $totalQty,
                 'total_value' => $totalValue,
-                'dispatched_at' => now(),
+                'dispatched_at' => null,
+                'dispatched_by' => null,
                 'created_by' => auth()->id(),
             ]);
 
             $stockTransfer->items()->createMany($transferLines);
 
-            // Post Stock Ledger TRANSFER_OUT for sending store
-            foreach ($transferLines as $tLine) {
-                $this->stockLedger->post(
-                    itemId: $tLine['item_id'],
-                    branchId: $fromBranchId,
-                    movementType: 'TRANSFER_OUT',
-                    qtyDelta: -((float) $tLine['qty']),
-                    unitCost: (float) ($tLine['unit_cost'] ?? 0),
-                    referenceType: StockTransfer::class,
-                    referenceId: $stockTransfer->id,
-                    documentDate: $today,
-                    batchNo: $tLine['batch_no'] ?? null,
-                    mrp: (float) ($tLine['mrp'] ?? 0),
-                    expDate: $tLine['exp_date'] ?? null,
-                );
-            }
-
+            $fromBranchName = Branch::where('id', $fromBranchId)->value('name') ?? 'Source Branch';
             $senderName = auth()->user()?->name ?? 'Staff';
 
             return response()->json([
                 'success' => true,
                 'transfer_id' => $stockTransfer->id,
                 'transfer_number' => $stockTransfer->transfer_number,
+                'status' => 'Requested',
                 'total_items' => count($transferLines),
                 'total_qty' => $totalQty,
                 'total_value' => $totalValue,
                 'redirect_url' => route('inventory.stock-transfers.show', $stockTransfer->id),
                 'print_url' => route('inventory.stock-transfers.print', $stockTransfer->id),
-                'message' => "Stock Transfer {$stockTransfer->transfer_number} dispatched successfully by {$senderName} ({$totalQty} units deducted from source). Receiving branch can verify & accept at In-Transit tab.",
+                'message' => "Transfer Request {$stockTransfer->transfer_number} created by {$senderName} ({$totalQty} units). Awaiting dispatch confirmation from {$fromBranchName}.",
             ]);
         });
     }
@@ -1068,31 +1058,16 @@ class SmartReplenishmentController extends Controller
                     'transfer_date' => $today,
                     'from_branch_id' => $fromBranchId,
                     'to_branch_id' => $toBranchId,
-                    'status' => 'Dispatched',
-                    'remarks' => 'Bulk Inter-Branch transfer recommended by Smart Replenishment Engine (V1)',
+                    'status' => 'Requested',
+                    'remarks' => 'Bulk Inter-Branch transfer requested via Smart Replenishment Engine (V1)',
                     'total_qty' => $totalQty,
                     'total_value' => $totalValue,
-                    'dispatched_at' => now(),
+                    'dispatched_at' => null,
+                    'dispatched_by' => null,
                     'created_by' => auth()->id(),
                 ]);
 
                 $stockTransfer->items()->createMany($transferLines);
-
-                // Post Stock Ledger TRANSFER_OUT for sending store
-                foreach ($transferLines as $tLine) {
-                    $this->stockLedger->post(
-                        itemId: $tLine['item_id'],
-                        branchId: $fromBranchId,
-                        movementType: 'TRANSFER_OUT',
-                        qtyDelta: -((float) $tLine['qty']),
-                        unitCost: (float) ($tLine['unit_cost'] ?? 0),
-                        referenceType: StockTransfer::class,
-                        referenceId: $stockTransfer->id,
-                        documentDate: $today,
-                        batchNo: $tLine['batch_no'] ?? null,
-                        mrp: (float) ($tLine['mrp'] ?? 0),
-                    );
-                }
 
                 $totalOverallQty += $totalQty;
 

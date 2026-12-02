@@ -101,6 +101,7 @@ Route::prefix('v1')->group(function () {
         // --- Purchase Orders (PO-linked Inward) ---
         Route::get('/purchase-orders', [PurchaseOrderController::class, 'index']);
         Route::get('/purchase-orders/{purchase_order}', [PurchaseOrderController::class, 'show']);
+        Route::post('/purchase-orders/{purchase_order}/inward', [PurchaseOrderController::class, 'inward']);
 
         // --- Phase 10: role-aware dashboard summary (Staff: personal; Manager/Owner: branch-wide) ---
         // Permission checked inline in DashboardController@summary for the Manager/Owner path

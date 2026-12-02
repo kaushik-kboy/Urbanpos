@@ -909,6 +909,20 @@
                                     <textarea name="remarks" id="posCust_remarks" class="form-control form-control-sm" rows="2" placeholder="Additional customer notes..."></textarea>
                                 </div>
                             </div>
+
+                            <!-- Multiple Delivery Addresses Repeater -->
+                            <div class="mt-3 pt-2 border-top">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="font-weight-bold text-muted text-uppercase small mb-0">
+                                        <i class="fas fa-map-marker-alt mr-1 text-danger"></i> Multiple Delivery Addresses
+                                    </h6>
+                                    <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold" id="posAddAddressRowBtn">
+                                        <i class="fas fa-plus mr-1"></i> Add Address
+                                    </button>
+                                </div>
+                                <div id="pos-cust-address-rows"></div>
+                                <small class="text-muted d-block mt-1">Primary address automatically syncs with Address 1 for billing &amp; Follow-Up CRM.</small>
+                            </div>
                         </div>
 
                         <!-- 3. Others Tab -->

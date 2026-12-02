@@ -90,15 +90,20 @@
                                 </td>
                                 <td>{{ $o['item_name'] }} <small class="text-muted">({{ $o['item_code'] }})</small></td>
                                 <td>{{ $o['batch_no'] ?: '-' }}</td>
-                                <td>{{ $o['physical_qty'] ?? '-' }}</td>
-                                <td>{{ $o['system_qty_snapshot'] ?? '-' }}</td>
+                                @php
+                                    $physInt = $o['physical_qty'] !== null ? (int) round((float) $o['physical_qty']) : null;
+                                    $sysInt = $o['system_qty_snapshot'] !== null ? (int) round((float) $o['system_qty_snapshot']) : null;
+                                    $varInt = $o['variance'] !== null ? (int) round((float) $o['variance']) : null;
+                                @endphp
+                                <td>{{ $physInt ?? '-' }}</td>
+                                <td>{{ $sysInt ?? '-' }}</td>
                                 <td>
-                                    @if ($o['variance'] === null)
+                                    @if ($varInt === null)
                                         -
-                                    @elseif ($o['variance'] > 0)
-                                        <span class="text-success font-weight-bold">+{{ $o['variance'] }}</span>
-                                    @elseif ($o['variance'] < 0)
-                                        <span class="text-danger font-weight-bold">{{ $o['variance'] }}</span>
+                                    @elseif ($varInt > 0)
+                                        <span class="text-success font-weight-bold">+{{ $varInt }}</span>
+                                    @elseif ($varInt < 0)
+                                        <span class="text-danger font-weight-bold">{{ $varInt }}</span>
                                     @else
                                         <span class="text-muted">0</span>
                                     @endif
@@ -111,7 +116,7 @@
                                     </a>
 
                                     @if ($o['type'] === 'stock_count')
-                                        <button type="button" class="btn btn-xs btn-success" onclick="openApproveModal('{{ route('inventory.stock-verification.approve', $o['id']) }}', '{{ addslashes($o['item_name']) }}', '{{ $o['item_code'] }}', '{{ $o['physical_qty'] ?? 0 }}', '{{ $o['system_qty_snapshot'] ?? 0 }}', '{{ $o['variance'] ?? 0 }}')">
+                                        <button type="button" class="btn btn-xs btn-success" onclick="openApproveModal('{{ route('inventory.stock-verification.approve', $o['id']) }}', '{{ addslashes($o['item_name']) }}', '{{ $o['item_code'] }}', '{{ $physInt ?? 0 }}', '{{ $sysInt ?? 0 }}', '{{ $varInt ?? 0 }}')">
                                             <i class="fas fa-check mr-1"></i> Approve
                                         </button>
                                     @else
@@ -190,7 +195,7 @@
                         </div>
                         <div class="form-group">
                             <label for="modalApprovedQty" class="font-weight-bold">Approved Target Quantity <span class="text-danger">*</span></label>
-                            <input type="number" step="any" class="form-control form-control-lg text-center font-weight-bold" id="modalApprovedQty" name="approved_qty" required>
+                            <input type="number" step="1" min="0" class="form-control form-control-lg text-center font-weight-bold" id="modalApprovedQty" name="approved_qty" required>
                             <small class="form-text text-muted">This quantity will be applied to the system inventory ledger upon approval.</small>
                         </div>
                     </div>
@@ -219,16 +224,18 @@
             form.action = actionUrl;
             document.getElementById('modalItemName').innerText = itemName;
             document.getElementById('modalItemCode').innerText = '(' + itemCode + ')';
-            document.getElementById('modalPhysicalQty').innerText = physicalQty;
-            document.getElementById('modalSystemQty').innerText = systemQty;
+            const intPhysical = Math.round(parseFloat(physicalQty) || 0);
+            const intSystem = Math.round(parseFloat(systemQty) || 0);
+            document.getElementById('modalPhysicalQty').innerText = intPhysical;
+            document.getElementById('modalSystemQty').innerText = intSystem;
 
             const varElem = document.getElementById('modalVariance');
-            const numVar = parseFloat(variance) || 0;
+            const numVar = Math.round(parseFloat(variance) || 0);
             varElem.innerText = (numVar > 0 ? '+' : '') + numVar;
             varElem.className = 'h5 font-weight-bold ' + (numVar > 0 ? 'text-success' : (numVar < 0 ? 'text-danger' : 'text-muted'));
 
-            // Default approved qty to physical qty (or system qty if 0)
-            document.getElementById('modalApprovedQty').value = physicalQty;
+            // Default approved qty to integer physical qty
+            document.getElementById('modalApprovedQty').value = intPhysical;
 
             $('#approveStockModal').modal('show');
         }

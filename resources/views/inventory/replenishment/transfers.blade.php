@@ -200,6 +200,12 @@ body, .content-wrapper {
             </a>
         </li>
         <li class="nav-item">
+            <a class="nav-link" id="tab-requested-btn" data-toggle="pill" href="#tab-requested" role="tab" aria-controls="tab-requested" aria-selected="false">
+                <i class="fas fa-clipboard-check mr-1 text-info"></i> Pending Dispatch (Source Confirmation)
+                <span class="badge badge-info text-white ml-1 font-weight-bold" id="tabRequestedCount">{{ isset($requestedTransfers) ? $requestedTransfers->count() : 0 }}</span>
+            </a>
+        </li>
+        <li class="nav-item">
             <a class="nav-link" id="tab-intransit-btn" data-toggle="pill" href="#tab-intransit" role="tab" aria-controls="tab-intransit" aria-selected="false">
                 <i class="fas fa-truck mr-1 text-warning"></i> In-Transit Transfers (Awaiting Receipt)
                 <span class="badge badge-warning text-dark ml-1 font-weight-bold" id="tabInTransitCount">{{ $inTransitTransfers->count() }}</span>
@@ -442,6 +448,103 @@ body, .content-wrapper {
 
         {{-- ══════════════════════════════════════════════════════════════ --}}
         {{-- TAB 2: IN-TRANSIT TRANSFERS (AWAITING STORE RECEIPT)           --}}
+        {{-- ══════════════════════════════════════════════════════════════ --}}
+        {{-- TAB 1.5: PENDING SOURCE DISPATCH CONFIRMATION                  --}}
+        {{-- ══════════════════════════════════════════════════════════════ --}}
+        <div class="tab-pane fade" id="tab-requested" role="tabpanel" aria-labelledby="tab-requested-btn">
+            <div class="modern-card">
+                <div class="modern-card-header">
+                    <div>
+                        <h3 class="modern-card-title">
+                            <i class="fas fa-clipboard-check text-info mr-2"></i> Pending Dispatch Requests (Source Branch Confirmation)
+                        </h3>
+                        <div class="text-muted text-xs font-weight-bold mt-1">
+                            Transfer requests raised for destination stores. Source branch staff must confirm dispatch before stock is deducted and moved In-Transit.
+                        </div>
+                    </div>
+                    <span class="badge badge-info text-white px-3 py-2 font-weight-bold" style="border-radius: 6px;">
+                        <span id="requestedTableCount">{{ isset($requestedTransfers) ? $requestedTransfers->count() : 0 }}</span> Pending Dispatch
+                    </span>
+                </div>
+                <div class="p-0 table-responsive">
+                    <table class="modern-table" id="requestedTransfersTable">
+                        <thead>
+                            <tr>
+                                <th>Request No</th>
+                                <th>Requested On</th>
+                                <th>From (Source Store)</th>
+                                <th>To (Destination Store)</th>
+                                <th>Requested By</th>
+                                <th>Items / Qty</th>
+                                <th>Remarks</th>
+                                <th class="text-center" style="width: 220px;">Source Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($requestedTransfers ?? [] as $tr)
+                                @php
+                                    $canDispatch = $isGlobalAdmin || ($userBranchId && $userBranchId === (int) $tr->from_branch_id);
+                                    $canCancelReq = $canDispatch || ($userBranchId && $userBranchId === (int) $tr->to_branch_id);
+                                @endphp
+                                <tr id="requestedRow_{{ $tr->id }}">
+                                    <td>
+                                        <a href="{{ route('inventory.stock-transfers.show', $tr->id) }}" class="font-weight-bold text-primary">
+                                            {{ $tr->transfer_number }}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <div class="font-weight-bold">{{ $tr->created_at?->format('d-m-Y') }}</div>
+                                        <div class="text-muted text-xs">{{ $tr->created_at?->format('h:i A') }}</div>
+                                    </td>
+                                    <td><span class="badge badge-light border px-2 py-1 font-weight-bold">{{ $tr->fromBranch?->name ?? 'Branch #'.$tr->from_branch_id }}</span></td>
+                                    <td><span class="badge badge-light border px-2 py-1 font-weight-bold">{{ $tr->toBranch?->name ?? 'Branch #'.$tr->to_branch_id }}</span></td>
+                                    <td>{{ $tr->creator?->name ?: 'Staff' }}</td>
+                                    <td>
+                                        <span class="font-weight-bold">{{ $tr->items->count() }}</span> items &bull;
+                                        <span class="font-weight-bold text-info">{{ (int) round((float) $tr->total_qty) }}</span> units
+                                    </td>
+                                    <td><small class="text-muted font-italic">{{ Str::limit($tr->remarks, 40) ?: 'No remarks' }}</small></td>
+                                    <td class="text-center">
+                                        <div class="btn-group btn-group-sm">
+                                            @if($canDispatch)
+                                                <button type="button" class="btn btn-primary font-weight-bold shadow-sm btn-confirm-source-dispatch"
+                                                    data-url="{{ route('inventory.stock-transfers.dispatch', $tr->id) }}"
+                                                    data-transfer-number="{{ $tr->transfer_number }}"
+                                                    data-from-branch="{{ $tr->fromBranch?->name }}"
+                                                    title="Confirm dispatch and deduct stock from {{ $tr->fromBranch?->name }}">
+                                                    <i class="fas fa-truck-loading mr-1"></i> Confirm Dispatch
+                                                </button>
+                                            @else
+                                                <span class="badge badge-light border text-muted px-2 py-1 mr-1" title="Awaiting confirmation from {{ $tr->fromBranch?->name }}">
+                                                    <i class="fas fa-hourglass-half mr-1"></i> Awaiting {{ $tr->fromBranch?->name }}
+                                                </span>
+                                            @endif
+                                            @if($canCancelReq)
+                                                <button type="button" class="btn btn-outline-danger font-weight-bold btn-cancel-requested-transfer"
+                                                    data-url="{{ route('inventory.stock-transfers.cancel', $tr->id) }}"
+                                                    data-transfer-number="{{ $tr->transfer_number }}"
+                                                    title="Cancel / Reject Request">
+                                                    <i class="fas fa-times"></i>
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="8" class="text-center py-5 text-dark font-weight-bold">
+                                        <i class="fas fa-check-double text-muted mb-2" style="font-size: 2.2rem;"></i><br>
+                                        <span>No Pending Transfer Dispatch Requests</span><br>
+                                        <small class="text-muted">All transfer requests have been confirmed by their source branch.</small>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         {{-- ══════════════════════════════════════════════════════════════ --}}
         <div class="tab-pane fade" id="tab-intransit" role="tabpanel" aria-labelledby="tab-intransit-btn">
             <div class="modern-card">
@@ -726,7 +829,7 @@ body, .content-wrapper {
                         Cancel
                     </button>
                     <button type="button" class="btn btn-success font-weight-bold shadow-sm px-4" id="btnConfirmSingleDispatch">
-                        <i class="fas fa-dolly mr-1"></i> Confirm & Dispatch (Challan)
+                        <i class="fas fa-paper-plane mr-1"></i> Send Transfer Request
                     </button>
                 </div>
             </div>
@@ -1963,5 +2066,59 @@ body, .content-wrapper {
         if (!text) return '';
         return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
+
+    $(document).on('click', '.btn-confirm-source-dispatch', function() {
+        const btn = $(this);
+        const url = btn.data('url');
+        const trNo = btn.data('transfer-number');
+        const fromBranch = btn.data('from-branch') || 'source branch';
+
+        if (!confirm(`Confirm dispatch of ${trNo}? Stock will be deducted from ${fromBranch} and moved to In-Transit.`)) {
+            return;
+        }
+
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Dispatching...');
+        $.ajax({
+            url: url,
+            type: 'POST',
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'), 'Accept': 'application/json' },
+            success: function(res) {
+                $('#transferAlertMessage').text(res.message || `Transfer ${trNo} dispatched.`);
+                $('#transferAlert').removeClass('d-none');
+                setTimeout(() => window.location.reload(), 900);
+            },
+            error: function(xhr) {
+                btn.prop('disabled', false).html('<i class="fas fa-truck-loading mr-1"></i> Confirm Dispatch');
+                const msg = xhr.responseJSON?.message || 'Unable to confirm dispatch.';
+                alert(msg);
+            }
+        });
+    });
+
+    $(document).on('click', '.btn-cancel-requested-transfer', function() {
+        const btn = $(this);
+        const url = btn.data('url');
+        const trNo = btn.data('transfer-number');
+
+        if (!confirm(`Cancel transfer request ${trNo}?`)) {
+            return;
+        }
+
+        btn.prop('disabled', true);
+        $.ajax({
+            url: url,
+            type: 'POST',
+            headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'), 'Accept': 'application/json' },
+            success: function(res) {
+                $('#transferAlertMessage').text(res.message || `Transfer ${trNo} cancelled.`);
+                $('#transferAlert').removeClass('d-none');
+                setTimeout(() => window.location.reload(), 700);
+            },
+            error: function(xhr) {
+                btn.prop('disabled', false);
+                alert(xhr.responseJSON?.message || 'Unable to cancel request.');
+            }
+        });
+    });
 </script>
 @stop
