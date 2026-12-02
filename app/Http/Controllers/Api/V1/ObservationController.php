@@ -13,9 +13,11 @@ use App\Services\Inventory\StockLedgerService;
 use App\Support\IdempotentSubmissionOutcome;
 use App\Support\ObservationReviewEligibility;
 use App\Support\ObservationVariance;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -556,11 +558,12 @@ class ObservationController extends Controller
 
         // Business rule: an expiry_check approval must NEVER change stock quantity.
         // Quantity corrections are exclusively a stock_count-approval concern — this
-        // branch just records the review decision, no StockLedgerService call, no
-        // approved_qty/actual_adjustment_qty, no item_stocks touch at all.
+        // branch updates the observed expiry date on the item/batch sources and records
+        // the review decision without touching ItemStock quantities.
         if ($observation->type === 'expiry_check') {
             $validated = $request->validate([
                 'remarks' => ['nullable', 'string'],
+                'exp_date_observed' => ['nullable', 'date'],
             ]);
 
             $user = $request->user();
@@ -572,8 +575,17 @@ class ObservationController extends Controller
                     return true;
                 }
 
+                $effectiveExpDate = ! empty($validated['exp_date_observed'])
+                    ? Carbon::parse($validated['exp_date_observed'])->toDateString()
+                    : optional($locked->exp_date_observed)->toDateString();
+
+                if ($effectiveExpDate) {
+                    $this->syncObservedExpiry($locked, $effectiveExpDate);
+                }
+
                 $locked->update([
                     'status' => 'approved',
+                    'exp_date_observed' => $effectiveExpDate ?? $locked->exp_date_observed,
                     'reviewed_by' => $user->id,
                     'reviewed_at' => now(),
                     'review_remarks' => $validated['remarks'] ?? null,
@@ -591,6 +603,7 @@ class ObservationController extends Controller
 
         $validated = $request->validate([
             'approved_qty' => ['required', 'integer', 'min:0'],
+            'exp_date_observed' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string'],
         ]);
 
@@ -624,6 +637,10 @@ class ObservationController extends Controller
                 $approvedQty = (float) $validated['approved_qty'];
                 $delta = round($approvedQty - $currentStock, 3);
 
+                $effectiveExpDate = ! empty($validated['exp_date_observed'])
+                    ? Carbon::parse($validated['exp_date_observed'])->toDateString()
+                    : optional($locked->exp_date_observed)->toDateString();
+
                 $ledgerId = null;
                 if ($delta !== 0.0) {
                     $ledger = $this->stockLedgerService->post(
@@ -637,16 +654,21 @@ class ObservationController extends Controller
                         documentDate: now()->toDateString(),
                         userId: $user->id,
                         reasonCode: 'STOCK_VERIFICATION_APPROVAL',
-                        expDate: optional($locked->exp_date_observed)->toDateString(),
+                        expDate: $effectiveExpDate,
                         batchNo: $locked->batch_no,
                     );
                     $ledgerId = $ledger->id;
+                }
+
+                if ($effectiveExpDate) {
+                    $this->syncObservedExpiry($locked, $effectiveExpDate);
                 }
 
                 $locked->update([
                     'status' => 'approved',
                     'approved_qty' => $approvedQty,
                     'actual_adjustment_qty' => $delta,
+                    'exp_date_observed' => $effectiveExpDate ?? $locked->exp_date_observed,
                     'stock_ledger_id' => $ledgerId,
                     'reviewed_by' => $user->id,
                     'reviewed_at' => now(),
@@ -748,5 +770,154 @@ class ObservationController extends Controller
         }
 
         return response()->json(['data' => $this->reviewerShape($observation->fresh())]);
+    }
+
+    /**
+     * Propagates an approved observed expiry date to all active batch tables for
+     * the item + branch (+ batch_no when specified) so BatchStockService, POS,
+     * and the mobile app immediately show the verified expiry date.
+     */
+    private function syncObservedExpiry(InventoryObservation $observation, string $newExpDate): void
+    {
+        $itemId = (int) $observation->item_id;
+        $branchId = (int) $observation->branch_id;
+        $rawBatch = trim((string) ($observation->batch_no ?? ''));
+        $item = Item::find($itemId);
+
+        $syntheticLabels = ['DEFAULT', 'Store Stock', 'Initial Stock', 'Opening Stock'];
+        $isSynthetic = $rawBatch === ''
+            || in_array($rawBatch, $syntheticLabels, true)
+            || str_starts_with($rawBatch, 'Lot #')
+            || str_starts_with($rawBatch, 'Opening (')
+            || str_starts_with($rawBatch, 'Transfer #');
+
+        $oldExpFromLabel = null;
+        if (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $rawBatch)) {
+            try {
+                $oldExpFromLabel = Carbon::createFromFormat('d/m/Y', $rawBatch)->format('Y-m-d');
+                $isSynthetic = true;
+            } catch (\Throwable) {
+                $oldExpFromLabel = null;
+            }
+        }
+
+        $targetBatchNo = ! $isSynthetic ? $rawBatch : null;
+        if ($targetBatchNo === null && $oldExpFromLabel === null && $rawBatch === '') {
+            $activeBatches = $this->batchStockService->getItemBatches($itemId, $branchId)
+                ->filter(fn (array $b) => (float) ($b['remaining_qty'] ?? 0) > 0)
+                ->values();
+            if ($activeBatches->count() === 1) {
+                $only = $activeBatches->first();
+                if (! empty($only['raw_batch_no'])) {
+                    $targetBatchNo = (string) $only['raw_batch_no'];
+                } elseif (! empty($only['exp_date'])) {
+                    $oldExpFromLabel = substr((string) $only['exp_date'], 0, 10);
+                }
+            }
+        }
+
+        // 1. Purchase Invoice Items (this branch)
+        if (Schema::hasTable('purchase_invoice_items') && Schema::hasTable('purchase_invoices')) {
+            $piQuery = DB::table('purchase_invoice_items as pii')
+                ->join('purchase_invoices as pi', 'pii.purchase_invoice_id', '=', 'pi.id')
+                ->where('pi.branch_id', $branchId)
+                ->where('pii.item_id', $itemId);
+
+            if ($targetBatchNo !== null) {
+                $piQuery->where('pii.batch_no', $targetBatchNo);
+            } elseif ($oldExpFromLabel !== null) {
+                $piQuery->whereDate('pii.exp_date', $oldExpFromLabel);
+            } elseif (str_starts_with($rawBatch, 'Lot #')) {
+                $lotId = (int) substr($rawBatch, 5);
+                if ($lotId > 0) {
+                    $piQuery->where('pii.id', $lotId);
+                }
+            }
+
+            $piIds = $piQuery->pluck('pii.id');
+            if ($piIds->isNotEmpty()) {
+                DB::table('purchase_invoice_items')
+                    ->whereIn('id', $piIds)
+                    ->update(['exp_date' => $newExpDate]);
+            }
+        }
+
+        // 2. Closing Stocks (imported TruePOS batches for this branch)
+        if (Schema::hasTable('closing_stocks')) {
+            $csQuery = DB::table('closing_stocks')
+                ->where('branch_id', $branchId)
+                ->where(function ($q) use ($itemId, $item) {
+                    $q->where('item_id', $itemId);
+                    if ($item && $item->item_code) {
+                        $q->orWhere('item_code', $item->item_code);
+                    }
+                });
+
+            if ($targetBatchNo !== null) {
+                $csQuery->where('batch_no', $targetBatchNo);
+            } elseif ($oldExpFromLabel !== null) {
+                $csQuery->whereDate('expiry_date', $oldExpFromLabel);
+            }
+
+            $csQuery->update(['expiry_date' => $newExpDate]);
+        }
+
+        // 3. Opening Stock Items (this branch)
+        if (Schema::hasTable('opening_stock_items') && Schema::hasTable('opening_stocks')) {
+            $osiQuery = DB::table('opening_stock_items as osi')
+                ->join('opening_stocks as os', 'osi.opening_stock_id', '=', 'os.id')
+                ->where('os.branch_id', $branchId)
+                ->where('osi.item_id', $itemId);
+
+            if ($targetBatchNo !== null) {
+                $osiQuery->where('osi.batch_no', $targetBatchNo);
+            } elseif ($oldExpFromLabel !== null) {
+                $osiQuery->whereDate('osi.exp_date', $oldExpFromLabel);
+            }
+
+            $osiIds = $osiQuery->pluck('osi.id');
+            if ($osiIds->isNotEmpty()) {
+                DB::table('opening_stock_items')
+                    ->whereIn('id', $osiIds)
+                    ->update(['exp_date' => $newExpDate]);
+            }
+        }
+
+        // 4. Stock Transfer Items (received by this branch)
+        if (Schema::hasTable('stock_transfer_items') && Schema::hasTable('stock_transfers')) {
+            $stiQuery = DB::table('stock_transfer_items as sti')
+                ->join('stock_transfers as st', 'sti.stock_transfer_id', '=', 'st.id')
+                ->where('st.to_branch_id', $branchId)
+                ->where('st.status', 'Received')
+                ->where('sti.item_id', $itemId);
+
+            if ($targetBatchNo !== null) {
+                $stiQuery->where('sti.batch_no', $targetBatchNo);
+            } elseif ($oldExpFromLabel !== null) {
+                $stiQuery->whereDate('sti.exp_date', $oldExpFromLabel);
+            }
+
+            $stiIds = $stiQuery->pluck('sti.id');
+            if ($stiIds->isNotEmpty()) {
+                DB::table('stock_transfer_items')
+                    ->whereIn('id', $stiIds)
+                    ->update(['exp_date' => $newExpDate]);
+            }
+        }
+
+        // 5. Stock Ledger (so Dashboard expiry buckets & POS ledger queries reflect new expiry)
+        if (Schema::hasTable('stock_ledger')) {
+            $slQuery = DB::table('stock_ledger')
+                ->where('branch_id', $branchId)
+                ->where('item_id', $itemId);
+
+            if ($targetBatchNo !== null) {
+                $slQuery->where('batch_no', $targetBatchNo);
+            } elseif ($oldExpFromLabel !== null) {
+                $slQuery->whereDate('exp_date', $oldExpFromLabel);
+            }
+
+            $slQuery->update(['exp_date' => $newExpDate]);
+        }
     }
 }

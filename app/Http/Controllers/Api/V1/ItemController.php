@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Item;
+use App\Models\ItemStock;
 use App\Services\Inventory\BatchStockService;
 use Illuminate\Http\Request;
 
@@ -125,5 +127,54 @@ class ItemController extends Controller
         })->values();
 
         return response()->json(['data' => $data]);
+    }
+
+    /**
+     * Quick Item View endpoint: returns active branch-wise batches with live remaining
+     * quantities across all active branches, putting the caller's branch first.
+     */
+    public function batchesByBranch(Request $request, Item $item)
+    {
+        $preferredBranchId = $request->query('preferred_branch_id') ?: $request->user()?->branch_id;
+
+        $branches = Branch::query()
+            ->where('status', true)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->sortBy(function (Branch $branch) use ($preferredBranchId) {
+                return ($preferredBranchId !== null && (int) $branch->id === (int) $preferredBranchId)
+                    ? '0_'.$branch->name
+                    : '1_'.$branch->name;
+            })
+            ->values();
+
+        $stockByBranch = ItemStock::where('item_id', $item->id)
+            ->pluck('quantity', 'branch_id');
+
+        $result = $branches->map(function (Branch $branch) use ($item, $stockByBranch) {
+            $batches = $this->batchStockService->getItemBatches($item->id, $branch->id)
+                ->map(fn (array $b) => [
+                    'batch_no' => $b['batch_no'] ?? '-',
+                    'raw_batch_no' => $b['raw_batch_no'] ?? '',
+                    'exp_date' => $b['exp_date'] ?? null,
+                    'remaining_qty' => (float) ($b['remaining_qty'] ?? 0),
+                    'mrp' => isset($b['mrp']) ? (float) $b['mrp'] : null,
+                    'sell_price' => isset($b['sell_price']) ? (float) $b['sell_price'] : null,
+                    'rack_section' => $b['rack_section'] ?? null,
+                ])
+                ->values();
+
+            $branchStockQty = (float) ($stockByBranch[$branch->id] ?? 0);
+            $batchSum = (float) $batches->sum('remaining_qty');
+
+            return [
+                'branch_id' => $branch->id,
+                'branch_name' => $branch->name,
+                'total_qty' => $batches->isNotEmpty() ? $batchSum : $branchStockQty,
+                'batches' => $batches,
+            ];
+        })->values();
+
+        return response()->json(['data' => $result]);
     }
 }

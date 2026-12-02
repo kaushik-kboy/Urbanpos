@@ -75,6 +75,8 @@
                                 <td>
                                     @if (!empty($o['supplier_id']))
                                         <span class="badge badge-success"><i class="fas fa-truck mr-1"></i> Inward</span>
+                                    @elseif ($o['type'] === 'stock_count' && !empty($o['exp_date_observed']))
+                                        <span class="badge badge-primary">Stock &amp; Expiry</span>
                                     @elseif ($o['type'] === 'stock_count')
                                         <span class="badge badge-secondary">Stock Count</span>
                                     @else
@@ -89,7 +91,12 @@
                                     @endif
                                 </td>
                                 <td>{{ $o['item_name'] }} <small class="text-muted">({{ $o['item_code'] }})</small></td>
-                                <td>{{ $o['batch_no'] ?: '-' }}</td>
+                                <td>
+                                    {{ $o['batch_no'] ?: '-' }}
+                                    @if (!empty($o['exp_date_observed']))
+                                        <br><small class="text-info font-weight-bold"><i class="far fa-calendar-alt mr-1"></i>{{ \Illuminate\Support\Carbon::parse($o['exp_date_observed'])->format('d-m-Y') }}</small>
+                                    @endif
+                                </td>
                                 @php
                                     $physInt = $o['physical_qty'] !== null ? (int) round((float) $o['physical_qty']) : null;
                                     $sysInt = $o['system_qty_snapshot'] !== null ? (int) round((float) $o['system_qty_snapshot']) : null;
@@ -116,11 +123,11 @@
                                     </a>
 
                                     @if ($o['type'] === 'stock_count')
-                                        <button type="button" class="btn btn-xs btn-success" onclick="openApproveModal('{{ route('inventory.stock-verification.approve', $o['id']) }}', '{{ addslashes($o['item_name']) }}', '{{ $o['item_code'] }}', '{{ $physInt ?? 0 }}', '{{ $sysInt ?? 0 }}', '{{ $varInt ?? 0 }}')">
+                                        <button type="button" class="btn btn-xs btn-success" onclick="openApproveModal('{{ route('inventory.stock-verification.approve', $o['id']) }}', '{{ addslashes($o['item_name']) }}', '{{ $o['item_code'] }}', '{{ $physInt ?? 0 }}', '{{ $sysInt ?? 0 }}', '{{ $varInt ?? 0 }}', '{{ $o['exp_date_observed'] ?? '' }}')">
                                             <i class="fas fa-check mr-1"></i> Approve
                                         </button>
                                     @else
-                                        <form action="{{ route('inventory.stock-verification.approve', $o['id']) }}" method="POST" class="d-inline" onsubmit="return confirm('Approve this expiry check? This records the review only — it will NOT change stock quantity.')">
+                                        <form action="{{ route('inventory.stock-verification.approve', $o['id']) }}" method="POST" class="d-inline" onsubmit="return confirm('Approve this expiry check? This will update the batch expiry date (and will NOT change stock quantity).')">
                                             @csrf
                                             <button class="btn btn-xs btn-success"><i class="fas fa-check mr-1"></i> Approve</button>
                                         </form>
@@ -198,6 +205,11 @@
                             <input type="number" step="1" min="0" class="form-control form-control-lg text-center font-weight-bold" id="modalApprovedQty" name="approved_qty" required>
                             <small class="form-text text-muted">This quantity will be applied to the system inventory ledger upon approval.</small>
                         </div>
+                        <div class="form-group" id="modalExpGroup" style="display:none;">
+                            <label for="modalExpDate" class="font-weight-bold">Verified Expiry Date</label>
+                            <input type="date" class="form-control" id="modalExpDate" name="exp_date_observed">
+                            <small class="form-text text-muted">Will update the batch expiry date upon approval.</small>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
@@ -219,7 +231,7 @@
             return false;
         }
 
-        function openApproveModal(actionUrl, itemName, itemCode, physicalQty, systemQty, variance) {
+        function openApproveModal(actionUrl, itemName, itemCode, physicalQty, systemQty, variance, expDateObserved) {
             const form = document.getElementById('approveModalForm');
             form.action = actionUrl;
             document.getElementById('modalItemName').innerText = itemName;
@@ -228,6 +240,18 @@
             const intSystem = Math.round(parseFloat(systemQty) || 0);
             document.getElementById('modalPhysicalQty').innerText = intPhysical;
             document.getElementById('modalSystemQty').innerText = intSystem;
+
+            const expInput = document.getElementById('modalExpDate');
+            const expGroup = document.getElementById('modalExpGroup');
+            if (expInput && expGroup) {
+                if (expDateObserved) {
+                    expInput.value = expDateObserved;
+                    expGroup.style.display = 'block';
+                } else {
+                    expInput.value = '';
+                    expGroup.style.display = 'none';
+                }
+            }
 
             const varElem = document.getElementById('modalVariance');
             const numVar = Math.round(parseFloat(variance) || 0);

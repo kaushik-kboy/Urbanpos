@@ -56,6 +56,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/items/search', [ItemController::class, 'search']);
         Route::get('/items/barcode/{code}', [ItemController::class, 'byBarcode']);
+        Route::get('/items/{item}/batches-by-branch', [ItemController::class, 'batchesByBranch']);
 
         Route::middleware('api.branch.access')->group(function () {
             Route::get('/items/{item}/batches', [ItemController::class, 'batches']);

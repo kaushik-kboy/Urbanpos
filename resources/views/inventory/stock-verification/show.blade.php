@@ -74,11 +74,17 @@
                                 @csrf
                                 <label class="mr-2">Approved Qty:</label>
                                 <input type="number" step="0.001" name="approved_qty" class="form-control form-control-sm mr-2" style="width:120px" value="{{ $observation['system_qty_snapshot'] ?? '' }}" required>
+                                @if (!empty($observation['exp_date_observed']))
+                                    <label class="mr-2">Expiry:</label>
+                                    <input type="date" name="exp_date_observed" class="form-control form-control-sm mr-2" value="{{ $observation['exp_date_observed'] }}">
+                                @endif
                                 <button class="btn btn-success btn-sm"><i class="fas fa-check mr-1"></i> Approve</button>
                             </form>
                         @else
-                            <form action="{{ route('inventory.stock-verification.approve', $observation['id']) }}" method="POST" class="d-inline mr-2" onsubmit="return confirm('Approve this expiry check? This will NOT change stock quantity.')">
+                            <form action="{{ route('inventory.stock-verification.approve', $observation['id']) }}" method="POST" class="form-inline d-inline mr-2" onsubmit="return confirm('Approve this expiry check? This will update batch expiry and will NOT change stock quantity.')">
                                 @csrf
+                                <label class="mr-2">Expiry:</label>
+                                <input type="date" name="exp_date_observed" class="form-control form-control-sm mr-2" value="{{ $observation['exp_date_observed'] ?? '' }}">
                                 <button class="btn btn-success btn-sm"><i class="fas fa-check mr-1"></i> Approve (no quantity change)</button>
                             </form>
                         @endif
