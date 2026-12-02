@@ -134,6 +134,7 @@ class StockTransferController extends Controller
                 'dispatched_at' => now(),
                 'total_qty' => collect($data['items'])->sum('qty'),
                 'created_by' => auth()->id(),
+                'dispatched_by' => auth()->id(),
             ]);
 
             $itemsById = Item::with('gstTax')->whereIn('id', collect($data['items'])->pluck('item_id')->unique())->get()->keyBy('id');
@@ -470,28 +471,125 @@ class StockTransferController extends Controller
         return redirect()->route('inventory.stock-transfers.pending-receipt')->with('status', "Stock Transfer #{$stockTransfer->transfer_number} received successfully.");
     }
 
+    public function confirmDispatch(Request $request, StockTransfer $stockTransfer)
+    {
+        $user = auth()->user();
+        $isGlobalAdmin = $user && (
+            $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) ||
+            $user->email === 'admin@urbanpos.com' ||
+            ! $user->branch_id
+        );
+
+        if (! $isGlobalAdmin && (int) $stockTransfer->from_branch_id !== (int) $user->branch_id) {
+            $message = 'Only the dispatching branch (' . ($stockTransfer->fromBranch?->name ?? 'Source Branch') . ') can confirm dispatch for this transfer.';
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $message], 403);
+            }
+            abort(403, $message);
+        }
+
+        if ($stockTransfer->status !== 'Requested') {
+            throw ValidationException::withMessages([
+                'status' => "Stock Transfer #{$stockTransfer->transfer_number} is already {$stockTransfer->status} and cannot be dispatched.",
+            ]);
+        }
+
+        DB::transaction(function () use ($stockTransfer, $user) {
+            $locked = StockTransfer::with('items')->whereKey($stockTransfer->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'Requested') {
+                throw ValidationException::withMessages([
+                    'status' => "Stock Transfer #{$locked->transfer_number} is already {$locked->status}.",
+                ]);
+            }
+
+            $lines = $locked->items->map(fn ($item) => [
+                'item_id' => $item->item_id,
+                'qty' => (float) $item->qty,
+                'batch_no' => $item->batch_no,
+            ])->all();
+
+            $this->assertStockAvailable($lines, (int) $locked->from_branch_id);
+
+            $today = now()->toDateString();
+            foreach ($locked->items as $tLine) {
+                $this->stockLedger->post(
+                    itemId: (int) $tLine->item_id,
+                    branchId: (int) $locked->from_branch_id,
+                    movementType: 'TRANSFER_OUT',
+                    qtyDelta: -((float) $tLine->qty),
+                    unitCost: (float) ($tLine->unit_cost ?? 0),
+                    referenceType: StockTransfer::class,
+                    referenceId: $locked->id,
+                    documentDate: $today,
+                    batchNo: $tLine->batch_no ?: null,
+                    mrp: (float) ($tLine->mrp ?? 0),
+                    expDate: $tLine->exp_date ? \Carbon\Carbon::parse($tLine->exp_date)->toDateString() : null,
+                );
+            }
+
+            $locked->update([
+                'status' => 'Dispatched',
+                'dispatched_at' => now(),
+                'dispatched_by' => $user?->id,
+            ]);
+
+            $this->auditLogger->log('confirm_dispatch', $locked, ['status' => 'Requested'], [
+                'status' => 'Dispatched',
+                'dispatched_by' => $user?->id,
+            ]);
+        });
+
+        $dispatcherName = $user?->name ?? 'Staff';
+        $message = "Stock Transfer #{$stockTransfer->transfer_number} dispatch confirmed by {$dispatcherName}. Stock deducted from " . ($stockTransfer->fromBranch?->name ?? 'source branch') . '.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'transfer_id' => $stockTransfer->id,
+                'status' => 'Dispatched',
+                'message' => $message,
+            ]);
+        }
+
+        return back()->with('status', $message);
+    }
+
     public function cancel(StockTransfer $stockTransfer)
     {
         $user = auth()->user();
         if ($user && $user->branch_id && ! $user->hasRole('Owner') && $user->email !== 'admin@urbanpos.com') {
-            if ((int) $stockTransfer->from_branch_id !== (int) $user->branch_id) {
+            $isSource = (int) $stockTransfer->from_branch_id === (int) $user->branch_id;
+            $isDest = (int) $stockTransfer->to_branch_id === (int) $user->branch_id;
+            $allowed = $stockTransfer->status === 'Requested' ? ($isSource || $isDest) : $isSource;
+            if (! $allowed) {
                 abort(403, 'Only the dispatching branch (' . ($stockTransfer->fromBranch?->name ?? 'Source Branch') . ') can cancel this stock transfer.');
             }
         }
 
-        if ($stockTransfer->status !== 'Dispatched') {
+        if (! in_array($stockTransfer->status, ['Requested', 'Dispatched'], true)) {
             throw ValidationException::withMessages([
-                'status' => "Stock Transfer #{$stockTransfer->transfer_number} can only be cancelled while awaiting receipt.",
+                'status' => "Stock Transfer #{$stockTransfer->transfer_number} can only be cancelled while requested or awaiting receipt.",
             ]);
         }
 
-        DB::transaction(function () use ($stockTransfer) {
-            $this->stockLedger->reverseByReference(StockTransfer::class, $stockTransfer->id);
-            $this->auditLogger->log('cancel', $stockTransfer, ['status' => 'Dispatched'], ['status' => 'Cancelled']);
+        $previousStatus = $stockTransfer->status;
+        DB::transaction(function () use ($stockTransfer, $previousStatus) {
+            if ($previousStatus === 'Dispatched') {
+                $this->stockLedger->reverseByReference(StockTransfer::class, $stockTransfer->id);
+            }
+            $this->auditLogger->log('cancel', $stockTransfer, ['status' => $previousStatus], ['status' => 'Cancelled']);
             $stockTransfer->update(['status' => 'Cancelled']);
         });
 
-        return redirect()->route('inventory.stock-transfers.index')->with('status', "Stock Transfer #{$stockTransfer->transfer_number} cancelled and source stock restored.");
+        $msg = $previousStatus === 'Dispatched'
+            ? "Stock Transfer #{$stockTransfer->transfer_number} cancelled and source stock restored."
+            : "Stock Transfer request #{$stockTransfer->transfer_number} cancelled.";
+
+        if (request()->expectsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return redirect()->route('inventory.stock-transfers.index')->with('status', $msg);
     }
 
     private function assertStockAvailable(array $items, int $fromBranchId): void

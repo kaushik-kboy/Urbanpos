@@ -297,7 +297,7 @@ class SmartReplenishmentUiTest extends TestCase
         $transfer = StockTransfer::where('from_branch_id', $this->otherBranch->id)->latest('id')->first();
         $this->assertNotNull($transfer);
         $this->assertEquals(5, $transfer->total_qty);
-        $this->assertEquals('Dispatched', $transfer->status);
+        $this->assertEquals('Requested', $transfer->status);
         $this->assertCount(1, $transfer->items);
         $this->assertEquals($this->item->id, $transfer->items->first()->item_id);
     }

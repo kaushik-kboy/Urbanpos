@@ -325,6 +325,14 @@ class CustomerController extends Controller
             $customer->syncCustomFields($request->input('custom_fields', []));
         }
 
+        if (config('services.followup_sync.enabled', false)) {
+            \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $customer->status ? 'update' : 'delete');
+        }
+
+        if (config('services.followup_sync.enabled', false)) {
+            \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $customer->status ? 'update' : 'delete');
+        }
+
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
@@ -335,6 +343,11 @@ class CustomerController extends Controller
                     'customer_type' => $customer->customer_type,
                     'sales_type' => $customer->sales_type,
                     'text' => $customer->displayName,
+                    'address1' => $customer->address1,
+                    'city' => $customer->city,
+                    'state' => $customer->state,
+                    'google_map_link' => $customer->google_map_link,
+                    'addresses' => $customer->addresses()->orderByDesc('is_primary')->orderBy('id')->get(),
                 ],
                 'message' => 'Customer created successfully.',
             ]);
@@ -403,6 +416,10 @@ class CustomerController extends Controller
         $this->syncAddresses($request, $customer);
         if ($request->has('custom_fields')) {
             $customer->syncCustomFields($request->input('custom_fields', []));
+        }
+
+        if (config('services.followup_sync.enabled', false)) {
+            \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $customer->status ? 'update' : 'delete');
         }
 
         if ($request->wantsJson() || $request->ajax()) {

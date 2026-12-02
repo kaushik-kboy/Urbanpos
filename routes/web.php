@@ -343,6 +343,8 @@ Route::middleware('auth')->prefix('inventory')->name('inventory.')->group(functi
     Route::get('stock-transfers/search-items', [StockTransferController::class, 'searchItems'])->name('stock-transfers.search-items');
     Route::get('stock-transfers/item-by-code', [StockTransferController::class, 'getItemByCode'])->name('stock-transfers.item-by-code');
     Route::get('stock-transfers/pending-receipt', [StockTransferController::class, 'pendingReceipt'])->name('stock-transfers.pending-receipt');
+    Route::middleware(['permission:stock-transfers.create', 'branch.access'])
+        ->post('stock-transfers/{stockTransfer}/dispatch', [StockTransferController::class, 'confirmDispatch'])->name('stock-transfers.dispatch');
     Route::get('stock-transfers/{stockTransfer}/receive', [StockTransferController::class, 'receiveForm'])->name('stock-transfers.receive-form');
     Route::middleware(['permission:stock-transfers.receive', 'branch.access'])
         ->post('stock-transfers/{stockTransfer}/receive', [StockTransferController::class, 'receive'])->name('stock-transfers.receive');

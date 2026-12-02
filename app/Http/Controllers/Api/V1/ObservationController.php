@@ -141,7 +141,7 @@ class ObservationController extends Controller
             'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'batch_no' => ['nullable', 'string', 'max:255'],
             'exp_date_observed' => ['nullable', 'date'],
-            'physical_qty' => ['nullable', 'numeric', 'required_if:type,stock_count'],
+            'physical_qty' => ['nullable', 'integer', 'min:0', 'required_if:type,stock_count'],
             'remarks' => ['nullable', 'string'],
             'photo' => ['nullable', 'image', 'max:5120'],
             'idempotency_key' => ['required', 'uuid'],
@@ -590,7 +590,7 @@ class ObservationController extends Controller
         }
 
         $validated = $request->validate([
-            'approved_qty' => ['required', 'numeric'],
+            'approved_qty' => ['required', 'integer', 'min:0'],
             'remarks' => ['nullable', 'string'],
         ]);
 

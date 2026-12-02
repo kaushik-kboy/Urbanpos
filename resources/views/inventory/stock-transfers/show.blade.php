@@ -30,17 +30,38 @@
                         <span class="badge badge-success px-2 py-1"><i class="fas fa-check-circle mr-1"></i>Received</span>
                     @elseif($stockTransfer->status === 'Dispatched')
                         <span class="badge badge-warning px-2 py-1 text-dark"><i class="fas fa-truck mr-1"></i>Dispatched (In-Transit)</span>
+                    @elseif($stockTransfer->status === 'Requested')
+                        <span class="badge badge-info px-2 py-1"><i class="fas fa-hourglass-half mr-1"></i>Requested (Awaiting Dispatch Confirmation)</span>
                     @else
                         <span class="badge badge-secondary px-2 py-1">{{ $stockTransfer->status }}</span>
                     @endif
                 </div>
             </div>
+            @if($stockTransfer->status === 'Requested')
+                <div class="alert alert-info d-flex justify-content-between align-items-center mb-3">
+                    <span><i class="fas fa-info-circle mr-1"></i> Awaiting dispatch confirmation from <strong>{{ $stockTransfer->fromBranch?->name }}</strong>. Stock has not been deducted yet.</span>
+                    @php
+                        $u = auth()->user();
+                        $canConfirmDisp = $u && (! $u->branch_id || $u->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || (int) $u->branch_id === (int) $stockTransfer->from_branch_id);
+                    @endphp
+                    @if($canConfirmDisp)
+                        <form action="{{ route('inventory.stock-transfers.dispatch', $stockTransfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm dispatch and deduct stock from {{ $stockTransfer->fromBranch?->name }}?')">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-primary font-weight-bold"><i class="fas fa-truck-loading mr-1"></i> Confirm Dispatch</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
             <div class="row mb-3 pb-2 border-bottom">
                 <div class="col-md-3">
                     <strong>Dispatched By:</strong>
-                    <span class="badge badge-info px-2 py-1">
-                        <i class="fas fa-user-check mr-1"></i>{{ $stockTransfer->creator?->name ?: 'Staff' }}
-                    </span>
+                    @if($stockTransfer->dispatcher || $stockTransfer->status !== 'Requested')
+                        <span class="badge badge-info px-2 py-1">
+                            <i class="fas fa-user-check mr-1"></i>{{ $stockTransfer->dispatcher?->name ?: ($stockTransfer->creator?->name ?: 'Staff') }}
+                        </span>
+                    @else
+                        <span class="text-muted small">Pending source confirmation</span>
+                    @endif
                     @if($stockTransfer->dispatched_at)
                         <div class="text-muted text-xs mt-1">{{ \Carbon\Carbon::parse($stockTransfer->dispatched_at)->format('d-m-Y h:i A') }}</div>
                     @endif
