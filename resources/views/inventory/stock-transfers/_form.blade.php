@@ -115,9 +115,9 @@
                 </thead>
                 <tbody id="items-body">
                     @forelse ($existingItems as $index => $line)
-                        @include('inventory.stock-transfers._item-row', ['index' => $index, 'line' => $line])
+                        @include('inventory.stock-transfers._item-row', ['index' => $index, 'line' => $line, 'fromBranchId' => $selectedFromBranch])
                     @empty
-                        @include('inventory.stock-transfers._item-row', ['index' => 0, 'line' => null])
+                        @include('inventory.stock-transfers._item-row', ['index' => 0, 'line' => null, 'fromBranchId' => $selectedFromBranch])
                     @endforelse
                 </tbody>
                 <tfoot class="bg-light font-weight-bold" style="position: sticky; bottom: 0; z-index: 10; border-top: 2px solid #dee2e6;">

@@ -290,4 +290,89 @@ class FourImprovementsFlowTest extends TestCase
             return $job->customerId === $customer->id && $job->action === 'delete';
         });
     }
+
+    public function test_stock_transfer_validation_error_preserves_available_qty_and_allows_resubmit(): void
+    {
+        $from = Branch::create(['name' => 'Motera', 'status' => true, 'state' => 'Gujarat']);
+        $to = Branch::create(['name' => 'Satellite', 'status' => true, 'state' => 'Gujarat']);
+
+        $item = Item::create([
+            'name' => 'Purepet Biscuits milk 800GM',
+            'item_code' => '7550',
+            'cost_price' => 140.34,
+            'sell_price' => 300,
+            'mrp' => 300,
+            'status' => true,
+        ]);
+
+        app(StockLedgerService::class)->post(
+            itemId: $item->id,
+            branchId: $from->id,
+            movementType: 'OPENING',
+            qtyDelta: 3,
+            unitCost: 140.34,
+            referenceType: 'Opening',
+            referenceId: 1,
+            documentDate: now()->toDateString(),
+            batchNo: 'P7550-0895',
+            mrp: 300,
+            expDate: '2028-01-10',
+        );
+
+        $owner = User::factory()->create();
+        $owner->assignRole('Owner');
+        $owner->givePermissionTo(['stock-transfers.create']);
+
+        // 1. Submit qty 4 when available is 3 -> redirects back with error
+        $resp = $this->actingAs($owner)->from(route('inventory.stock-transfers.create'))
+            ->post(route('inventory.stock-transfers.store'), [
+                'from_branch_id' => $from->id,
+                'to_branch_id' => $to->id,
+                'transfer_date' => now()->format('d-m-Y'),
+                'items' => [
+                    [
+                        'item_id' => $item->id,
+                        'batch_no' => 'P7550-0895',
+                        'exp_date' => '10-01-2028',
+                        'qty' => 4,
+                        'mrp' => 300,
+                        'unit_cost' => 140.34,
+                    ],
+                ],
+            ]);
+
+        $resp->assertRedirect(route('inventory.stock-transfers.create'));
+        $resp->assertSessionHasErrors('items');
+
+        // 2. Render redirected create page -> Available qty MUST still be 3 (not 0) and input keeps name
+        $html = $this->actingAs($owner)->get(route('inventory.stock-transfers.create'))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('name="items[0][available_qty]"', $html);
+        $this->assertStringContainsString('value="3"', $html);
+
+        // 3. Re-submit with qty 3 -> succeeds
+        $this->actingAs($owner)->post(route('inventory.stock-transfers.store'), [
+            'from_branch_id' => $from->id,
+            'to_branch_id' => $to->id,
+            'transfer_date' => now()->format('d-m-Y'),
+            'items' => [
+                [
+                    'item_id' => $item->id,
+                    'batch_no' => 'P7550-0895',
+                    'exp_date' => '10-01-2028',
+                    'available_qty' => 3,
+                    'qty' => 3,
+                    'mrp' => 300,
+                    'unit_cost' => 140.34,
+                ],
+            ],
+        ])->assertRedirect(route('inventory.stock-transfers.index'));
+
+        $this->assertDatabaseHas('stock_transfers', [
+            'from_branch_id' => $from->id,
+            'to_branch_id' => $to->id,
+            'total_qty' => 3,
+        ]);
+    }
 }
