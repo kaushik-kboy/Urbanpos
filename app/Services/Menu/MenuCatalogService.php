@@ -330,6 +330,7 @@ class MenuCatalogService
             'master/aux/tax-slab' => 'master.items',
             'master/areas' => 'master.customers',
             'master/loyalty-points' => 'master.loyalty-programs',
+            'master/coupons' => 'master.loyalty-programs',
             'master/pet-types' => 'master.customers',
             'master/breeds' => 'master.customers',
             'master/colors' => 'master.customers',

@@ -84,13 +84,6 @@ class MasterAuxController extends Controller
                 'newButton' => 'Map DC to Branch',
                 'columns' => ['DC Name', 'Mapped Branch', 'Priority', 'Distance (km)', 'Status'],
             ],
-            'promotion-management' => [
-                'title' => 'Promotion Management',
-                'section' => 'Master > Promotion',
-                'icon' => 'fas fa-bullhorn',
-                'newButton' => 'New Promotion Offer',
-                'columns' => ['Promotion Title', 'Offer Type', 'Valid From', 'Valid Till', 'Discount Rule', 'Status'],
-            ],
             'master-configuration' => [
                 'title' => 'Master Configuration',
                 'section' => 'Master > More > Tools',
