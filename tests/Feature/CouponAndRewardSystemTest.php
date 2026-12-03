@@ -447,4 +447,49 @@ class CouponAndRewardSystemTest extends TestCase
         $this->assertEquals(100.0, $calc['discount']);
         $this->assertEquals(1000.0, $calc['eligible_subtotal']);
     }
+
+    public function test_coupon_search_targets_and_datepicker_dmy_dates_work(): void
+    {
+        $incItem = Item::create(['name' => 'Royal Canin Maxi 10kg', 'item_code' => 'RC01', 'mrp' => 8420, 'sell_price' => 8420, 'status' => true]);
+        $excItem = Item::create(['name' => 'Pedigree Excluded', 'item_code' => 'PD99', 'mrp' => 500, 'sell_price' => 500, 'status' => true]);
+
+        $this->actingAs($this->owner)
+            ->get(route('master.coupons.create'))
+            ->assertOk();
+
+        $this->actingAs($this->owner)
+            ->getJson(route('master.coupons.search-targets', ['type' => 'item', 'q' => 'RC01']))
+            ->assertOk()
+            ->assertJsonPath('results.0.item_code', 'RC01');
+
+        $this->actingAs($this->owner)->post(route('master.coupons.store'), [
+            'name' => 'Datepicker DMY Campaign',
+            'code_prefix' => 'DMY50',
+            'scope' => 'item',
+            'discount_type' => 'flat',
+            'discount_value' => 50,
+            'channel' => 'both',
+            'trigger_type' => 'manual',
+            'valid_days' => 10,
+            'starts_at' => '03-12-2026',
+            'ends_at' => '31-12-2026',
+            'included_item_ids' => [$incItem->id],
+            'excluded_item_ids' => [$excItem->id],
+            'is_active' => 1,
+        ])->assertRedirect(route('master.coupons.index'));
+
+        $coupon = Coupon::where('code_prefix', 'DMY50')->firstOrFail();
+        $this->assertEquals('2026-12-03', $coupon->starts_at->format('Y-m-d'));
+        $this->assertEquals('2026-12-31', $coupon->ends_at->format('Y-m-d'));
+        $this->assertDatabaseHas('coupon_targets', [
+            'coupon_id' => $coupon->id,
+            'target_type' => 'item',
+            'target_id' => $incItem->id,
+            'is_excluded' => false,
+        ]);
+
+        $this->actingAs($this->owner)
+            ->get(route('master.coupons.edit', $coupon))
+            ->assertOk();
+    }
 }

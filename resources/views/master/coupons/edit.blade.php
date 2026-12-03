@@ -2,6 +2,8 @@
 
 @section('title', 'Edit Coupon')
 
+@section('plugins.Select2', true)
+
 @section('content_header')
     <h1>Edit Coupon: {{ $coupon->name }}</h1>
 @stop

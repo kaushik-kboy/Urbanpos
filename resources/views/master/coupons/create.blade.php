@@ -2,6 +2,8 @@
 
 @section('title', 'Create Coupon')
 
+@section('plugins.Select2', true)
+
 @section('content_header')
     <h1>Create Coupon Campaign</h1>
 @stop

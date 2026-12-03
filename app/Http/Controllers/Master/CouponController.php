@@ -151,6 +151,13 @@ class CouponController extends Controller
 
     private function validateCoupon(Request $request): array
     {
+        if ($request->filled('starts_at')) {
+            $request->merge(['starts_at' => $this->normalizeDate($request->input('starts_at'))]);
+        }
+        if ($request->filled('ends_at')) {
+            $request->merge(['ends_at' => $this->normalizeDate($request->input('ends_at'))]);
+        }
+
         $validated = $request->validate([
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'name' => ['required', 'string', 'max:255'],
@@ -204,17 +211,118 @@ class CouponController extends Controller
         }
     }
 
+    /**
+     * AJAX search endpoint for POS/SalesBill-style Coupon target pickers (items, brands, categories).
+     */
+    public function searchTargets(Request $request)
+    {
+        $type = (string) $request->input('type', 'item');
+        $q = trim((string) $request->input('q', ''));
+
+        if ($type === 'brand') {
+            $brands = Brand::query()
+                ->when($q !== '', fn ($qry) => $qry->where('name', 'like', "%{$q}%"))
+                ->orderBy('name')
+                ->limit(40)
+                ->get(['id', 'name']);
+
+            return response()->json([
+                'results' => $brands->map(fn ($b) => [
+                    'id' => $b->id,
+                    'text' => $b->name,
+                    'name' => $b->name,
+                ])->values(),
+            ]);
+        }
+
+        if ($type === 'category') {
+            $cats = ItemCategoryValue::query()
+                ->whereHas('category', fn ($cq) => $cq->where('name', 'CATEGORY'))
+                ->when($q !== '', fn ($qry) => $qry->where('name', 'like', "%{$q}%"))
+                ->orderBy('name')
+                ->limit(40)
+                ->get(['id', 'name']);
+
+            return response()->json([
+                'results' => $cats->map(fn ($c) => [
+                    'id' => $c->id,
+                    'text' => $c->name,
+                    'name' => $c->name,
+                ])->values(),
+            ]);
+        }
+
+        $items = Item::with(['brand:id,name', 'categoryValue:id,name'])
+            ->where('status', true)
+            ->when($q !== '', function ($qry) use ($q) {
+                $qry->where(function ($sub) use ($q) {
+                    $sub->where('name', 'like', "%{$q}%")
+                        ->orWhere('item_code', 'like', "%{$q}%")
+                        ->orWhere('ean_upc_code', 'like', "%{$q}%")
+                        ->orWhere('alias', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('name')
+            ->limit(30)
+            ->get(['id', 'name', 'item_code', 'ean_upc_code', 'mrp', 'sell_price', 'brand_id', 'category_value_id']);
+
+        return response()->json([
+            'results' => $items->map(fn ($it) => $this->formatItemTarget($it))->values(),
+        ]);
+    }
+
+    private function formatItemTarget(Item $it): array
+    {
+        $code = $it->item_code ?: ($it->ean_upc_code ?: (string) $it->id);
+        $brandName = $it->brand?->name ?: '—';
+        $catName = $it->categoryValue?->name ?: '—';
+        $mrp = number_format((float) ($it->mrp ?? 0), 2, '.', '');
+        $sell = number_format((float) ($it->sell_price ?? $it->mrp ?? 0), 2, '.', '');
+
+        return [
+            'id' => $it->id,
+            'item_code' => $code,
+            'barcode' => $it->ean_upc_code ?: '',
+            'name' => $it->name,
+            'brand' => $brandName,
+            'category' => $catName,
+            'mrp' => $mrp,
+            'sell_price' => $sell,
+            'text' => "[{$code}] {$it->name} | {$brandName} | MRP ₹{$mrp}",
+        ];
+    }
+
     private function formData(?Coupon $coupon = null): array
     {
+        $incItemIds = old('included_item_ids', $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'item')->pluck('target_id')->all() : []);
+        $excItemIds = old('excluded_item_ids', $coupon ? $coupon->targets->where('is_excluded', true)->where('target_type', 'item')->pluck('target_id')->all() : []);
+
+        $selectedIds = array_values(array_unique(array_merge((array) $incItemIds, (array) $excItemIds)));
+        $selectedItemsMap = ! empty($selectedIds)
+            ? Item::with(['brand:id,name', 'categoryValue:id,name'])
+                ->whereIn('id', $selectedIds)
+                ->get(['id', 'name', 'item_code', 'ean_upc_code', 'mrp', 'sell_price', 'brand_id', 'category_value_id'])
+                ->keyBy('id')
+            : collect();
+
+        $mapSelected = fn (array $ids) => collect($ids)
+            ->map(fn ($id) => $selectedItemsMap->get((int) $id))
+            ->filter()
+            ->map(fn ($it) => $this->formatItemTarget($it))
+            ->values()
+            ->all();
+
         return [
             'branches' => Branch::where('status', true)->orderBy('name')->pluck('name', 'id'),
             'brands' => Brand::orderBy('name')->pluck('name', 'id'),
             'categories' => ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id'),
-            'items' => Item::where('status', true)->orderBy('name')->limit(500)->pluck('name', 'id'),
-            'selectedIncludedItems' => $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'item')->pluck('target_id')->all() : [],
+            'items' => $selectedItemsMap->mapWithKeys(fn ($it) => [$it->id => "[{$it->item_code}] {$it->name}"]),
+            'selectedIncludedItems' => (array) $incItemIds,
+            'selectedIncludedItemsData' => $mapSelected((array) $incItemIds),
             'selectedIncludedBrands' => $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'brand')->pluck('target_id')->all() : [],
             'selectedIncludedCategories' => $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'category')->pluck('target_id')->all() : [],
-            'selectedExcludedItems' => $coupon ? $coupon->targets->where('is_excluded', true)->where('target_type', 'item')->pluck('target_id')->all() : [],
+            'selectedExcludedItems' => (array) $excItemIds,
+            'selectedExcludedItemsData' => $mapSelected((array) $excItemIds),
             'selectedExcludedBrands' => $coupon ? $coupon->targets->where('is_excluded', true)->where('target_type', 'brand')->pluck('target_id')->all() : [],
         ];
     }
