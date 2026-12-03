@@ -2,6 +2,8 @@
 
 @section('title', 'Issue & Send Coupon')
 
+@section('plugins.Select2', true)
+
 @section('content_header')
     <div class="d-flex justify-content-between align-items-center">
         <h1><i class="fab fa-whatsapp text-success mr-2"></i> Issue &amp; Send: {{ $coupon->name }}</h1>
@@ -97,6 +99,8 @@
 <script>
 $(function () {
     $('#issue-customers').select2({
+        theme: 'bootstrap4',
+        width: '100%',
         placeholder: 'Search customer name or mobile...',
         ajax: {
             url: '{{ route("sales.sales-bills.customer-search") }}',
