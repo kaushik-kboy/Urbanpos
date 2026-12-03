@@ -17,6 +17,9 @@
         fulfillment: '',
         delivery_type: '',
         bill_discount: 0,
+        customer_coupon_id: null,
+        coupon_discount: 0,
+        coupon_code: '',
         tender_mode: null, // Cash, UPI, Card, Split, Credit (No default mode)
         split_payments: {
             cash: 0,
@@ -923,6 +926,81 @@
             state.bill_discount = val;
             const totals = computeTotals();
             updateSummaryUI(totals);
+        });
+
+        // Coupon Apply & Clear Handlers
+        $('#posApplyCouponBtn').on('click', async function () {
+            if (window.IS_VIEW_ONLY || state.edit_id) return;
+            const couponId = $('#posCouponSelect').val();
+            const $msg = $('#posCouponStatusMsg');
+            if (!couponId) {
+                $msg.text('Please select a coupon first.').removeClass('text-success').addClass('text-danger').show();
+                return;
+            }
+            if (!state.customer_id) {
+                $msg.text('Please select a customer first.').removeClass('text-success').addClass('text-danger').show();
+                return;
+            }
+            if (!state.cart || state.cart.length === 0) {
+                $msg.text('Add at least 1 item to cart before applying a coupon.').removeClass('text-success').addClass('text-danger').show();
+                return;
+            }
+
+            const btn = this;
+            btn.disabled = true;
+            try {
+                const itemsPayload = state.cart.map(item => {
+                    const qtyNum = parseFloat(item.qty) || 0;
+                    const base = qtyNum * (parseFloat(item.sell_price) || 0);
+                    const lineDisc = parseFloat(item.disc_amount) || 0;
+                    return {
+                        item_id: item.id,
+                        qty: qtyNum,
+                        sell_price: parseFloat(item.sell_price) || 0,
+                        net_amount: Math.max(0, base - lineDisc)
+                    };
+                });
+
+                const channel = String(state.invoice_type || '').toLowerCase().includes('spa') ? 'spa' : 'retail';
+                const resp = await fetch(`${window.APP_URL || ''}/sales/sales-bills/preview-coupon`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || window.CSRF_TOKEN
+                    },
+                    body: JSON.stringify({
+                        customer_coupon_id: parseInt(couponId, 10),
+                        customer_id: parseInt(state.customer_id, 10),
+                        branch_id: state.branch_id || null,
+                        channel: channel,
+                        items: itemsPayload
+                    })
+                });
+                const res = await resp.json();
+                if (resp.ok && res.success) {
+                    state.customer_coupon_id = res.customer_coupon_id;
+                    state.coupon_discount = parseFloat(res.discount) || 0;
+                    state.coupon_code = res.code || '';
+                    $('#posCouponAppliedBadge').show();
+                    $('#posClearCouponBtn').show();
+                    $msg.text(`Applied ${state.coupon_code}: -₹${state.coupon_discount.toFixed(2)} OFF`).removeClass('text-danger').addClass('text-success').show();
+                    updateSummaryUI(computeTotals());
+                    sound.beep(1400, 0.08);
+                } else {
+                    const errText = (res.errors && res.errors.customer_coupon_id && res.errors.customer_coupon_id[0]) || res.message || 'Cannot apply coupon.';
+                    $msg.text(errText).removeClass('text-success').addClass('text-danger').show();
+                    sound.error();
+                }
+            } catch (e) {
+                $msg.text('Failed to validate coupon. Please retry.').removeClass('text-success').addClass('text-danger').show();
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        $('#posClearCouponBtn').on('click', function () {
+            clearAppliedCoupon(false);
         });
 
         // Split modal handlers
@@ -2441,6 +2519,9 @@
         }
         $('#posSelectedCustomerBox').hide();
         $('#posCustomerInvoicesSection').hide();
+        $('#posLoyaltyBadge').hide();
+        $('#posCouponsBox').hide();
+        clearAppliedCoupon(true);
         $('#posCustomerSearchWrapper').show();
         $('#posSelectedCustPets').hide();
         $('#posTaggedPetId').val('');
@@ -2557,7 +2638,8 @@
         let subtotal = 0;
         let totalTax = 0;
         let totalItems = 0;
-        let totalDiscount = state.bill_discount || 0;
+        const couponDisc = parseFloat(state.coupon_discount) || 0;
+        let totalDiscount = (state.bill_discount || 0) + couponDisc;
 
         state.cart.forEach(item => {
             const qtyNum = parseFloat(item.qty) || 0;
@@ -2583,8 +2665,9 @@
         return {
             subtotal,
             discount: totalDiscount,
-            itemDiscount: totalDiscount - (state.bill_discount || 0),
+            itemDiscount: totalDiscount - (state.bill_discount || 0) - couponDisc,
             billDiscount: state.bill_discount || 0,
+            couponDiscount: couponDisc,
             tax: totalTax,
             roundOff: roundOff,
             grandTotal: roundedGrandTotal,
@@ -2599,6 +2682,9 @@
         const btnSaveWhatsApp = document.getElementById('posBtnSaveWhatsApp');
 
         if (state.cart.length === 0) {
+            if (state.customer_coupon_id) {
+                clearAppliedCoupon(true);
+            }
             cartTableBody.innerHTML = '';
             if (emptyCartNotice) emptyCartNotice.style.display = 'flex';
             if (payBtn) payBtn.disabled = true;
@@ -2713,6 +2799,18 @@
         const taxLabel = document.getElementById('posTaxLabel');
         if (taxLabel) taxLabel.textContent = (state.purchase_type === 'Interstate' || state.sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)';
         if (roundOffEl) roundOffEl.textContent = (totals.roundOff >= 0 ? '+ ₹ ' : '- ₹ ') + Math.abs(totals.roundOff).toFixed(2);
+        const couponRow = document.getElementById('posCouponDiscountRow');
+        const couponDisp = document.getElementById('posCouponDiscountDisp');
+        const couponLbl = document.getElementById('posCouponCodeLabel');
+        if (couponRow && !state.edit_id) {
+            if ((totals.couponDiscount || 0) > 0) {
+                couponRow.style.display = 'flex';
+                if (couponLbl) couponLbl.textContent = state.coupon_code || '';
+                if (couponDisp) couponDisp.textContent = '- ₹ ' + totals.couponDiscount.toFixed(2);
+            } else {
+                couponRow.style.display = 'none';
+            }
+        }
         if (grandTotalEl) grandTotalEl.textContent = '₹ ' + totals.grandTotal.toFixed(2);
         if (itemsCountBadge) itemsCountBadge.textContent = `${totals.totalItems} units`;
 
@@ -4172,22 +4270,67 @@
         }
     });
 
-    // Customer Loyalty Load
+    function clearAppliedCoupon(silent = true) {
+        state.customer_coupon_id = null;
+        state.coupon_discount = 0;
+        state.coupon_code = '';
+        $('#posCouponSelect').val('');
+        $('#posCouponAppliedBadge').hide();
+        $('#posClearCouponBtn').hide();
+        $('#posCouponStatusMsg').hide().text('').removeClass('text-success text-danger');
+        if (!silent) {
+            updateSummaryUI(computeTotals());
+            showNotification('Coupon removed from bill', 'info');
+        }
+    }
+
+    // Customer Loyalty & Available Coupons Load
     async function loadCustomerLoyalty(custId) {
         const badge = document.getElementById('posLoyaltyBadge');
-        if (!badge || !custId) return;
+        const couponsBox = document.getElementById('posCouponsBox');
+        clearAppliedCoupon(true);
+        if (!custId) {
+            if (badge) badge.style.display = 'none';
+            if (couponsBox) couponsBox.style.display = 'none';
+            return;
+        }
 
         try {
-            const resp = await fetch(`${window.APP_URL || ''}/sales/sales-bills/customer-loyalty/${custId}`);
+            const channel = String(state.invoice_type || '').toLowerCase().includes('spa') ? 'spa' : 'retail';
+            const resp = await fetch(`${window.APP_URL || ''}/sales/sales-bills/customer-loyalty/${custId}?channel=${encodeURIComponent(channel)}&branch_id=${encodeURIComponent(state.branch_id || '')}`);
             const data = await resp.json();
-            if (data && data.points > 0) {
-                badge.innerHTML = `<i class="fas fa-coins text-warning mr-1"></i> Loyalty: <strong>${data.points} pts</strong> (≈ ₹${data.value})`;
-                badge.style.display = 'inline-block';
-            } else {
-                badge.style.display = 'none';
+            if (badge) {
+                if (data && data.points > 0) {
+                    badge.innerHTML = `<i class="fas fa-coins text-warning mr-1"></i> Loyalty: <strong>${data.points} pts</strong> (≈ ₹${data.value})`;
+                    badge.style.display = 'inline-block';
+                } else {
+                    badge.style.display = 'none';
+                }
+            }
+
+            if (couponsBox) {
+                const coupons = Array.isArray(data?.available_coupons) ? data.available_coupons : [];
+                const $sel = $('#posCouponSelect');
+                $sel.empty().append('<option value="">-- Select Coupon --</option>');
+                if (coupons.length > 0 && !state.edit_id) {
+                    coupons.forEach(c => {
+                        const minTxt = c.min_bill > 0 ? ` | Min ₹${c.min_bill}` : '';
+                        const expTxt = c.expires_at ? ` | Exp ${c.expires_at}` : '';
+                        $sel.append($('<option>', {
+                            value: c.id,
+                            text: `${c.code} (${c.discount_label}${minTxt}${expTxt})`
+                        }));
+                    });
+                    $('#posCouponCount').text(coupons.length);
+                    couponsBox.style.display = 'block';
+                } else {
+                    $('#posCouponCount').text('0');
+                    couponsBox.style.display = 'none';
+                }
             }
         } catch (e) {
-            badge.style.display = 'none';
+            if (badge) badge.style.display = 'none';
+            if (couponsBox) couponsBox.style.display = 'none';
         }
     }
 
@@ -4216,6 +4359,7 @@
         saveHeldBills();
         state.cart = [];
         state.bill_discount = 0;
+        clearAppliedCoupon(true);
         if ($('#posBillDiscount').length) $('#posBillDiscount').val('');
         if ($('#posRemarks').length) $('#posRemarks').val('');
         renderCart();
@@ -4645,6 +4789,7 @@
             send_whatsapp: action === 'whatsapp' ? 1 : 0,
             round_off: totals.roundOff,
             bill_discount: parseFloat(state.bill_discount) || 0,
+            customer_coupon_id: state.customer_coupon_id || null,
             remarks: document.getElementById('posRemarks')?.value || '',
             items: state.cart.map(item => ({
                 item_id: item.id,
@@ -4702,6 +4847,10 @@
                 // Reset for next sale
                 state.cart = [];
                 state.cash_received = 0;
+                state.bill_discount = 0;
+                if ($('#posBillDiscount').length) $('#posBillDiscount').val('');
+                clearAppliedCoupon(true);
+                $('#posCouponsBox').hide();
                 state.split_payments = { cash: 0, card: 0, wallet: 0, credit: 0, wallet_type: 'GPAY' };
                 state.customer_id = null;
                 state.customer = null;

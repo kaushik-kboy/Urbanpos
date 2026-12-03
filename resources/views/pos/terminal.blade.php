@@ -410,6 +410,26 @@
                 <div id="posLoyaltyBadge" class="badge badge-light border px-2 py-1 mt-2 text-dark font-weight-bold w-100 text-left" style="display: none;">
                     <i class="fas fa-coins text-warning mr-1"></i> Loyalty: 0 pts
                 </div>
+
+                {{-- Customer Available Coupons Box --}}
+                <div id="posCouponsBox" class="mt-2 p-2 rounded border bg-light" style="display: none;">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small font-weight-bold text-success">
+                            <i class="fas fa-ticket-alt mr-1"></i> Coupons (<span id="posCouponCount">0</span>)
+                        </span>
+                        <span id="posCouponAppliedBadge" class="badge badge-success" style="display: none;">Applied</span>
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <select id="posCouponSelect" class="form-control form-control-sm" {{ (isset($isViewOnly) && $isViewOnly) || isset($editBill) ? 'disabled' : '' }}>
+                            <option value="">-- Select Coupon --</option>
+                        </select>
+                        <div class="input-group-append">
+                            <button type="button" id="posApplyCouponBtn" class="btn btn-success font-weight-bold" title="Apply Selected Coupon" {{ (isset($isViewOnly) && $isViewOnly) || isset($editBill) ? 'disabled' : '' }}>Apply</button>
+                            <button type="button" id="posClearCouponBtn" class="btn btn-outline-danger" style="display: none;" title="Remove Coupon">&times;</button>
+                        </div>
+                    </div>
+                    <div id="posCouponStatusMsg" class="small mt-1" style="display: none;"></div>
+                </div>
             </div>
 
             <!-- Financial Summary Box -->
@@ -437,6 +457,12 @@
                             <input type="number" step="0.01" min="0" id="posBillDiscount" class="form-control text-right text-danger font-weight-bold" placeholder="0.00" value="{{ isset($editBill) && $editBill->bill_discount > 0 ? (float)$editBill->bill_discount : '' }}" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} title="Bill Discount (Amount deducted from total bill)">
                         </div>
                     </div>
+                </div>
+                <div class="pos-summary-line" id="posCouponDiscountRow" style="{{ isset($editBill) && ($editBill->coupon_discount ?? 0) > 0 ? '' : 'display: none;' }}">
+                    <span class="text-success font-weight-bold">
+                        <i class="fas fa-ticket-alt mr-1"></i> Coupon (<span id="posCouponCodeLabel">{{ isset($editBill) ? ($editBill->coupon_code ?? '') : '' }}</span>)
+                    </span>
+                    <span id="posCouponDiscountDisp" class="text-success font-weight-bold">- ₹ {{ isset($editBill) && ($editBill->coupon_discount ?? 0) > 0 ? number_format((float)$editBill->coupon_discount, 2) : '0.00' }}</span>
                 </div>
                 <div class="pos-summary-line">
                     <span id="posTaxLabel">{{ (isset($editBill) && $editBill->sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)' }}</span>

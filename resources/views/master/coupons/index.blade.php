@@ -2,6 +2,10 @@
 
 @section('title', 'Coupons & WhatsApp Offers')
 
+@section('css')
+<style>.badge-orange { background-color: #fd7e14; color: #fff; }</style>
+@stop
+
 @section('content_header')
     <div class="d-flex justify-content-between align-items-center">
         <h1><i class="fas fa-ticket-alt text-primary mr-2"></i> Coupons &amp; WhatsApp Offers</h1>
@@ -67,7 +71,17 @@
                             </td>
                             <td class="font-weight-bold text-success">{{ $c->formattedDiscount() }}</td>
                             <td>₹ {{ number_format($c->min_bill_amount, 0) }}</td>
-                            <td><span class="badge badge-light border">{{ $c->trigger_type }}</span></td>
+                            <td>
+                                <span class="badge badge-light border">{{ $triggerOptions[$c->trigger_type] ?? $c->trigger_type }}</span>
+                                @if($c->trigger_type === 'shopping_category' && !empty($c->target_shopping_categories))
+                                    <div class="mt-1 d-flex flex-wrap" style="gap: 3px;">
+                                        @foreach((array) $c->target_shopping_categories as $scKey)
+                                            @php $bandColor = $shoppingCategoryBands[$scKey]['color'] ?? 'badge-secondary'; @endphp
+                                            <span class="badge {{ $bandColor }}">{{ $scKey }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </td>
                             <td>{{ $c->issued_count }} / <strong class="text-primary">{{ $c->used_count }}</strong></td>
                             <td>
                                 @if($c->is_active)

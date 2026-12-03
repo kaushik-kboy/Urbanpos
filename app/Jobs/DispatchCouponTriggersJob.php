@@ -36,7 +36,7 @@ class DispatchCouponTriggersJob implements ShouldQueue
             ->count();
 
         $activeCoupons = Coupon::active()
-            ->whereIn('trigger_type', ['second_visit', 'spa_cross_sell'])
+            ->whereIn('trigger_type', ['first_visit', 'second_visit', 'third_visit', 'spa_cross_sell'])
             ->where(function ($q) use ($bill) {
                 $q->whereNull('branch_id')->orWhere('branch_id', $bill->branch_id);
             })
@@ -47,7 +47,15 @@ class DispatchCouponTriggersJob implements ShouldQueue
                 continue;
             }
 
-            if ($coupon->trigger_type === 'second_visit' && $billCount !== 1) {
+            if ($coupon->trigger_type === 'first_visit' && $billCount !== 1) {
+                continue;
+            }
+
+            if ($coupon->trigger_type === 'second_visit' && $billCount !== 2) {
+                continue;
+            }
+
+            if ($coupon->trigger_type === 'third_visit' && $billCount !== 3) {
                 continue;
             }
 

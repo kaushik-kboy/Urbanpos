@@ -13,14 +13,29 @@ use App\Models\CustomerCoupon;
 use App\Models\Item;
 use App\Models\ItemCategoryValue;
 use App\Services\Coupons\CouponService;
+use App\Services\Coupons\ShoppingCategoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class CouponController extends Controller
 {
-    public function __construct(private CouponService $couponService)
-    {
+    public const TRIGGER_OPTIONS = [
+        'manual' => 'Manual / Admin Issue Only',
+        'first_visit' => '1st Visit (After 1st Bill → Welcome / Next Visit)',
+        'second_visit' => '2nd Visit (After 2nd Bill → Comeback Offer)',
+        'third_visit' => '3rd Visit (After 3rd Bill → Loyalty / VIP Offer)',
+        'pet_birthday' => 'Pet Birthday Wish + Offer',
+        'spa_cross_sell' => 'Retail ↔ Pet Spa Cross-Sell',
+        'shopping_category' => 'Shopping Category (Follow-Up Band: Green/Yellow/Orange/Red/Black)',
+        'followup_cycle' => '30 / 45 Day Refill Cycle',
+        'inactive_winback' => '60+ Days Inactive Win-Back',
+    ];
+
+    public function __construct(
+        private CouponService $couponService,
+        private ShoppingCategoryService $shoppingCategoryService
+    ) {
     }
 
     public function index(Request $request)
@@ -41,8 +56,10 @@ class CouponController extends Controller
             ->withQueryString();
 
         $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
+        $triggerOptions = self::TRIGGER_OPTIONS;
+        $shoppingCategoryBands = $this->shoppingCategoryService->getBands();
 
-        return view('master.coupons.index', compact('coupons', 'search', 'branches', 'branchId'));
+        return view('master.coupons.index', compact('coupons', 'search', 'branches', 'branchId', 'triggerOptions', 'shoppingCategoryBands'));
     }
 
     public function create()
@@ -54,12 +71,20 @@ class CouponController extends Controller
     {
         $data = $this->validateCoupon($request);
 
-        DB::transaction(function () use ($data, $request) {
+        $coupon = DB::transaction(function () use ($data, $request) {
             $coupon = Coupon::create($data + ['created_by' => auth()->id()]);
             $this->syncTargets($coupon, $request);
+
+            return $coupon;
         });
 
-        return redirect()->route('master.coupons.index')->with('status', 'Coupon campaign created successfully.');
+        $msg = 'Coupon campaign created successfully.';
+        $issueSummary = $this->handleInlineIssue($coupon, $request);
+        if ($issueSummary) {
+            $msg .= ' '.$issueSummary;
+        }
+
+        return redirect()->route('master.coupons.index')->with('status', $msg);
     }
 
     public function edit(Coupon $coupon)
@@ -78,7 +103,13 @@ class CouponController extends Controller
             $this->syncTargets($coupon, $request);
         });
 
-        return redirect()->route('master.coupons.index')->with('status', 'Coupon campaign updated successfully.');
+        $msg = 'Coupon campaign updated successfully.';
+        $issueSummary = $this->handleInlineIssue($coupon->fresh(), $request);
+        if ($issueSummary) {
+            $msg .= ' '.$issueSummary;
+        }
+
+        return redirect()->route('master.coupons.index')->with('status', $msg);
     }
 
     public function destroy(Coupon $coupon)
@@ -91,13 +122,14 @@ class CouponController extends Controller
     public function issueForm(Coupon $coupon)
     {
         $categories = CustomerCategory::orderBy('name')->get(['id', 'name']);
+        $shoppingCategoryBands = $this->shoppingCategoryService->getBands();
         $recentIssued = CustomerCoupon::with('customer')
             ->where('coupon_id', $coupon->id)
             ->latest('id')
             ->limit(30)
             ->get();
 
-        return view('master.coupons.issue', compact('coupon', 'categories', 'recentIssued'));
+        return view('master.coupons.issue', compact('coupon', 'categories', 'shoppingCategoryBands', 'recentIssued'));
     }
 
     public function issue(Request $request, Coupon $coupon)
@@ -106,27 +138,162 @@ class CouponController extends Controller
             'customer_ids' => ['nullable', 'array'],
             'customer_ids.*' => ['integer', 'exists:customers,id'],
             'customer_category_id' => ['nullable', 'integer', 'exists:customer_categories,id'],
+            'shopping_categories' => ['nullable', 'array'],
+            'shopping_categories.*' => ['string', 'max:50'],
             'send_whatsapp' => ['nullable', 'boolean'],
         ]);
 
-        $customers = collect();
-        if (! empty($validated['customer_ids'])) {
-            $customers = Customer::whereIn('id', $validated['customer_ids'])
-                ->where('exclude_from_rewards', false)
-                ->get();
-        } elseif (! empty($validated['customer_category_id'])) {
-            $customers = Customer::where('customer_category_id', $validated['customer_category_id'])
-                ->where('status', true)
-                ->where('exclude_from_rewards', false)
-                ->limit(500)
-                ->get();
-        }
+        $customers = $this->resolveCustomersForIssue(
+            (array) ($validated['customer_ids'] ?? []),
+            ! empty($validated['customer_category_id']) ? (int) $validated['customer_category_id'] : null,
+            (array) ($validated['shopping_categories'] ?? []),
+            $coupon->branch_id ? (int) $coupon->branch_id : null
+        );
 
         if ($customers->isEmpty()) {
             return back()->withErrors(['customer_ids' => 'Please select at least one eligible customer (not excluded from rewards).']);
         }
 
         $sendWa = $request->boolean('send_whatsapp', true);
+        [$issued, $waSent] = $this->dispatchBatchIssue($coupon, $customers, $sendWa);
+
+        $msg = "Issued {$issued} coupon(s) successfully.";
+        if ($sendWa) {
+            $msg .= " WhatsApp sent to {$waSent} customer(s).";
+        }
+
+        return redirect()->route('master.coupons.issue-form', $coupon)->with('status', $msg);
+    }
+
+    /**
+     * AJAX customer filter supporting Name/Mobile search, Customer Category, and Follow-Up Shopping Category bands.
+     */
+    public function searchCustomers(Request $request)
+    {
+        $q = trim((string) $request->input('q', ''));
+        $branchId = $request->filled('branch_id') ? (int) $request->input('branch_id') : null;
+        $customerCategoryId = $request->filled('customer_category_id') ? (int) $request->input('customer_category_id') : null;
+        $shoppingCategories = $request->input('shopping_categories', []);
+        if (is_string($shoppingCategories)) {
+            $shoppingCategories = array_filter(array_map('trim', explode(',', $shoppingCategories)));
+        }
+
+        if ($request->boolean('refresh')) {
+            $this->shoppingCategoryService->getBands(true);
+        }
+
+        $states = $this->shoppingCategoryService->getCustomerPurchaseStates(
+            branchId: $branchId,
+            onlyCategories: (array) $shoppingCategories,
+            customerCategoryId: $customerCategoryId,
+            search: $q
+        );
+
+        $bands = $this->shoppingCategoryService->getBands();
+        $total = $states->count();
+        $rows = $states->take(200)->map(function (array $entry) use ($bands) {
+            /** @var Customer $c */
+            $c = $entry['customer'];
+            $catKey = $entry['shopping_category'];
+            $range = ($catKey && isset($bands[$catKey]['range_label'])) ? $bands[$catKey]['range_label'] : null;
+
+            return [
+                'id' => $c->id,
+                'name' => $c->name,
+                'phone' => $c->phone ?: ($c->mobile ?: '—'),
+                'customer_category' => $c->category?->name ?: '—',
+                'last_purchase_date' => $entry['last_purchase_date'] ? date('d-m-Y', strtotime($entry['last_purchase_date'])) : 'No bills',
+                'days_since' => $entry['days_since'],
+                'shopping_category' => $catKey ?: 'New / None',
+                'shopping_range' => $range,
+                'color' => $entry['color'],
+            ];
+        })->values();
+
+        return response()->json([
+            'total' => $total,
+            'showing' => $rows->count(),
+            'bands' => array_values($bands),
+            'customers' => $rows,
+        ]);
+    }
+
+    private function handleInlineIssue(Coupon $coupon, Request $request): ?string
+    {
+        $mode = (string) $request->input('issue_mode', 'none');
+        if ($mode === '' || $mode === 'none') {
+            return null;
+        }
+
+        $customers = match ($mode) {
+            'selected' => $this->resolveCustomersForIssue(
+                (array) $request->input('issue_customer_ids', []),
+                null,
+                [],
+                $coupon->branch_id ? (int) $coupon->branch_id : null
+            ),
+            'shopping_category' => $this->resolveCustomersForIssue(
+                [],
+                null,
+                (array) $request->input('issue_shopping_categories', []),
+                $coupon->branch_id ? (int) $coupon->branch_id : null
+            ),
+            'customer_category' => $this->resolveCustomersForIssue(
+                [],
+                $request->filled('issue_customer_category_id') ? (int) $request->input('issue_customer_category_id') : null,
+                [],
+                $coupon->branch_id ? (int) $coupon->branch_id : null
+            ),
+            default => collect(),
+        };
+
+        if ($customers->isEmpty()) {
+            return 'No eligible customers matched for immediate issue.';
+        }
+
+        $sendWa = $request->boolean('issue_send_whatsapp', true);
+        [$issued, $waSent] = $this->dispatchBatchIssue($coupon, $customers, $sendWa);
+
+        return $sendWa
+            ? "Issued to {$issued} customer(s) & WhatsApp sent to {$waSent}."
+            : "Issued to {$issued} customer(s).";
+    }
+
+    private function resolveCustomersForIssue(array $customerIds, ?int $customerCategoryId, array $shoppingCategories, ?int $branchId)
+    {
+        if (! empty($customerIds)) {
+            return Customer::whereIn('id', $customerIds)
+                ->where('exclude_from_rewards', false)
+                ->get();
+        }
+
+        $shoppingCategories = array_values(array_filter(array_map('strval', $shoppingCategories)));
+        if (! empty($shoppingCategories)) {
+            return $this->shoppingCategoryService
+                ->getCustomerPurchaseStates(
+                    branchId: $branchId,
+                    onlyCategories: $shoppingCategories,
+                    customerCategoryId: $customerCategoryId
+                )
+                ->take(500)
+                ->map(fn (array $entry) => $entry['customer'])
+                ->values();
+        }
+
+        if ($customerCategoryId) {
+            return Customer::where('customer_category_id', $customerCategoryId)
+                ->where('status', true)
+                ->where('exclude_from_rewards', false)
+                ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('branch_id')->orWhere('branch_id', $branchId)))
+                ->limit(500)
+                ->get();
+        }
+
+        return collect();
+    }
+
+    private function dispatchBatchIssue(Coupon $coupon, $customers, bool $sendWa): array
+    {
         $issued = 0;
         $waSent = 0;
 
@@ -141,12 +308,7 @@ class CouponController extends Controller
             }
         }
 
-        $msg = "Issued {$issued} coupon(s) successfully.";
-        if ($sendWa) {
-            $msg .= " WhatsApp sent to {$waSent} customer(s).";
-        }
-
-        return redirect()->route('master.coupons.issue-form', $coupon)->with('status', $msg);
+        return [$issued, $waSent];
     }
 
     private function validateCoupon(Request $request): array
@@ -168,14 +330,25 @@ class CouponController extends Controller
             'max_discount_cap' => ['nullable', 'numeric', 'min:0'],
             'min_bill_amount' => ['nullable', 'numeric', 'min:0'],
             'channel' => ['required', Rule::in(['retail', 'spa', 'both'])],
-            'trigger_type' => ['required', Rule::in(['manual', 'first_visit', 'second_visit', 'spa_cross_sell', 'followup_cycle', 'inactive_winback', 'pet_birthday'])],
+            'trigger_type' => ['required', Rule::in(array_keys(self::TRIGGER_OPTIONS))],
             'trigger_min_bill' => ['nullable', 'numeric', 'min:0'],
             'target_followup_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'target_shopping_categories' => ['nullable', 'array'],
+            'target_shopping_categories.*' => ['string', 'max:50'],
             'valid_days' => ['required', 'integer', 'min:1', 'max:365'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'whatsapp_template' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if (($validated['discount_type'] ?? 'flat') !== 'percent') {
+            $validated['max_discount_cap'] = null;
+        }
+        if (($validated['trigger_type'] ?? 'manual') === 'shopping_category') {
+            $validated['target_shopping_categories'] = array_values(array_filter(array_map('strval', (array) ($validated['target_shopping_categories'] ?? []))));
+        } else {
+            $validated['target_shopping_categories'] = null;
+        }
 
         $validated['min_bill_amount'] = (float) ($validated['min_bill_amount'] ?? 0);
         $validated['allow_with_loyalty'] = $request->boolean('allow_with_loyalty');
@@ -331,6 +504,9 @@ class CouponController extends Controller
     {
         $incItemIds = old('included_item_ids', $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'item')->pluck('target_id')->all() : []);
         $excItemIds = old('excluded_item_ids', $coupon ? $coupon->targets->where('is_excluded', true)->where('target_type', 'item')->pluck('target_id')->all() : []);
+        $incBrandIds = array_map('intval', (array) old('included_brand_ids', $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'brand')->pluck('target_id')->all() : []));
+        $excBrandIds = array_map('intval', (array) old('excluded_brand_ids', $coupon ? $coupon->targets->where('is_excluded', true)->where('target_type', 'brand')->pluck('target_id')->all() : []));
+        $incCatIds = array_map('intval', (array) old('included_category_ids', $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'category')->pluck('target_id')->all() : []));
 
         $selectedIds = array_values(array_unique(array_merge((array) $incItemIds, (array) $excItemIds)));
         $selectedItemsMap = ! empty($selectedIds)
@@ -347,18 +523,42 @@ class CouponController extends Controller
             ->values()
             ->all();
 
+        $brands = Brand::orderBy('name')->pluck('name', 'id');
+        $categories = ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id');
+
+        $mapBrands = fn (array $ids) => collect($ids)
+            ->unique()
+            ->filter(fn ($id) => $brands->has($id))
+            ->map(fn ($id) => ['id' => (int) $id, 'name' => (string) $brands->get($id)])
+            ->values()
+            ->all();
+
+        $mapCats = fn (array $ids) => collect($ids)
+            ->unique()
+            ->filter(fn ($id) => $categories->has($id))
+            ->map(fn ($id) => ['id' => (int) $id, 'name' => (string) $categories->get($id)])
+            ->values()
+            ->all();
+
         return [
             'branches' => Branch::where('status', true)->orderBy('name')->pluck('name', 'id'),
-            'brands' => Brand::orderBy('name')->pluck('name', 'id'),
-            'categories' => ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id'),
+            'brands' => $brands,
+            'categories' => $categories,
+            'customerCategories' => CustomerCategory::orderBy('name')->pluck('name', 'id'),
+            'shoppingCategoryBands' => $this->shoppingCategoryService->getBands(),
+            'triggerOptions' => self::TRIGGER_OPTIONS,
+            'selectedShoppingCategories' => (array) old('target_shopping_categories', $coupon?->target_shopping_categories ?? []),
             'items' => $selectedItemsMap->mapWithKeys(fn ($it) => [$it->id => "[{$it->item_code}] {$it->name}"]),
             'selectedIncludedItems' => (array) $incItemIds,
             'selectedIncludedItemsData' => $mapSelected((array) $incItemIds),
-            'selectedIncludedBrands' => $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'brand')->pluck('target_id')->all() : [],
-            'selectedIncludedCategories' => $coupon ? $coupon->targets->where('is_excluded', false)->where('target_type', 'category')->pluck('target_id')->all() : [],
+            'selectedIncludedBrands' => $incBrandIds,
+            'selectedIncludedBrandsData' => $mapBrands($incBrandIds),
+            'selectedIncludedCategories' => $incCatIds,
+            'selectedIncludedCategoriesData' => $mapCats($incCatIds),
             'selectedExcludedItems' => (array) $excItemIds,
             'selectedExcludedItemsData' => $mapSelected((array) $excItemIds),
-            'selectedExcludedBrands' => $coupon ? $coupon->targets->where('is_excluded', true)->where('target_type', 'brand')->pluck('target_id')->all() : [],
+            'selectedExcludedBrands' => $excBrandIds,
+            'selectedExcludedBrandsData' => $mapBrands($excBrandIds),
         ];
     }
 }

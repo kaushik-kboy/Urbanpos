@@ -4,6 +4,14 @@
 
 @section('plugins.Select2', true)
 
+@section('css')
+<style>
+    .badge-orange { background-color: #fd7e14; color: #fff; }
+    .shop-cat-pill { cursor: pointer; user-select: none; border: 1.5px solid #dee2e6; border-radius: 8px; padding: 6px 10px; background: #fff; }
+    .shop-cat-pill.active { border-color: #28a745; background: #f3fbf5; box-shadow: 0 0 0 1px #28a745; }
+</style>
+@stop
+
 @section('content_header')
     <div class="d-flex justify-content-between align-items-center">
         <h1><i class="fab fa-whatsapp text-success mr-2"></i> Issue &amp; Send: {{ $coupon->name }}</h1>
@@ -24,27 +32,43 @@
             <form method="POST" action="{{ route('master.coupons.issue', $coupon) }}">
                 @csrf
                 <div class="row">
-                    <div class="col-md-6 form-group">
+                    <div class="col-md-5 form-group">
                         <label class="font-weight-bold">Select Specific Customer(s)</label>
                         <select name="customer_ids[]" id="issue-customers" class="form-control" multiple></select>
                         <small class="text-muted">Search by name or mobile. Customers marked "Exclude from Rewards" are skipped.</small>
                     </div>
                     <div class="col-md-4 form-group">
-                        <label class="font-weight-bold">OR Follow-Up Category (e.g. 30 / 45 Days)</label>
+                        <label class="font-weight-bold">OR Customer Category (e.g. Retail)</label>
                         <select name="customer_category_id" class="form-control">
-                            <option value="">-- Select Category --</option>
+                            <option value="">-- Select Customer Category --</option>
                             @foreach($categories as $cat)
                                 <option value="{{ $cat->id }}">{{ $cat->name }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-2 form-group d-flex align-items-end">
+                    <div class="col-md-3 form-group d-flex align-items-end">
                         <div class="custom-control custom-checkbox mb-2">
                             <input type="checkbox" class="custom-control-input" id="send_whatsapp" name="send_whatsapp" value="1" checked>
                             <label class="custom-control-label font-weight-bold" for="send_whatsapp">Send WhatsApp</label>
                         </div>
                     </div>
                 </div>
+
+                <div class="border rounded p-2 bg-light mb-3">
+                    <label class="font-weight-bold small mb-2 d-block">
+                        <i class="fas fa-shopping-bag text-primary mr-1"></i> OR Filter &amp; Send by Shopping Category (Follow-Up Band)
+                    </label>
+                    <div class="d-flex flex-wrap" style="gap: 8px;">
+                        @foreach($shoppingCategoryBands ?? [] as $bandKey => $band)
+                            <label class="shop-cat-pill mb-0 d-flex align-items-center">
+                                <input type="checkbox" name="shopping_categories[]" value="{{ $bandKey }}" class="mr-2 issue-shop-cat-cb">
+                                <span class="badge {{ $band['color'] ?? 'badge-secondary' }} mr-1">{{ $band['label'] ?? $bandKey }}</span>
+                                <small class="text-muted font-weight-bold">({{ $band['range_label'] ?? '' }})</small>
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+
                 <button type="submit" class="btn btn-success font-weight-bold">
                     <i class="fab fa-whatsapp mr-1"></i> Generate &amp; Send Coupons
                 </button>
@@ -98,6 +122,10 @@
 @section('js')
 <script>
 $(function () {
+    $(document).on('change', '.issue-shop-cat-cb', function () {
+        $(this).closest('.shop-cat-pill').toggleClass('active', $(this).is(':checked'));
+    });
+
     $('#issue-customers').select2({
         theme: 'bootstrap4',
         width: '100%',

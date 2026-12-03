@@ -197,14 +197,14 @@ class CouponAndRewardSystemTest extends TestCase
         $this->assertNull($loyalty->accruePointsForBill($bill));
 
         Coupon::create([
-            'name' => '2nd Visit',
-            'code_prefix' => 'COMEBACK',
+            'name' => '1st Visit Welcome',
+            'code_prefix' => 'WELCOME',
             'scope' => 'bill',
             'discount_type' => 'flat',
             'discount_value' => 150,
             'min_bill_amount' => 1000,
             'channel' => 'both',
-            'trigger_type' => 'second_visit',
+            'trigger_type' => 'first_visit',
             'valid_days' => 20,
             'is_active' => true,
         ]);
@@ -212,7 +212,7 @@ class CouponAndRewardSystemTest extends TestCase
         (new DispatchCouponTriggersJob($bill->id))->handle(app(CouponService::class));
         $this->assertSame(0, CustomerCoupon::where('customer_id', $this->custA->id)->count());
 
-        // Non-excluded Customer B gets auto-triggered 2nd visit coupon on 1st bill
+        // Non-excluded Customer B gets auto-triggered 1st visit coupon on 1st bill
         $billB = SalesBill::create([
             'bill_number' => 'SI-B-1',
             'bill_date' => now(),
@@ -487,6 +487,7 @@ class CouponAndRewardSystemTest extends TestCase
             'ends_at' => '31-12-2026',
             'included_item_ids' => [$incItem->id],
             'excluded_item_ids' => [$excItem->id],
+            'excluded_brand_ids' => [$brand->id],
             'is_active' => 1,
         ])->assertRedirect(route('master.coupons.index'));
 
@@ -502,6 +503,274 @@ class CouponAndRewardSystemTest extends TestCase
 
         $this->actingAs($this->owner)
             ->get(route('master.coupons.edit', $coupon))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Royal Canin Maxi 10kg', false)
+            ->assertSee('Pedigree Excluded', false)
+            ->assertSee('Royal Canin Brand', false)
+            ->assertSee('Jis Par Coupon LAGEGA', false)
+            ->assertSee('Jis Par Coupon NAHI LAGEGA', false);
+    }
+
+    public function test_first_second_third_visit_triggers_fire_in_exact_order(): void
+    {
+        $c1 = Coupon::create([
+            'name' => '1st Visit',
+            'code_prefix' => 'VISIT1',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 100,
+            'min_bill_amount' => 0,
+            'channel' => 'both',
+            'trigger_type' => 'first_visit',
+            'valid_days' => 20,
+            'is_active' => true,
+        ]);
+        $c2 = Coupon::create([
+            'name' => '2nd Visit',
+            'code_prefix' => 'VISIT2',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 150,
+            'min_bill_amount' => 0,
+            'channel' => 'both',
+            'trigger_type' => 'second_visit',
+            'valid_days' => 20,
+            'is_active' => true,
+        ]);
+        $c3 = Coupon::create([
+            'name' => '3rd Visit VIP',
+            'code_prefix' => 'VISIT3',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 250,
+            'min_bill_amount' => 0,
+            'channel' => 'both',
+            'trigger_type' => 'third_visit',
+            'valid_days' => 20,
+            'is_active' => true,
+        ]);
+
+        $b1 = SalesBill::create([
+            'bill_number' => 'V-1',
+            'bill_date' => now(),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1000,
+            'status' => 'Posted',
+        ]);
+        (new DispatchCouponTriggersJob($b1->id))->handle(app(CouponService::class));
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $c1->id)->where('customer_id', $this->custA->id)->count());
+        $this->assertSame(0, CustomerCoupon::where('coupon_id', $c2->id)->where('customer_id', $this->custA->id)->count());
+        $this->assertSame(0, CustomerCoupon::where('coupon_id', $c3->id)->where('customer_id', $this->custA->id)->count());
+
+        $b2 = SalesBill::create([
+            'bill_number' => 'V-2',
+            'bill_date' => now(),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1000,
+            'status' => 'Posted',
+        ]);
+        (new DispatchCouponTriggersJob($b2->id))->handle(app(CouponService::class));
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $c2->id)->where('customer_id', $this->custA->id)->count());
+        $this->assertSame(0, CustomerCoupon::where('coupon_id', $c3->id)->where('customer_id', $this->custA->id)->count());
+
+        $b3 = SalesBill::create([
+            'bill_number' => 'V-3',
+            'bill_date' => now(),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1000,
+            'status' => 'Posted',
+        ]);
+        (new DispatchCouponTriggersJob($b3->id))->handle(app(CouponService::class));
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $c3->id)->where('customer_id', $this->custA->id)->count());
+    }
+
+    public function test_shopping_category_filter_inline_issue_and_auto_trigger_work(): void
+    {
+        // custA last bill 38 days ago -> Yellow (31-45 Days)
+        SalesBill::create([
+            'bill_number' => 'SC-A-1',
+            'bill_date' => now()->subDays(38),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1200,
+            'status' => 'Posted',
+        ]);
+        // custB last bill 5 days ago -> Green (0-30 Days)
+        SalesBill::create([
+            'bill_number' => 'SC-B-1',
+            'bill_date' => now()->subDays(5),
+            'customer_id' => $this->custB->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1200,
+            'status' => 'Posted',
+        ]);
+
+        // 1. Search Customers API filters strictly by Follow-Up Shopping Category
+        $this->actingAs($this->owner)
+            ->getJson(route('master.coupons.search-customers', ['shopping_categories' => ['Yellow']]))
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('customers.0.id', $this->custA->id)
+            ->assertJsonPath('customers.0.shopping_category', 'Yellow');
+
+        // 2. Inline issue during Coupon Create for Yellow band
+        $this->actingAs($this->owner)->post(route('master.coupons.store'), [
+            'name' => 'Yellow Refill Push',
+            'code_prefix' => 'YLW100',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 100,
+            'channel' => 'both',
+            'trigger_type' => 'shopping_category',
+            'target_shopping_categories' => ['Yellow'],
+            'valid_days' => 15,
+            'issue_mode' => 'shopping_category',
+            'issue_shopping_categories' => ['Yellow'],
+            'issue_send_whatsapp' => 0,
+            'is_active' => 1,
+        ])->assertRedirect(route('master.coupons.index'));
+
+        $coupon = Coupon::where('code_prefix', 'YLW100')->firstOrFail();
+        $this->assertSame(['Yellow'], $coupon->target_shopping_categories);
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $coupon->id)->where('customer_id', $this->custA->id)->count());
+        $this->assertSame(0, CustomerCoupon::where('coupon_id', $coupon->id)->where('customer_id', $this->custB->id)->count());
+
+        // 3. Auto-trigger scheduler sends to Red band customer without duplicating
+        SalesBill::create([
+            'bill_number' => 'SC-RED-1',
+            'bill_date' => now()->subDays(65),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1500,
+            'status' => 'Posted',
+        ]);
+        // Latest bill is 38 days ago (Yellow), let's add a dedicated Red customer
+        $custRed = \App\Models\Customer::create([
+            'name' => 'Red Band Cust',
+            'phone' => '9876500099',
+            'mobile' => '9876500099',
+            'branch_id' => $this->branch->id,
+            'status' => true,
+        ]);
+        SalesBill::create([
+            'bill_number' => 'SC-RED-ONLY',
+            'bill_date' => now()->subDays(65),
+            'customer_id' => $custRed->id,
+            'branch_id' => $this->branch->id,
+            'user_id' => $this->owner->id,
+            'total' => 1500,
+            'status' => 'Posted',
+        ]);
+
+        $redCoupon = Coupon::create([
+            'name' => 'Red Winback Auto',
+            'code_prefix' => 'REDBACK',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 200,
+            'channel' => 'both',
+            'trigger_type' => 'shopping_category',
+            'target_shopping_categories' => ['Red'],
+            'valid_days' => 20,
+            'is_active' => true,
+        ]);
+
+        $this->artisan('coupons:send-refill-reminders')->assertExitCode(0);
+        $this->artisan('coupons:send-refill-reminders')->assertExitCode(0);
+        $this->assertSame(1, CustomerCoupon::where('coupon_id', $redCoupon->id)->where('customer_id', $custRed->id)->count());
+        $this->assertSame(0, CustomerCoupon::where('coupon_id', $redCoupon->id)->where('customer_id', $this->custB->id)->count());
+    }
+
+    public function test_pos_terminal_renders_coupon_ui_and_redeems_coupon_without_double_discount(): void
+    {
+        $item = Item::create([
+            'name' => 'POS Toy',
+            'item_code' => 'POSTOY1',
+            'cost_price' => 400,
+            'sell_price' => 1000,
+            'mrp' => 1000,
+            'status' => true,
+            'allow_negative_stock' => true,
+            'allow_coupon' => true,
+        ]);
+
+        $coupon = Coupon::create([
+            'name' => 'POS Flat 100',
+            'code_prefix' => 'POS100',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 100,
+            'min_bill_amount' => 500,
+            'channel' => 'retail',
+            'trigger_type' => 'manual',
+            'valid_days' => 15,
+            'is_active' => true,
+        ]);
+
+        $cc = app(CouponService::class)->issueToCustomer($coupon, $this->custA);
+
+        $this->actingAs($this->owner)
+            ->get(route('pos.terminal'))
+            ->assertOk()
+            ->assertSee('posCouponsBox', false)
+            ->assertSee('posApplyCouponBtn', false)
+            ->assertSee('posCouponDiscountRow', false);
+
+        // Simulate POS JSON preview + bill submission (manual bill_discount = 50, coupon = 100 -> total bill_discount = 150, total = 850)
+        $this->actingAs($this->owner)
+            ->postJson(route('sales.sales-bills.preview-coupon'), [
+                'customer_coupon_id' => $cc->id,
+                'customer_id' => $this->custA->id,
+                'branch_id' => $this->branch->id,
+                'channel' => 'retail',
+                'items' => [['item_id' => $item->id, 'qty' => 1, 'sell_price' => 1000, 'net_amount' => 1000]],
+            ])
+            ->assertOk()
+            ->assertJsonPath('discount', 100);
+
+        $cashTender = \App\Models\TenderType::create([
+            'name' => 'Cash',
+            'status' => true,
+            'mode' => 'Cash',
+            'branch_id' => $this->branch->id,
+        ]);
+
+        $res = $this->actingAs($this->owner)->postJson(route('sales.sales-bills.store'), [
+            'bill_number' => 'POS-CP-01',
+            'bill_date' => now()->format('Y-m-d H:i:s'),
+            'customer_id' => $this->custA->id,
+            'branch_id' => $this->branch->id,
+            'invoice_type' => 'Retail Invoice',
+            'delivery_type' => 'Pick Up',
+            'sales_type' => 'Local',
+            'payment_type' => 'Cash',
+            'bill_discount' => 50,
+            'customer_coupon_id' => $cc->id,
+            'items' => [[
+                'item_id' => $item->id,
+                'qty' => 1,
+                'sell_price' => 1000,
+                'mrp' => 1000,
+                'disc_percent' => 0,
+                'disc_amount' => 0,
+            ]],
+            'payments' => [['tender_type_id' => $cashTender->id, 'amount' => 850]],
+        ])->assertOk();
+
+        $billId = $res->json('id');
+        $bill = SalesBill::findOrFail($billId);
+        $this->assertEquals(100.0, (float) $bill->coupon_discount);
+        $this->assertEquals(150.0, (float) $bill->bill_discount);
+        $this->assertEquals(850.0, (float) $bill->total);
+        $this->assertSame('used', $cc->fresh()->status);
     }
 }

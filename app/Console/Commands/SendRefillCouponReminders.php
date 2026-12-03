@@ -8,17 +8,19 @@ use App\Models\CustomerCoupon;
 use App\Models\CustomerPet;
 use App\Models\SalesBill;
 use App\Services\Coupons\CouponService;
+use App\Services\Coupons\ShoppingCategoryService;
 use Illuminate\Console\Command;
 
 class SendRefillCouponReminders extends Command
 {
     protected $signature = 'coupons:send-refill-reminders';
-    protected $description = 'Send automated WhatsApp coupons for 30/45-day refill cycles, 60-day inactive win-back, and pet birthdays';
+    protected $description = 'Send automated WhatsApp coupons for Follow-Up Shopping Categories, 30/45-day refill cycles, 60-day inactive win-back, and pet birthdays';
 
-    public function handle(CouponService $couponService): int
+    public function handle(CouponService $couponService, ShoppingCategoryService $shoppingCategoryService): int
     {
         $totalSent = 0;
 
+        $totalSent += $this->processShoppingCategories($couponService, $shoppingCategoryService);
         $totalSent += $this->processFollowupCycles($couponService);
         $totalSent += $this->processInactiveWinbacks($couponService);
         $totalSent += $this->processPetBirthdays($couponService);
@@ -26,6 +28,56 @@ class SendRefillCouponReminders extends Command
         $this->info("Automated WhatsApp coupon reminders sent: {$totalSent}");
 
         return self::SUCCESS;
+    }
+
+    private function processShoppingCategories(CouponService $couponService, ShoppingCategoryService $shoppingCategoryService): int
+    {
+        $coupons = Coupon::active()
+            ->where('trigger_type', 'shopping_category')
+            ->get();
+
+        if ($coupons->isEmpty()) {
+            return 0;
+        }
+
+        $sent = 0;
+
+        foreach ($coupons as $coupon) {
+            $targetCats = array_values(array_filter(array_map('strval', (array) ($coupon->target_shopping_categories ?? []))));
+            if (empty($targetCats)) {
+                continue;
+            }
+
+            $cooldownDays = max(20, (int) ($coupon->valid_days ?: 20));
+            $matches = $shoppingCategoryService->getCustomerPurchaseStates(
+                branchId: $coupon->branch_id ? (int) $coupon->branch_id : null,
+                onlyCategories: $targetCats
+            );
+
+            foreach ($matches as $entry) {
+                /** @var Customer $customer */
+                $customer = $entry['customer'];
+
+                $recentlySent = CustomerCoupon::where('coupon_id', $coupon->id)
+                    ->where('customer_id', $customer->id)
+                    ->where(function ($q) use ($cooldownDays) {
+                        $q->where('issued_at', '>=', now()->subDays($cooldownDays))
+                            ->orWhere('status', 'active');
+                    })
+                    ->exists();
+                if ($recentlySent) {
+                    continue;
+                }
+
+                $cc = $couponService->issueToCustomer($coupon, $customer);
+                $res = $couponService->sendCouponWhatsApp($cc);
+                if ($res['success'] ?? false) {
+                    $sent++;
+                }
+            }
+        }
+
+        return $sent;
     }
 
     private function processFollowupCycles(CouponService $couponService): int

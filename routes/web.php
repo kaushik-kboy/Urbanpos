@@ -202,6 +202,8 @@ Route::middleware('auth')->prefix('master')->name('master.')->group(function () 
     // Coupons & WhatsApp Offers
     Route::middleware(['permission:loyalty-programs.create'])
         ->get('coupons/search-targets', [CouponController::class, 'searchTargets'])->name('coupons.search-targets');
+    Route::middleware(['permission:loyalty-programs.create'])
+        ->get('coupons/search-customers', [CouponController::class, 'searchCustomers'])->name('coupons.search-customers');
     $gatedResource('coupons', CouponController::class, 'loyalty-programs');
     Route::middleware(['permission:loyalty-programs.create'])
         ->get('coupons/{coupon}/issue', [CouponController::class, 'issueForm'])->name('coupons.issue-form');
