@@ -16,8 +16,40 @@
         }
     }
     $qtyVal = isset($line->qty) && $line->qty != 0 ? (int)$line->qty : '';
-    $availableVal = isset($line->available_qty) ? number_format((float)$line->available_qty, 0, '.', '') : '0';
     $batchNoVal = data_get($line, 'batch_no', '');
+    $computedAvail = null;
+    $resolvedFromBranchId = $fromBranchId ?? ($selectedFromBranch ?? (isset($transfer) ? ($transfer->from_branch_id ?? null) : null));
+    if ($selectedItemId && $resolvedFromBranchId) {
+        $normExp = null;
+        if (!empty($line->exp_date)) {
+            try {
+                $normExp = \Carbon\Carbon::parse(str_replace('/', '-', (string) $line->exp_date))->format('Y-m-d');
+            } catch (\Throwable) {
+                $normExp = null;
+            }
+        }
+        if ($batchNoVal !== '' || $normExp !== null) {
+            $bStock = app(\App\Services\Inventory\BatchStockService::class)->getBatchStock(
+                (int) $selectedItemId,
+                (int) $resolvedFromBranchId,
+                (string) $batchNoVal,
+                $normExp,
+                isset($line->mrp) && (float) $line->mrp > 0 ? (float) $line->mrp : null
+            );
+            if ($bStock !== null) {
+                $computedAvail = (float) ($bStock['remaining_qty'] ?? 0);
+            }
+        }
+        if ($computedAvail === null) {
+            $computedAvail = (float) (\App\Models\ItemStock::where('item_id', (int) $selectedItemId)
+                ->where('branch_id', (int) $resolvedFromBranchId)
+                ->value('quantity') ?? 0);
+        }
+    }
+    if ($computedAvail === null) {
+        $computedAvail = data_get($line, 'available_qty', 0);
+    }
+    $availableVal = (string) ((int) round((float) $computedAvail));
     $mrpVal = isset($line->mrp) && (float)$line->mrp > 0 
         ? number_format((float)$line->mrp, 2, '.', '') 
         : ($selectedItem ? number_format((float)$selectedItem->mrp, 2, '.', '') : '0.00');
@@ -83,7 +115,7 @@
         </div>
     </td>
     <td style="min-width: 95px;" data-col-key="available">
-        <input type="text" class="form-control form-control-sm item-available text-right bg-light" value="{{ $availableVal }}" readonly tabindex="-1">
+        <input type="text" name="items[{{ $index }}][available_qty]" class="form-control form-control-sm item-available text-right bg-light" value="{{ $availableVal }}" readonly tabindex="-1">
     </td>
     <td style="min-width: 95px;" data-col-key="qty">
         <input type="number"
