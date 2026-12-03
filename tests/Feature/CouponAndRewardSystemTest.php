@@ -450,7 +450,8 @@ class CouponAndRewardSystemTest extends TestCase
 
     public function test_coupon_search_targets_and_datepicker_dmy_dates_work(): void
     {
-        $incItem = Item::create(['name' => 'Royal Canin Maxi 10kg', 'item_code' => 'RC01', 'mrp' => 8420, 'sell_price' => 8420, 'status' => true]);
+        $brand = \App\Models\Brand::create(['name' => 'Royal Canin Brand', 'status' => true]);
+        $incItem = Item::create(['name' => 'Royal Canin Maxi 10kg', 'item_code' => 'RC01', 'brand_id' => $brand->id, 'mrp' => 8420, 'sell_price' => 8420, 'status' => true]);
         $excItem = Item::create(['name' => 'Pedigree Excluded', 'item_code' => 'PD99', 'mrp' => 500, 'sell_price' => 500, 'status' => true]);
 
         $this->actingAs($this->owner)
@@ -458,9 +459,20 @@ class CouponAndRewardSystemTest extends TestCase
             ->assertOk();
 
         $this->actingAs($this->owner)
+            ->get(route('master.loyalty-points.index'))
+            ->assertOk();
+
+        $this->actingAs($this->owner)
             ->getJson(route('master.coupons.search-targets', ['type' => 'item', 'q' => 'RC01']))
             ->assertOk()
             ->assertJsonPath('results.0.item_code', 'RC01');
+
+        $this->actingAs($this->owner)
+            ->getJson(route('master.coupons.search-targets', ['type' => 'brand', 'q' => 'RC01']))
+            ->assertOk()
+            ->assertJsonPath('results.0.id', $brand->id)
+            ->assertJsonPath('results.0.name', 'Royal Canin Brand')
+            ->assertJsonPath('results.0.matched_item', '[RC01] Royal Canin Maxi 10kg');
 
         $this->actingAs($this->owner)->post(route('master.coupons.store'), [
             'name' => 'Datepicker DMY Campaign',

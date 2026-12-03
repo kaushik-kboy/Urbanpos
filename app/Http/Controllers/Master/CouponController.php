@@ -220,18 +220,53 @@ class CouponController extends Controller
         $q = trim((string) $request->input('q', ''));
 
         if ($type === 'brand') {
+            $matchedItemsByBrand = collect();
+            if ($q !== '') {
+                $matchedItems = Item::where('status', true)
+                    ->whereNotNull('brand_id')
+                    ->where(function ($sub) use ($q) {
+                        $sub->where('name', 'like', "%{$q}%")
+                            ->orWhere('item_code', 'like', "%{$q}%")
+                            ->orWhere('ean_upc_code', 'like', "%{$q}%")
+                            ->orWhere('alias', 'like', "%{$q}%");
+                    })
+                    ->orderBy('name')
+                    ->limit(60)
+                    ->get(['id', 'brand_id', 'name', 'item_code', 'ean_upc_code']);
+                $matchedItemsByBrand = $matchedItems->groupBy('brand_id');
+            }
+
+            $matchedBrandIds = $matchedItemsByBrand->keys()->all();
+
             $brands = Brand::query()
-                ->when($q !== '', fn ($qry) => $qry->where('name', 'like', "%{$q}%"))
+                ->when($q !== '', function ($qry) use ($q, $matchedBrandIds) {
+                    $qry->where(function ($sub) use ($q, $matchedBrandIds) {
+                        $sub->where('name', 'like', "%{$q}%");
+                        if (! empty($matchedBrandIds)) {
+                            $sub->orWhereIn('id', $matchedBrandIds);
+                        }
+                    });
+                })
                 ->orderBy('name')
                 ->limit(40)
                 ->get(['id', 'name']);
 
             return response()->json([
-                'results' => $brands->map(fn ($b) => [
-                    'id' => $b->id,
-                    'text' => $b->name,
-                    'name' => $b->name,
-                ])->values(),
+                'results' => $brands->map(function ($b) use ($matchedItemsByBrand) {
+                    $sample = $matchedItemsByBrand->get($b->id)?->first();
+                    $matchedLabel = null;
+                    if ($sample) {
+                        $code = $sample->item_code ?: ($sample->ean_upc_code ?: (string) $sample->id);
+                        $matchedLabel = "[{$code}] {$sample->name}";
+                    }
+
+                    return [
+                        'id' => $b->id,
+                        'text' => $b->name,
+                        'name' => $b->name,
+                        'matched_item' => $matchedLabel,
+                    ];
+                })->values(),
             ]);
         }
 

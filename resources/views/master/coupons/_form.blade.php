@@ -171,14 +171,20 @@
         </div>
 
         {{-- Scope: Specific Brand(s) / Category --}}
+        @php
+            $incBrandIds = array_map('intval', (array) old('included_brand_ids', $selectedIncludedBrands));
+            $excBrandIds = array_map('intval', (array) old('excluded_brand_ids', $selectedExcludedBrands));
+        @endphp
         <div class="row">
             <div class="col-md-12 form-group mb-3" id="coupon-include-brands-wrap">
                 <label class="font-weight-bold small mb-1 text-dark">
                     <i class="fas fa-tags text-info mr-1"></i> Include Brands <span class="badge badge-info ml-1">Brand-wise Target</span>
                 </label>
-                <select name="included_brand_ids[]" class="form-control select2" multiple data-placeholder="Search &amp; select brands...">
+                <select name="included_brand_ids[]" class="form-control coupon-brand-ajax-picker" multiple data-placeholder="Search Brand Name, Item Name, or Item Code &amp; press Enter...">
                     @foreach($brands as $id => $name)
-                        <option value="{{ $id }}" @selected(in_array($id, old('included_brand_ids', $selectedIncludedBrands)))>{{ $name }}</option>
+                        @if(in_array((int) $id, $incBrandIds, true))
+                            <option value="{{ $id }}" selected>{{ $name }}</option>
+                        @endif
                     @endforeach
                 </select>
             </div>
@@ -238,11 +244,14 @@
                 <label class="font-weight-bold small mb-1 text-danger">
                     <i class="fas fa-ban mr-1"></i> Excluded Brands <span class="badge badge-danger ml-1">Coupon Will Skip These</span>
                 </label>
-                <select name="excluded_brand_ids[]" class="form-control select2" multiple data-placeholder="Search &amp; select brands to exclude...">
+                <select name="excluded_brand_ids[]" id="coupon-exclude-brand-picker" class="form-control coupon-brand-ajax-picker" multiple data-placeholder="Search Brand Name, Item Name, or Item Code &amp; press Enter...">
                     @foreach($brands as $id => $name)
-                        <option value="{{ $id }}" @selected(in_array($id, old('excluded_brand_ids', $selectedExcludedBrands)))>{{ $name }}</option>
+                        @if(in_array((int) $id, $excBrandIds, true))
+                            <option value="{{ $id }}" selected>{{ $name }}</option>
+                        @endif
                     @endforeach
                 </select>
+                <small class="text-muted">Tip: Type Brand name (e.g. <em>Royal Canin</em>) OR any Item Name / Item Code (e.g. <em>7550</em>) and press <strong>Enter</strong>.</small>
             </div>
         </div>
     </div>
@@ -365,6 +374,45 @@ $(function () {
                 </tr>
             `;
             $tbody.append(rowHtml);
+        });
+    });
+
+    $('.coupon-brand-ajax-picker').each(function () {
+        const $bp = $(this);
+        if ($bp.hasClass('select2-hidden-accessible')) {
+            $bp.select2('destroy');
+        }
+        $bp.select2({
+            theme: 'bootstrap4',
+            width: '100%',
+            placeholder: $bp.data('placeholder') || 'Search Brand Name, Item Name, or Code & press Enter...',
+            allowClear: true,
+            minimumInputLength: 0,
+            ajax: {
+                url: '{{ route("master.coupons.search-targets") }}',
+                dataType: 'json',
+                delay: 200,
+                data: function (params) {
+                    return { type: 'brand', q: params.term || '' };
+                },
+                processResults: function (data) {
+                    return { results: data.results || [] };
+                },
+                cache: true
+            },
+            templateResult: function (b) {
+                if (!b.id) return b.text;
+                const bName = escapeCouponHtml(b.name || b.text);
+                if (b.matched_item) {
+                    return $(`
+                        <div class="d-flex justify-content-between align-items-center py-1">
+                            <strong><i class="fas fa-tag text-info mr-1"></i>${bName}</strong>
+                            <small class="text-muted">via ${escapeCouponHtml(b.matched_item)}</small>
+                        </div>
+                    `);
+                }
+                return $(`<div class="py-1"><strong><i class="fas fa-tag text-info mr-1"></i>${bName}</strong></div>`);
+            }
         });
     });
 
