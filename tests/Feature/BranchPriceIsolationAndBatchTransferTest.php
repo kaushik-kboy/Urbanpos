@@ -363,4 +363,258 @@ class BranchPriceIsolationAndBatchTransferTest extends TestCase
         $this->assertEquals(2.0, (float) $batch3599['remaining_qty']);
         $this->assertEquals(1.0, (float) $batch3399['remaining_qty']);
     }
+
+    public function test_stock_transfer_dispatch_resolves_single_source_mrp_when_omitted_without_leaking_global_item_mrp(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Owner', 'guard_name' => 'web']);
+        $src = \App\Models\Branch::create(['name' => 'Safeguard Src', 'code' => 'SG1', 'state' => 'Gujarat']);
+        $dst = \App\Models\Branch::create(['name' => 'Safeguard Dst', 'code' => 'SG2', 'state' => 'Gujarat']);
+        $owner = \App\Models\User::factory()->create(['branch_id' => $src->id]);
+        $owner->assignRole('Owner');
+
+        $item = \App\Models\Item::create([
+            'name' => 'Safeguard Transfer Item',
+            'item_code' => 'SG-1781',
+            'cost_price' => 1100.00,
+            'sell_price' => 1800.00,
+            'mrp' => 1900.00, // global item MRP differs from source batch MRP
+            'status' => true,
+        ]);
+
+        app(\App\Services\Inventory\StockLedgerService::class)->post(
+            itemId: $item->id,
+            branchId: $src->id,
+            movementType: 'OPENING',
+            qtyDelta: 5,
+            unitCost: 1100.00,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            batchNo: 'B-1781',
+            mrp: 1781.25,
+        );
+
+        $this->actingAs($owner)->post(route('inventory.stock-transfers.store'), [
+            'transfer_date' => now()->toDateString(),
+            'from_branch_id' => $src->id,
+            'to_branch_id' => $dst->id,
+            'items' => [
+                [
+                    'item_id' => $item->id,
+                    'batch_no' => 'B-1781',
+                    'qty' => 2,
+                    // 'mrp' intentionally omitted
+                ],
+            ],
+        ])->assertRedirect(route('inventory.stock-transfers.index'));
+
+        $transfer = \App\Models\StockTransfer::latest('id')->firstOrFail();
+        $line = $transfer->items()->firstOrFail();
+        $this->assertEquals(1781.25, (float) $line->mrp);
+
+        $outLedger = \App\Models\StockLedger::where('reference_type', \App\Models\StockTransfer::class)
+            ->where('reference_id', $transfer->id)
+            ->where('movement_type', 'TRANSFER_OUT')
+            ->firstOrFail();
+        $this->assertEquals(1781.25, (float) $outLedger->mrp);
+
+        $this->actingAs($owner)->post(route('inventory.stock-transfers.receive', $transfer), [
+            'items' => [
+                ['id' => $line->id, 'received_qty' => 2],
+            ],
+        ])->assertRedirect();
+
+        $inLedger = \App\Models\StockLedger::where('reference_type', \App\Models\StockTransfer::class)
+            ->where('reference_id', $transfer->id)
+            ->where('movement_type', 'TRANSFER_IN')
+            ->firstOrFail();
+        $this->assertEquals(1781.25, (float) $inLedger->mrp);
+
+        $this->artisan('inventory:audit-batch-mrp', ['--strict' => true, '--branch_id' => $src->id])
+            ->assertExitCode(0);
+    }
+
+    public function test_sales_return_preserves_sales_bill_item_id_batch_no_and_mrp_into_stock_ledger(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Owner', 'guard_name' => 'web']);
+        $branch = \App\Models\Branch::create(['name' => 'Return Safeguard Branch', 'code' => 'RSB', 'state' => 'Gujarat']);
+        $owner = \App\Models\User::factory()->create(['branch_id' => $branch->id]);
+        $owner->assignRole('Owner');
+        $customer = \App\Models\Customer::create([
+            'name' => 'Safeguard Customer',
+            'mobile' => '9898989898',
+            'sales_type' => 'Local',
+            'status' => true,
+        ]);
+
+        $item = \App\Models\Item::create([
+            'name' => 'Safeguard Return Item',
+            'item_code' => 'SR-3599',
+            'cost_price' => 2400.00,
+            'sell_price' => 3399.00,
+            'mrp' => 3399.00, // global item MRP differs from billed batch MRP
+            'status' => true,
+        ]);
+
+        $ledger = app(\App\Services\Inventory\StockLedgerService::class);
+        $ledger->post(
+            itemId: $item->id,
+            branchId: $branch->id,
+            movementType: 'OPENING',
+            qtyDelta: 5,
+            unitCost: 2400.00,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            batchNo: 'BATCH-3599',
+            mrp: 3599.00,
+        );
+
+        $bill = \App\Models\SalesBill::create([
+            'bill_number' => 'SB-SAFE-01',
+            'bill_date' => now()->toDateString(),
+            'customer_id' => $customer->id,
+            'branch_id' => $branch->id,
+            'user_id' => $owner->id,
+            'sales_type' => 'Local',
+            'status' => 'Paid',
+            'total_qty' => 2,
+            'total' => 6800.00,
+        ]);
+
+        $billItem = \App\Models\SalesBillItem::create([
+            'sales_bill_id' => $bill->id,
+            'item_id' => $item->id,
+            'batch_no' => 'BATCH-3599',
+            'qty' => 2,
+            'sell_price' => 3400.00,
+            'mrp' => 3599.00,
+            'net_amount' => 6800.00,
+        ]);
+
+        $ledger->post(
+            itemId: $item->id,
+            branchId: $branch->id,
+            movementType: 'SALE',
+            qtyDelta: -2,
+            unitCost: 2400.00,
+            referenceType: \App\Models\SalesBill::class,
+            referenceId: $bill->id,
+            documentDate: now()->toDateString(),
+            batchNo: 'BATCH-3599',
+            mrp: 3599.00,
+        );
+
+        $billItemsRes = $this->actingAs($owner)
+            ->getJson(route('sales.sales-returns.bill-items', $bill))
+            ->assertOk();
+
+        $this->assertEquals($billItem->id, $billItemsRes->json('items.0.sales_bill_item_id'));
+        $this->assertEquals('BATCH-3599', $billItemsRes->json('items.0.batch_no'));
+        $this->assertEquals(3599.0, (float) $billItemsRes->json('items.0.mrp'));
+
+        $this->actingAs($owner)->postJson(route('sales.sales-returns.store'), [
+            'posting_key' => (string) \Illuminate\Support\Str::uuid(),
+            'return_date' => now()->toDateString(),
+            'customer_id' => $customer->id,
+            'branch_id' => $branch->id,
+            'sales_bill_id' => $bill->id,
+            'return_mode' => 'Cash',
+            'sales_type' => 'Local',
+            'items' => [
+                [
+                    'item_id' => $item->id,
+                    'sales_bill_id' => $bill->id,
+                    'sales_bill_item_id' => $billItem->id,
+                    'batch_no' => 'BATCH-3599',
+                    'qty' => 1,
+                    'sell_price' => 3400.00,
+                    'mrp' => 0, // force fallback from exact SalesBillItem
+                    'gst_percent' => 0,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $return = \App\Models\SalesReturn::latest('id')->firstOrFail();
+        $returnLine = $return->items()->firstOrFail();
+        $this->assertEquals($billItem->id, (int) $returnLine->sales_bill_item_id);
+        $this->assertEquals('BATCH-3599', $returnLine->batch_no);
+        $this->assertEquals(3599.00, (float) $returnLine->mrp);
+
+        $returnLedger = \App\Models\StockLedger::where('reference_type', \App\Models\SalesReturn::class)
+            ->where('reference_id', $return->id)
+            ->where('movement_type', 'SALE_RETURN')
+            ->firstOrFail();
+        $this->assertEquals('BATCH-3599', $returnLedger->batch_no);
+        $this->assertEquals(3599.00, (float) $returnLedger->mrp);
+
+        $this->artisan('inventory:audit-batch-mrp', ['--strict' => true, '--branch_id' => $branch->id])
+            ->assertExitCode(0);
+    }
+
+    public function test_audit_batch_mrp_command_is_readonly_passes_clean_and_flags_mismatches_in_strict_mode(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Owner', 'guard_name' => 'web']);
+        $src = \App\Models\Branch::create(['name' => 'Audit Src', 'code' => 'AU1', 'state' => 'Gujarat']);
+        $dst = \App\Models\Branch::create(['name' => 'Audit Dst', 'code' => 'AU2', 'state' => 'Gujarat']);
+        $owner = \App\Models\User::factory()->create(['branch_id' => $src->id]);
+        $owner->assignRole('Owner');
+
+        $item = \App\Models\Item::create([
+            'name' => 'Audit Safeguard Item',
+            'item_code' => 'AUD-01',
+            'cost_price' => 1000.00,
+            'sell_price' => 1800.00,
+            'mrp' => 1900.00,
+            'status' => true,
+        ]);
+
+        app(\App\Services\Inventory\StockLedgerService::class)->post(
+            itemId: $item->id,
+            branchId: $src->id,
+            movementType: 'OPENING',
+            qtyDelta: 4,
+            unitCost: 1000.00,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            batchNo: 'B-AUD',
+            mrp: 1900.00,
+        );
+
+        $this->actingAs($owner)->post(route('inventory.stock-transfers.store'), [
+            'transfer_date' => now()->toDateString(),
+            'from_branch_id' => $src->id,
+            'to_branch_id' => $dst->id,
+            'items' => [
+                ['item_id' => $item->id, 'batch_no' => 'B-AUD', 'qty' => 2, 'mrp' => 1900.00],
+            ],
+        ])->assertRedirect();
+
+        $transfer = \App\Models\StockTransfer::latest('id')->firstOrFail();
+        $line = $transfer->items()->firstOrFail();
+
+        // Clean check passes
+        $this->artisan('inventory:audit-batch-mrp', ['--strict' => true, '--branch_id' => $src->id])
+            ->assertExitCode(0);
+
+        // Simulate legacy pre-fix MRP drift between StockTransferItem and StockLedger
+        $line->update(['mrp' => 1781.25]);
+
+        // Without --strict, command exits 0 and prints warning (does not mutate DB)
+        $this->artisan('inventory:audit-batch-mrp', ['--branch_id' => $src->id])
+            ->assertExitCode(0);
+
+        // With --strict, command flags mismatch with exit code 1
+        $this->artisan('inventory:audit-batch-mrp', ['--strict' => true, '--branch_id' => $src->id])
+            ->assertExitCode(1);
+
+        // Confirm read-only: persisted values remain untouched
+        $this->assertEquals(1781.25, (float) $line->fresh()->mrp);
+        $outLedger = \App\Models\StockLedger::where('reference_type', \App\Models\StockTransfer::class)
+            ->where('reference_id', $transfer->id)
+            ->where('movement_type', 'TRANSFER_OUT')
+            ->firstOrFail();
+        $this->assertEquals(1900.00, (float) $outLedger->mrp);
+    }
 }

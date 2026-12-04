@@ -522,6 +522,7 @@ class SalesReturnController extends Controller
                     'item_id'              => $line->item_id,
                     'item_name'            => $line->item?->name ?? 'Unknown',
                     'item_code'            => $line->item?->item_code ?? $line->item?->ean_upc_code ?? '',
+                    'batch_no'             => $line->batch_no,
                     'exp_date'             => $line->exp_date ? $line->exp_date->format('Y-m-d') : null,
                     'original_qty'         => $origQty,
                     'already_returned_qty' => $alreadyRet,
@@ -772,21 +773,39 @@ class SalesReturnController extends Controller
 
             $batchNo = !empty($line['batch_no']) ? trim($line['batch_no']) : null;
             $lineBillId = !empty($line['sales_bill_id']) ? (int) $line['sales_bill_id'] : (!empty($header['sales_bill_id']) ? (int) $header['sales_bill_id'] : null);
-            if (!$batchNo && $lineBillId) {
-                $batchNo = SalesBillItem::where('sales_bill_id', $lineBillId)
+            $lineBillItemId = !empty($line['sales_bill_item_id']) ? (int) $line['sales_bill_item_id'] : null;
+
+            $origBillLine = null;
+            if ($lineBillItemId) {
+                $origBillLine = SalesBillItem::find($lineBillItemId);
+            } elseif ($lineBillId) {
+                $origBillLine = SalesBillItem::where('sales_bill_id', $lineBillId)
                     ->where('item_id', $line['item_id'])
-                    ->value('batch_no');
+                    ->when($batchNo, fn ($q) => $q->where('batch_no', $batchNo))
+                    ->first();
+            }
+
+            if (!$batchNo && $origBillLine?->batch_no) {
+                $batchNo = trim((string) $origBillLine->batch_no);
+            }
+            if (!$lineBillItemId && $origBillLine) {
+                $lineBillItemId = $origBillLine->id;
+            }
+
+            $resolvedLineMrp = (float) ($line['mrp'] ?? 0);
+            if ($resolvedLineMrp <= 0 && $origBillLine && (float) ($origBillLine->mrp ?? 0) > 0) {
+                $resolvedLineMrp = (float) $origBillLine->mrp;
             }
 
             return [
                 'item_id' => $line['item_id'],
                 'sales_bill_id' => $lineBillId,
-                'sales_bill_item_id' => !empty($line['sales_bill_item_id']) ? (int) $line['sales_bill_item_id'] : null,
+                'sales_bill_item_id' => $lineBillItemId,
                 'batch_no' => $batchNo,
                 'exp_date' => $this->normalizeDate($line['exp_date'] ?? null),
                 'qty' => $qty,
                 'sell_price' => $sellPrice,
-                'mrp' => (float) ($line['mrp'] ?? 0),
+                'mrp' => $resolvedLineMrp,
                 'disc_percent' => $discPercent,
                 'disc_amount' => $tax['disc_amount'],
                 'gst_percent' => $tax['gst_percent'],
