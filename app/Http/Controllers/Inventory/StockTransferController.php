@@ -176,6 +176,40 @@ class StockTransferController extends Controller
                     $expDate = $this->resolveItemExpiry($item, null);
                 }
 
+                $fromStock = ItemStock::where('item_id', $item->id)
+                    ->where('branch_id', $fromBranchId)
+                    ->first(['mrp', 'sell_price', 'cost_price']);
+
+                $matchedBatch = null;
+                if (! isset($line['mrp']) || ! is_numeric($line['mrp']) || (float) $line['mrp'] <= 0 || ! isset($line['sell_price']) || (float) ($line['sell_price'] ?? 0) <= 0) {
+                    $batches = app(\App\Services\Inventory\BatchStockService::class)->getItemBatches($item->id, $fromBranchId);
+                    $matchedBatch = $batches->first(function ($b) use ($batchNo, $expDate) {
+                        $bRaw = trim((string) ($b['raw_batch_no'] ?? $b['batch_no'] ?? ''));
+                        $bExp = ! empty($b['exp_date']) ? substr((string) $b['exp_date'], 0, 10) : '';
+                        $batchMatches = ($batchNo !== null && $batchNo !== '') ? ($bRaw === $batchNo) : true;
+                        $expMatches = ! empty($expDate) ? ($bExp === $expDate) : true;
+
+                        return $batchMatches && $expMatches && (float) ($b['remaining_qty'] ?? 0) > 0;
+                    }) ?: $batches->first(fn ($b) => (float) ($b['remaining_qty'] ?? 0) > 0);
+                }
+
+                $mrp = isset($line['mrp']) && is_numeric($line['mrp']) && (float) $line['mrp'] > 0
+                    ? (float) $line['mrp']
+                    : (float) (($matchedBatch['mrp'] ?? 0) > 0
+                        ? $matchedBatch['mrp']
+                        : (($fromStock && (float) $fromStock->mrp > 0) ? $fromStock->mrp : ($item->mrp ?: 0)));
+
+                $sellPrice = isset($line['sell_price']) && is_numeric($line['sell_price']) && (float) $line['sell_price'] > 0
+                    ? (float) $line['sell_price']
+                    : (float) (($matchedBatch['sell_price'] ?? 0) > 0
+                        ? $matchedBatch['sell_price']
+                        : (($fromStock && (float) $fromStock->sell_price > 0)
+                            ? $fromStock->sell_price
+                            : ($mrp > 0 ? $mrp : ($item->sell_price ?: 0))));
+                if ($mrp > 0 && $sellPrice > $mrp) {
+                    $sellPrice = $mrp;
+                }
+
                 $ledgerRow = $this->stockLedger->post(
                     itemId: $item->id,
                     branchId: $fromBranchId,
@@ -187,7 +221,7 @@ class StockTransferController extends Controller
                     documentDate: $data['header']['transfer_date'],
                     expDate: $expDate,
                     batchNo: $batchNo,
-                    mrp: (float) ($line['mrp'] ?? ($item->mrp ?? 0)),
+                    mrp: $mrp,
                 );
 
                 $unitCost = (float) ($line['unit_cost'] ?? 0);
@@ -202,14 +236,6 @@ class StockTransferController extends Controller
                 $tax = $isInterstate
                     ? $this->taxEngine->calculate($qty, $unitCost, $item, isInterstate: true)
                     : null;
-
-                $mrp = isset($line['mrp']) && is_numeric($line['mrp']) ? (float) $line['mrp'] : (float) ($item->mrp ?: 0);
-                $sellPrice = isset($line['sell_price']) && is_numeric($line['sell_price']) && (float) $line['sell_price'] > 0
-                    ? (float) $line['sell_price']
-                    : ($mrp > 0 ? $mrp : (float) ($item->sell_price ?: 0));
-                if ($mrp > 0 && $sellPrice > $mrp) {
-                    $sellPrice = $mrp;
-                }
 
                 $stockTransfer->items()->create([
                     'item_id' => $item->id,

@@ -549,6 +549,8 @@
                     $row.find('.sr-item-code').removeClass('is-invalid border-danger').val(it.item_code || it.ean_upc_code || query || '');
                     $row.find('.sr-item-desc').val(it.name + (it.item_code ? ' [' + it.item_code + ']' : ''));
                     $row.find('.sr-item-select').val(it.id);
+                    let batchVal = batches.length ? (batches[0].raw_batch_no || batches[0].batch_no || '') : '';
+                    $row.find('.sr-item-batch-no').val(batchVal);
                     let exp = batches.length && batches[0].exp_date ? batches[0].exp_date.toString().substring(0, 10) : (it.exp_date ? it.exp_date.toString().substring(0, 10) : '');
                     $row.find('.sr-exp-date').val(exp).attr('data-original-exp', exp).data('original-exp', exp);
                     let sell = batches.length && batches[0].sell_price > 0 ? batches[0].sell_price : (it.sell_price || 0);
@@ -1495,6 +1497,9 @@
             const hiddenBillItemId = row.querySelector('.sr-item-bill-item-id');
             if (hiddenBillItemId) hiddenBillItemId.value = item.sales_bill_item_id || item.id || '';
 
+            const hiddenBatchNo = row.querySelector('.sr-item-batch-no');
+            if (hiddenBatchNo) hiddenBatchNo.value = item.batch_no || '';
+
             const badgeWrapper = row.querySelector('.sr-bill-badge-wrapper');
             const badgeText = row.querySelector('.sr-bill-badge-text');
             const billNumber = $('#sr-bill-summary-num').text() || (item.bill_number ? item.bill_number : '');
@@ -2209,6 +2214,7 @@
                                     data-item-id="${item.item_id}"
                                     data-item-name="${item.item_name}"
                                     data-item-code="${item.item_code}"
+                                    data-batch-no="${item.batch_no || ''}"
                                     data-exp-date="${item.exp_date || ''}"
                                     data-orig-qty="${origQty}"
                                     data-ret-qty="${retQty}"
@@ -2458,6 +2464,7 @@
                 $nr.find('.sr-item-select').val(itemId);
                 $nr.find('.sr-item-bill-id').val(billId);
                 $nr.find('.sr-item-bill-item-id').val(billItemId);
+                $nr.find('.sr-item-batch-no').val($chk.attr('data-batch-no') || '');
 
                 // Code / Barcode (readonly)
                 $nr.find('.sr-item-code').val(itemId).prop('readonly', true).attr('title', `From Bill #${billNo}`);

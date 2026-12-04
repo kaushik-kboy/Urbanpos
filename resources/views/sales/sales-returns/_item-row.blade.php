@@ -58,6 +58,10 @@
                name="items[{{ $rowId }}][sales_bill_item_id]"
                class="sr-item-bill-item-id"
                value="{{ $rowId === '__INDEX__' ? '' : data_get($line, 'sales_bill_item_id') }}">
+        <input type="hidden"
+               name="items[{{ $rowId }}][batch_no]"
+               class="sr-item-batch-no"
+               value="{{ $rowId === '__INDEX__' ? '' : data_get($line, 'batch_no') }}">
     </td>
     {{-- Exp Date --}}
     <td style="width: 135px;" data-col-key="expiry" title="Expiry date (Read-only)">
