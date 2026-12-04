@@ -2747,9 +2747,7 @@
                 ? `<button type="button" class="btn btn-xs btn-outline-info ml-1 px-1 py-0 font-weight-bold text-nowrap" style="font-size: 0.72rem; line-height: 1.2;" onclick="window.posEngine.chooseBatchForRow(${idx})" title="Batch: ${escapeHtml(item.batch_no)} (Click to switch batch)"><i class="fas fa-layer-group mr-1"></i>${escapeHtml(item.batch_no)}</button>`
                 : '';
 
-            const cycleBadge = item.cycle_days
-                ? `<button type="button" tabindex="-1" class="btn btn-xs ${item.override_cycle_days ? 'btn-warning text-dark' : 'btn-outline-secondary'} ml-1 px-1 py-0 font-weight-bold text-nowrap" style="font-size: 0.70rem; line-height: 1.2;" onclick="window.posEngine.editCycleForRow(${idx})" title="Predicted cycle (${escapeHtml(item.cycle_source || 'auto')}): Click to adjust days">📅 Cycle: ${parseInt(item.cycle_days, 10)}d</button>`
-                : '';
+            const cycleBadge = buildCycleBadgeHtml(idx, item);
 
             html += `
                 <tr>
@@ -2760,7 +2758,7 @@
                     <td>
                         <div class="d-flex align-items-center justify-content-between flex-wrap">
                             <div class="font-weight-bold text-dark text-truncate" style="max-width: 210px;" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-                            <div class="d-flex align-items-center">${cycleBadge}${batchBadge}</div>
+                            <div class="d-flex align-items-center"><span class="pos-cycle-slot" data-idx="${idx}">${cycleBadge}</span>${batchBadge}</div>
                         </div>
                     </td>
                     <td class="text-center small text-nowrap ${item.exp_date ? 'font-weight-bold text-dark' : 'text-muted'}" style="width: 105px; white-space: nowrap;">
@@ -5468,10 +5466,24 @@
         }
     });
 
+    function buildCycleBadgeHtml(idx, item) {
+        if (!item || !item.cycle_days) return '';
+        const cls = item.override_cycle_days ? 'btn-warning text-dark' : 'btn-info text-white';
+        const src = escapeHtml(item.cycle_source || 'auto');
+        return `<button type="button" tabindex="-1" class="btn btn-xs ${cls} ml-1 px-2 py-0 font-weight-bold text-nowrap shadow-xs" style="font-size: 0.72rem; line-height: 1.35;" onclick="window.posEngine.editCycleForRow(${idx})" title="Predicted cycle (${src}): Click to adjust days">📅 Cycle: ${parseInt(item.cycle_days, 10)}d</button>`;
+    }
+
+    function updateCycleSlotInDom(idx) {
+        const slot = cartTableBody ? cartTableBody.querySelector(`.pos-cycle-slot[data-idx="${idx}"]`) : null;
+        if (slot && state.cart[idx]) {
+            slot.innerHTML = buildCycleBadgeHtml(idx, state.cart[idx]);
+        }
+    }
+
     let _cycleRefreshTimer = null;
     function scheduleConsumptionCycleRefresh() {
         clearTimeout(_cycleRefreshTimer);
-        _cycleRefreshTimer = setTimeout(refreshConsumptionCycles, 180);
+        _cycleRefreshTimer = setTimeout(refreshConsumptionCycles, 150);
     }
 
     async function refreshConsumptionCycles() {
@@ -5500,18 +5512,14 @@
             const data = await resp.json();
             if (!data.success || !Array.isArray(data.cycles)) return;
 
-            let changed = false;
             data.cycles.forEach((res, idx) => {
                 if (!state.cart[idx] || !res || !res.applicable) return;
                 if (state.cart[idx].cycle_days !== res.cycle_days || state.cart[idx].cycle_source !== res.source) {
                     state.cart[idx].cycle_days = res.cycle_days;
                     state.cart[idx].cycle_source = res.source;
-                    changed = true;
+                    updateCycleSlotInDom(idx);
                 }
             });
-            if (changed) {
-                renderCart();
-            }
         } catch (err) {
             // Silent fail — cycle preview never interrupts billing
         }
@@ -5545,7 +5553,7 @@
         item.override_cycle_days = parsed;
         item.cycle_days = parsed;
         item.cycle_source = 'staff_override';
-        renderCart();
+        updateCycleSlotInDom(idx);
     }
 
     // Expose methods to window for inline onclick handlers

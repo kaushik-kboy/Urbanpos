@@ -3430,6 +3430,9 @@
                     }
 
                     calculateRow($row, 'base');
+                    if (typeof window.scheduleSbCycleRefresh === 'function') {
+                        window.scheduleSbCycleRefresh();
+                    }
                 } else {
                     $row.data('last-processed-code', null);
                     $code.addClass('is-invalid border-danger');
@@ -4803,6 +4806,91 @@
             setTimeout(fitSalesBillLayout, 250);
         });
         $('.main-footer, footer.main-footer').remove();
+
+        // Consumption Cycle Preview & Inline Override on Classic Sales Bill Form
+        let sbCycleTimer = null;
+        window.scheduleSbCycleRefresh = function () {
+            clearTimeout(sbCycleTimer);
+            sbCycleTimer = setTimeout(refreshSbCycles, 180);
+        };
+
+        async function refreshSbCycles() {
+            const rows = [];
+            const rowEls = [];
+            $('#sb-items-body tr').each(function () {
+                const $r = $(this);
+                const itemId = parseInt($r.find('.sb-item-select').val(), 10);
+                if (!itemId) {
+                    $r.find('.sb-item-cycle-wrap').empty().addClass('d-none');
+                    return;
+                }
+                const qtyVal = parseFloat($r.find('.sb-qty').val()) || 1;
+                const ovrVal = parseInt($r.find('.sb-item-override-cycle').val(), 10) || null;
+                rows.push({ item_id: itemId, qty: qtyVal, override_cycle_days: ovrVal });
+                rowEls.push($r);
+            });
+            if (rows.length === 0) return;
+
+            try {
+                const resp = await fetch("{{ route('sales.sales-bills.preview-consumption-cycles') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''
+                    },
+                    body: JSON.stringify({
+                        customer_id: $('#customer_id').val() || null,
+                        items: rows
+                    })
+                });
+                if (!resp.ok) return;
+                const data = await resp.json();
+                if (!data.success || !Array.isArray(data.cycles)) return;
+
+                data.cycles.forEach(function (res, i) {
+                    const $r = rowEls[i];
+                    if (!$r) return;
+                    const $wrap = $r.find('.sb-item-cycle-wrap');
+                    if (!res || !res.applicable) {
+                        $wrap.empty().addClass('d-none');
+                        return;
+                    }
+                    const ovr = parseInt($r.find('.sb-item-override-cycle').val(), 10);
+                    const cls = ovr ? 'btn-warning text-dark' : 'btn-info text-white';
+                    const src = res.source || 'auto';
+                    $wrap.html(`<button type="button" tabindex="-1" class="btn btn-xs ${cls} px-2 py-0 font-weight-bold sb-btn-edit-cycle" title="Predicted cycle (${src}): Click to adjust days">📅 Cycle: ${parseInt(res.cycle_days, 10)}d</button>`).removeClass('d-none');
+                });
+            } catch (e) {}
+        }
+
+        $('#customer_id').on('change select2:select', function () {
+            window.scheduleSbCycleRefresh();
+        });
+        $('#sb-items-body').on('input change', '.sb-qty', function () {
+            window.scheduleSbCycleRefresh();
+        });
+        $('#sb-items-body').on('click', '.sb-btn-edit-cycle', function () {
+            const $row = $(this).closest('tr');
+            const $ovr = $row.find('.sb-item-override-cycle');
+            const currentText = ($(this).text().match(/\d+/) || [''])[0];
+            const val = window.prompt('Adjust consumption cycle (days), or leave blank for auto:', $ovr.val() || currentText);
+            if (val === null) return;
+            const trimmed = String(val).trim();
+            if (trimmed === '') {
+                $ovr.val('');
+                refreshSbCycles();
+                return;
+            }
+            const days = parseInt(trimmed, 10);
+            if (isNaN(days) || days < 1 || days > 365) {
+                alert('Enter valid days between 1 and 365.');
+                return;
+            }
+            $ovr.val(days);
+            $(this).removeClass('btn-info text-white').addClass('btn-warning text-dark').text('📅 Cycle: ' + days + 'd');
+        });
+        setTimeout(refreshSbCycles, 400);
 
     });
 </script>

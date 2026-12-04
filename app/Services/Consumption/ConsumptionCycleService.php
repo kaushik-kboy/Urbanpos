@@ -277,7 +277,7 @@ class ConsumptionCycleService
             ];
         }
 
-        if (preg_match('/\b(syrup|tonic|liver|liv\.?52|calcium|joint|glucosamine|omega|coat|skin oil|vitamin|supplement|probiotic|platelet)\b/i', $text)) {
+        if (preg_match('/\b(syrup|tonic|liver|liv\.?52|calcium|joint|glucosamine|omega|coat|freshcoat|skin oil|vitamin|supplement|probiotic|platelet)\b/i', $text)) {
             return [
                 'consumption_category' => ConsumptionReminder::CAT_SUPPLEMENT,
                 'pet_species' => $species,
@@ -287,7 +287,7 @@ class ConsumptionCycleService
             ];
         }
 
-        if (preg_match('/\b(food|kibble|starter|adult|puppy|kitten|royal canin|farmina|pedigree|drools|whiskas|acana|orijen|applaws|me-o|sheba|gravy)\b/i', $text) && $grams !== null) {
+        if (preg_match('/\b(food|kibble|starter|adult|puppy|kitten|royal canin|farmina|pedigree|drools|whiskas|acana|orijen|applaws|me-o|sheba|gravy|proplan|pro plan|himalaya|n and d|n&d|vet life|apro)\b/i', $text) && $grams !== null) {
             return [
                 'consumption_category' => ConsumptionReminder::CAT_FOOD,
                 'pet_species' => $species,

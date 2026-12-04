@@ -53,6 +53,12 @@
         <input type="hidden" name="items[{{ $index }}][batch_no]" class="sb-item-batch-no" value="{{ $line->batch_no ?? '' }}">
         <input type="hidden" name="items[{{ $index }}][batch_stock]" class="sb-item-batch-stock" value="{{ $line->batch_stock ?? '' }}">
         <input type="hidden" name="items[{{ $index }}][original_qty]" class="sb-item-original-qty" value="{{ $line->qty ?? 0 }}">
+        <input type="hidden" name="items[{{ $index }}][override_cycle_days]" class="sb-item-override-cycle" value="{{ (isset($line->cycle_source) && $line->cycle_source === 'staff_override') ? ($line->cycle_days ?? '') : '' }}">
+        <div class="sb-item-cycle-wrap mt-1 {{ !empty($line->cycle_days) ? '' : 'd-none' }}" style="font-size: 0.75rem;">
+            @if (!empty($line->cycle_days))
+                <button type="button" tabindex="-1" class="btn btn-xs {{ ($line->cycle_source ?? '') === 'staff_override' ? 'btn-warning text-dark' : 'btn-info text-white' }} px-2 py-0 font-weight-bold sb-btn-edit-cycle" title="Click to adjust cycle days">📅 Cycle: {{ (int) $line->cycle_days }}d</button>
+            @endif
+        </div>
         <div class="sb-item-other-stocks mt-1 d-none" style="font-size: 0.75rem;"></div>
     </td>
     <td style="width: 135px;" data-col-key="expiry" title="Expiry date (Read-only)">

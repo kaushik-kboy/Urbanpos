@@ -1190,6 +1190,9 @@ class SalesBillController extends Controller
                 'items.mrp',
                 'items.cost_price',
                 'items.gst_tax_id',
+                'items.consumption_category',
+                'items.default_cycle_days',
+                'items.multiply_cycle_by_qty',
                 'gst_taxes.percentage as gst_percentage',
                 DB::raw('SUM(sales_bill_items.qty) as total_qty'),
                 DB::raw('SUM(sales_bill_items.net_amount) as total_amount'),
@@ -1205,6 +1208,9 @@ class SalesBillController extends Controller
                 'items.mrp',
                 'items.cost_price',
                 'items.gst_tax_id',
+                'items.consumption_category',
+                'items.default_cycle_days',
+                'items.multiply_cycle_by_qty',
                 'gst_taxes.percentage'
             )
             ->orderByDesc('bills_count')
@@ -1236,6 +1242,9 @@ class SalesBillController extends Controller
                 'bills_count' => (int) $item->bills_count,
                 'last_purchased_date' => $item->last_purchased_date ? date('d M Y', strtotime($item->last_purchased_date)) : '',
                 'stock' => $stock,
+                'consumption_category' => $item->consumption_category,
+                'default_cycle_days' => $item->default_cycle_days,
+                'multiply_cycle_by_qty' => (bool) ($item->multiply_cycle_by_qty ?? true),
             ];
         });
 
@@ -1644,6 +1653,9 @@ class SalesBillController extends Controller
                 COALESCE(i.part_number, '') AS part_number,
                 COALESCE(i.car_compatibility, '') AS car_compatibility,
                 COALESCE(i.warranty_months, 0) AS warranty_months,
+                i.consumption_category,
+                i.default_cycle_days,
+                COALESCE(i.multiply_cycle_by_qty, 1) AS multiply_cycle_by_qty,
                 COALESCE(st.quantity, 0)   AS qty,
                 COALESCE(NULLIF(st.sell_price, 0), NULLIF(i.sell_price, 0), 0) AS sell_price,
                 COALESCE(NULLIF(st.mrp, 0), NULLIF(i.mrp, 0), 0)        AS mrp,
@@ -1860,6 +1872,9 @@ class SalesBillController extends Controller
                 'mrp' => (float) $row->mrp,
                 'gst_percent' => (float) $row->gst_percent,
                 'allow_negative_stock' => $isService ? true : (bool) ($row->allow_negative_stock ?? false),
+                'consumption_category' => $row->consumption_category,
+                'default_cycle_days' => $row->default_cycle_days ? (int) $row->default_cycle_days : null,
+                'multiply_cycle_by_qty' => (bool) ($row->multiply_cycle_by_qty ?? true),
             ];
         }
 
