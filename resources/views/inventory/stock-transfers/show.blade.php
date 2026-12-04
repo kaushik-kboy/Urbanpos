@@ -7,6 +7,18 @@
 @stop
 
 @section('content')
+    @if (session('status'))
+        <div class="alert alert-success alert-dismissible fade show">
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+            <i class="fas fa-check-circle mr-1"></i> {{ session('status') }}
+        </div>
+    @endif
+    @if (isset($errors) && $errors->any())
+        <div class="alert alert-danger alert-dismissible fade show">
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+            <i class="fas fa-exclamation-triangle mr-1"></i> {{ $errors->first() }}
+        </div>
+    @endif
     <div class="card card-primary card-outline">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h3 class="card-title font-weight-bold mb-0"><i class="fas fa-boxes mr-1"></i> Stock Transfer Details</h3>

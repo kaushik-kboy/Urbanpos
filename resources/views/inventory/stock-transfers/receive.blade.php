@@ -119,12 +119,17 @@
                                     {{ number_format((float) ($line->mrp ?: ($line->item?->mrp ?: 0)), 2) }}
                                 </td>
                                 <td class="text-right align-middle">{{ number_format($unitCost, 2) }}</td>
-                                <td class="text-right align-middle font-weight-bold">{{ number_format($line->qty, 3) }}</td>
+                                @php
+                                    $lineQtyInt = (float) $line->qty == round((float) $line->qty)
+                                        ? (string) (int) round((float) $line->qty)
+                                        : rtrim(rtrim(number_format((float) $line->qty, 3, '.', ''), '0'), '.');
+                                @endphp
+                                <td class="text-right align-middle font-weight-bold">{{ $lineQtyInt }}</td>
                                 <td class="text-right align-middle font-weight-bold text-primary">{{ number_format($lineAmount, 2) }}</td>
                                 <td style="max-width: 150px;" class="align-middle">
                                     <input type="number" step="1" min="0" max="{{ (int)$line->qty }}" onkeypress="return event.charCode >= 48 && event.charCode <= 57"
                                            name="items[{{ $loop->index }}][received_qty]"
-                                           value="{{ $line->qty }}"
+                                           value="{{ $lineQtyInt }}"
                                            class="form-control form-control-sm text-right font-weight-bold" required>
                                 </td>
                             </tr>

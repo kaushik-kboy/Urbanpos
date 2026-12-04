@@ -198,4 +198,19 @@ class StockVerificationAdminLteTest extends TestCase
         $response->assertSee('Recount History');
         $response->assertSee('Parent attempt #'.$parentId);
     }
+
+    public function test_observation_detail_screen_formats_integer_quantities_and_prefills_integer_approved_qty(): void
+    {
+        $this->seedSystemStock(20);
+        $id = $this->submitViaApi(17, '70707070-7070-7070-7070-707070707070');
+
+        $response = $this->actingAs($this->manager)->get("/inventory/stock-verification/{$id}");
+
+        $response->assertOk();
+        $response->assertSee('step="1"', false);
+        $response->assertSee('value="20"', false);
+        $response->assertDontSee('step="0.001"', false);
+        $response->assertDontSee('20.000');
+        $response->assertDontSee('17.000');
+    }
 }

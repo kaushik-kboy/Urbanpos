@@ -92,14 +92,18 @@
                                 </td>
                                 <td>{{ $o['item_name'] }} <small class="text-muted">({{ $o['item_code'] }})</small></td>
                                 <td>{{ $o['branch_name'] }}</td>
-                                <td>{{ $o['physical_qty'] ?? '-' }}</td>
+                                @php
+                                    $physInt = $o['physical_qty'] !== null ? (int) round((float) $o['physical_qty']) : null;
+                                    $varInt = $o['variance'] !== null ? (int) round((float) $o['variance']) : null;
+                                @endphp
+                                <td>{{ $physInt ?? '-' }}</td>
                                 <td>
-                                    @if ($o['variance'] === null)
+                                    @if ($varInt === null)
                                         -
-                                    @elseif ($o['variance'] > 0)
-                                        <span class="text-success font-weight-bold">+{{ $o['variance'] }}</span>
-                                    @elseif ($o['variance'] < 0)
-                                        <span class="text-danger font-weight-bold">{{ $o['variance'] }}</span>
+                                    @elseif ($varInt > 0)
+                                        <span class="text-success font-weight-bold">+{{ $varInt }}</span>
+                                    @elseif ($varInt < 0)
+                                        <span class="text-danger font-weight-bold">{{ $varInt }}</span>
                                     @else
                                         <span class="text-muted">0</span>
                                     @endif
