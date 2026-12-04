@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Purchase Guide — Item &amp; Supplier Logic (pos.ramdev)</title>
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --primary-light: #eff6ff;
+            --accent: #0f766e;
+            --accent-light: #f0fdfa;
+            --warm: #b45309;
+            --warm-light: #fffbeb;
+            --danger: #b91c1c;
+            --danger-light: #fef2f2;
+            --text: #1e293b;
+            --muted: #475569;
+            --border: #cbd5e1;
+            --bg: #f8fafc;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: "Segoe UI", Roboto, Arial, sans-serif;
+            color: var(--text);
+            background: var(--bg);
+            margin: 0;
+            padding: 24px 16px;
+            line-height: 1.6;
+        }
+        .toolbar {
+            max-width: 940px;
+            margin: 0 auto 16px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 18px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+        }
+        .toolbar-note {
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .btn-download {
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-download:hover { background: #1d4ed8; }
+        .doc-page {
+            max-width: 940px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 36px 42px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+        }
+        .header {
+            border-bottom: 3px solid var(--primary);
+            padding-bottom: 18px;
+            margin-bottom: 26px;
+        }
+        .badge {
+            display: inline-block;
+            background: var(--primary-light);
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        h1 {
+            margin: 10px 0 6px 0;
+            font-size: 26px;
+            color: #0f172a;
+        }
+        .subtitle {
+            color: var(--muted);
+            font-size: 15px;
+            margin: 0;
+        }
+        h2 {
+            font-size: 19px;
+            color: var(--primary);
+            margin-top: 30px;
+            margin-bottom: 12px;
+            padding-left: 12px;
+            border-left: 4px solid var(--primary);
+        }
+        h3 {
+            font-size: 16px;
+            color: #0f172a;
+            margin-top: 18px;
+            margin-bottom: 8px;
+        }
+        p { margin: 0 0 12px 0; }
+        ul, ol { margin: 8px 0 14px 20px; padding: 0; }
+        li { margin-bottom: 8px; }
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            margin: 16px 0;
+        }
+        .card {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+            background: #ffffff;
+        }
+        .card-blue { background: var(--primary-light); border-color: #93c5fd; }
+        .card-teal { background: var(--accent-light); border-color: #99f6e4; }
+        .card-warm { background: var(--warm-light); border-color: #fcd34d; }
+        .card-red { background: var(--danger-light); border-color: #fecaca; }
+        .card-title {
+            font-weight: 700;
+            font-size: 15px;
+            margin-bottom: 6px;
+            color: #0f172a;
+        }
+        .flow-box {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin: 18px 0;
+        }
+        .flow-step {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-top: 4px solid var(--primary);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+        .flow-num {
+            display: inline-block;
+            width: 26px;
+            height: 26px;
+            line-height: 26px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+        .flow-step strong {
+            display: block;
+            font-size: 14px;
+            color: #0f172a;
+            margin-bottom: 4px;
+        }
+        .flow-step span {
+            font-size: 12.5px;
+            color: var(--muted);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 14px 0 20px 0;
+            font-size: 14px;
+        }
+        th, td {
+            border: 1px solid var(--border);
+            padding: 10px 12px;
+            text-align: left;
+            vertical-align: top;
+        }
+        th {
+            background: #f1f5f9;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pill {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .pill-red { background: #fee2e2; color: #991b1b; }
+        .pill-amber { background: #fef3c7; color: #92400e; }
+        .pill-green { background: #dcfce7; color: #166534; }
+        .pill-blue { background: #dbeafe; color: #1e40af; }
+        .example-box {
+            background: #f8fafc;
+            border: 1.5px solid #93c5fd;
+            border-radius: 10px;
+            padding: 18px 20px;
+            margin: 16px 0;
+        }
+        .formula {
+            background: #ffffff;
+            border: 1px dashed var(--primary);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--primary);
+            margin: 10px 0;
+            text-align: center;
+        }
+        .footer-note {
+            margin-top: 28px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
+            font-size: 12.5px;
+            color: var(--muted);
+            text-align: center;
+        }
+        @media (max-width: 720px) {
+            .doc-page { padding: 22px 18px; }
+            .card-grid, .flow-box { grid-template-columns: 1fr; }
+        }
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .toolbar { display: none; }
+            .doc-page { border: none; box-shadow: none; padding: 0; max-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="toolbar">
+        <div class="toolbar-note">
+            <strong>Client Guide (Simple Language):</strong> Print ya PDF ke roop mein save karke client ko share kar sakte hain.
+        </div>
+        <button class="btn-download" onclick="window.print()">Download / Save as PDF</button>
+    </div>
+
+    <div class="doc-page">
+        <div class="header">
+            <span class="badge">UrbanPOS &bull; Smart Purchase Guide (pos.ramdev)</span>
+            <h1>Smart Purchase: Item &amp; Supplier Relation aur Logic</h1>
+            <p class="subtitle">
+                Bina kisi technical shabd ke aasaan bhasha mein samjhein ki system khud kaise decide karta hai ki <strong>kaunsa product</strong>, <strong>kitni quantity</strong>, aur <strong>kis supplier se</strong> order karna hai.
+            </p>
+        </div>
+
+        <!-- SECTION 1 -->
+        <h2>1. Ek Line Mein Samjhein: Smart Purchase Kya Karta Hai?</h2>
+        <p>
+            Roz-roz register ya excel dekh kar yeh sochne ki zaroorat nahi ki dukaan mein kya khatam hone wala hai.
+            <strong>Smart Purchase</strong> pichhle <strong>30 din ki bikri (sales)</strong> aur aapke <strong>aaj ke stock</strong> ko dekh kar khud batata hai ki kaunsa item kam pad raha hai, kitne din aur chalega, aur kis supplier ko kitna order dena chahiye.
+        </p>
+
+        <div class="flow-box">
+            <div class="flow-step">
+                <div class="flow-num">1</div>
+                <strong>Bikri Dekhna</strong>
+                <span>Pichhle 30 din mein item roz average kitna bika.</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-num">2</div>
+                <strong>Stock Check</strong>
+                <span>Abhi store mein kitna maal bacha hai aur kitne din chalega.</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-num">3</div>
+                <strong>Qty Calculate</strong>
+                <span>Target din ke hisab se kitne aur pieces mangwane chahiye.</span>
+            </div>
+            <div class="flow-step">
+                <div class="flow-num">4</div>
+                <strong>Supplier Grouping</strong>
+                <span>Item ke Main Supplier ke naam par ready-to-order card banana.</span>
+            </div>
+        </div>
+
+        <!-- SECTION 2 -->
+        <h2>2. Item aur Supplier ka Aapas Mein Kya Relation Hai?</h2>
+        <p>
+            System ko kaise pata chalta hai ki kaunsa product kis party (Supplier) se mangwana hai? Iska simple rule yeh hai:
+        </p>
+
+        <div class="card-grid">
+            <div class="card card-blue">
+                <div class="card-title">Har Item ka Ek "Main Supplier" Hota Hai</div>
+                <p style="margin-bottom:0;">
+                    Jab aap <strong>Item Master</strong> mein naya product banate ya edit karte hain, wahan jo <strong>Supplier</strong> select karte hain — wahi us item ka <strong>Primary (Main) Supplier</strong> maana jaata hai. Smart Purchase hamesha isi link ko dekhta hai.
+                </p>
+            </div>
+            <div class="card card-teal">
+                <div class="card-title">Ek Supplier ke Saare Items Ek Saath Group Hote Hain</div>
+                <p style="margin-bottom:0;">
+                    Agar ek hi distributor (jaise <em>Shree Auto Accessories</em>) ke 15 alag-alag items kam ho rahe hain, to system 15 alag order nahi banata — balki un sabko <strong>ek hi Supplier Card</strong> mein jod kar total units aur total estimated amount dikha deta hai.
+                </p>
+            </div>
+            <div class="card card-warm">
+                <div class="card-title">Supplier Assign Na Ho to Kya Hota Hai?</div>
+                <p style="margin-bottom:0;">
+                    Agar kisi item par Supplier select nahi kiya gaya hai, to dashboard par qty to calculate hogi, lekin bulk order mein woh <strong>"Needs Supplier / Unassigned Vendor"</strong> dikhega aur uska automatic PO nahi ban payega jab tak aap Item mein Supplier set na kar dein.
+                </p>
+            </div>
+            <div class="card card-red">
+                <div class="card-title">Supplier Inactive / Band Ho to?</div>
+                <p style="margin-bottom:0;">
+                    Agar koi Supplier master list mein <strong>Inactive (Band)</strong> mark hai, to Smart Purchase us supplier ke naam par Purchase Order recommendation nahi dikhata — taaki band ho chuki party ko galti se order na jaaye.
+                </p>
+            </div>
+        </div>
+
+        <div class="card" style="background:#f8fafc;">
+            <div class="card-title">Zaroori Baat: Purane Purchase Bill vs Item Master</div>
+            <p style="margin:0;">
+                Kisi ek baar alag party se maal kharid lene se item ka Main Supplier apne-aap nahi badalta. Smart Purchase hamesha <strong>Item Master mein set kiye gaye Main Supplier</strong> par bharosa karta hai — isliye aapka control poora rehta hai ki regular order hamesha aapke final distributor ko hi jaaye.
+            </p>
+        </div>
+
+        <!-- SECTION 3 -->
+        <h2>3. Smart Purchase Ka Simple Calculation Logic (Step-by-Step)</h2>
+        <p>
+            System kisi tukke par nahi, balki 3 aasaan business rules par kaam karta hai (jinhe aap <strong>Settings</strong> se apni marzi ke mutabik badal bhi sakte hain):
+        </p>
+
+        <h3>Step A: Product Kitni Tezi Se Bikta Hai? (Sales Speed &amp; Target Days)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:24%;">Category</th>
+                    <th style="width:36%;">Roz Ki Average Sale (30 Din)</th>
+                    <th style="width:40%;">Kitne Din Ka Stock Store Mein Rakhna Chahiye?</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Highest Moving</strong></td>
+                    <td>Roz 20 ya usse zyada pieces</td>
+                    <td><strong>30 Din</strong> ka backup stock</td>
+                </tr>
+                <tr>
+                    <td><strong>Fast Moving</strong></td>
+                    <td>Roz 10 se 19 pieces</td>
+                    <td><strong>25 Din</strong> ka backup stock</td>
+                </tr>
+                <tr>
+                    <td><strong>Normal Moving</strong></td>
+                    <td>Roz 5 se 9 pieces</td>
+                    <td><strong>20 Din</strong> ka backup stock</td>
+                </tr>
+                <tr>
+                    <td><strong>Slow Moving</strong></td>
+                    <td>Roz 1 se 4 pieces</td>
+                    <td><strong>15 Din</strong> ka backup stock</td>
+                </tr>
+                <tr>
+                    <td><strong>Dead / No Sale</strong></td>
+                    <td>1 piece/day se kam (ya 0 sale)</td>
+                    <td><strong>7 Din</strong> (Agar 30 din mein 0 sale hui to Order Qty = <strong>0</strong> rehti hai)</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3>Step B: Abhi Store Mein Kitne Din Ka Stock Bacha Hai? (Stock Status)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:24%;">Stock Status</th>
+                    <th style="width:32%;">Stock Kitne Din Chalega</th>
+                    <th style="width:44%;">Client Ke Liye Matlab</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="pill pill-red">Critical</span></td>
+                    <td>0 se 3 din</td>
+                    <td>Turant order ya branch transfer karein, maal khatam hone wala hai.</td>
+                </tr>
+                <tr>
+                    <td><span class="pill pill-amber">Low</span></td>
+                    <td>4 se 10 din</td>
+                    <td>Jaldi order ki planning karein.</td>
+                </tr>
+                <tr>
+                    <td><span class="pill pill-green">Healthy</span></td>
+                    <td>11 se 30 din</td>
+                    <td>Stock bilkul sahi hai, abhi order ki zaroorat nahi.</td>
+                </tr>
+                <tr>
+                    <td><span class="pill pill-blue">Overstock</span></td>
+                    <td>31 din se zyada</td>
+                    <td>Maal zaroorat se zyada hai — doosri branch ko bhej sakte hain.</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3>Step C: System Order Quantity Kaise Nikalta Hai?</h3>
+        <div class="formula">
+            Order Quantity = (Roz Ki Sale &times; Target Din) &minus; Store Ka Maujooda Stock
+        </div>
+        <p style="font-size:13.5px; color:var(--muted);">
+            * Agar kisi product ki pichhle 30 din mein bikri <strong>0 (Zero)</strong> rahi hai, to system khud Order Quantity <strong>0</strong> rakhta hai taaki slow ya dead stock dobara na mangwa liya jaye. Service / Non-Inventory items ko is list se door rakha jata hai.
+        </p>
+
+        <!-- SECTION 4 -->
+        <h2>4. Aasaan Example Se Samjhein</h2>
+        <div class="example-box">
+            <p style="margin-bottom:8px;">
+                Maan lijiye aapka ek popular product hai: <strong>"7D Car Floor Mat"</strong>
+            </p>
+            <ul style="margin-bottom:8px;">
+                <li><strong>Item Master mein Supplier:</strong> <em>Shree Auto Distributors</em> (Cost Price: &#8377;800)</li>
+                <li><strong>Pichhle 30 Din ki Sale:</strong> 300 pieces &rarr; Roz ki average sale = <strong>10 pieces/day</strong> (<em>Fast Moving</em> &rarr; Target = <strong>25 din</strong> ka stock yaani <strong>250 pieces</strong>)</li>
+                <li><strong>Aaj Dukaan mein Stock:</strong> Sirf <strong>30 pieces</strong> bache hain &rarr; Sirf <strong>3 din</strong> chalega (<span class="pill pill-red">Critical</span>)</li>
+                <li><strong>System ka Calculation:</strong> 250 (chahiye) &minus; 30 (abhi hai) = <strong>220 pieces order karne chahiye</strong></li>
+            </ul>
+            <p style="margin:0; color:#0f766e; font-weight:600;">
+                Result: Supplier Orders screen par "Shree Auto Distributors" ke card mein yeh product 220 Qty (Estimated &#8377;1,76,000) ke saath dikhega. Aap chahein to quantity kam/zyada karke 1 click mein Purchase Order bana sakte hain!
+            </p>
+        </div>
+
+        <!-- SECTION 5 -->
+        <h2>5. Transfer Pehle Ya Naya Order? (Branch-to-Branch Help)</h2>
+        <p>
+            Agar aapki ek se zyada branches hain, to Smart Purchase sirf naya maal kharidne ko nahi kehta — woh paisa bachane ka smart tareeka bhi batata hai:
+        </p>
+        <ul>
+            <li><strong>Step 1 — Doosri Branch Check:</strong> Agar Branch A mein maal <span class="pill pill-red">Critical</span> ya <span class="pill pill-amber">Low</span> hai, lekin Branch B mein wahi item <span class="pill pill-blue">Overstock</span> / extra pada hai, to system pehle <strong>Inter-Branch Transfer</strong> ka option dikhata hai.</li>
+            <li><strong>Step 2 — Supplier Order:</strong> Jab kisi aur branch mein extra maal na ho (ya transfer ke baad bhi zaroorat ho), tab aap <strong>Supplier PO Recommendations</strong> se direct supplier ko order bhej dete hain.</li>
+        </ul>
+
+        <!-- SECTION 6 -->
+        <h2>6. Daily Use Ke Liye 5 Simple Rules (Best Results Ke Liye)</h2>
+        <ol>
+            <li><strong>Item Master mein Main Supplier zaroor bhar kar rakhein:</strong> Jis item par supplier set hoga, wahi smart supplier grouping aur 1-Click PO mein aayega.</li>
+            <li><strong>Item ka sahi Cost Price update rakhein:</strong> Supplier card mein dikhne wala Estimated Order Total Item ke Cost Price par hi calculate hota hai.</li>
+            <li><strong>Order bhejne se pehle Qty adjust kar sakte hain:</strong> System aapko exact suggested qty deta hai, par PO banate waqt aap box size, scheme (jaise 10+1 free) ya budget ke hisab se number badal sakte hain.</li>
+            <li><strong>Ek click mein Multi-Vendor PO:</strong> Agar aap alag-alag suppliers ke 20 items select karte hain, to system har supplier ka alag-alag clean Purchase Order ek hi baar mein bana deta hai.</li>
+            <li><strong>Bina sale wale items order list mein kachra nahi karte:</strong> Dead stock par automatic 0 qty rehti hai, taaki aapka paisa sirf chalne wale maal mein lage.</li>
+        </ol>
+
+        <div class="footer-note">
+            UrbanPOS &bull; Smart Purchase &amp; Supplier Replenishment Business Guide (pos.ramdev)
+        </div>
+    </div>
+
+</body>
+</html>
