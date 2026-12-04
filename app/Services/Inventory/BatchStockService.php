@@ -861,7 +861,7 @@ class BatchStockService
             return true;
         });
 
-        if (! $found && in_array(strtoupper(trim($batchNo)), ['', 'DEFAULT', 'NO BATCH', 'LOT'], true)) {
+        if (! $found && self::isPlaceholderBatch($batchNo)) {
             $found = $batches->first(function ($b) use ($expDate, $mrp) {
                 if ($b['remaining_qty'] <= 0) {
                     return false;
@@ -885,5 +885,108 @@ class BatchStockService
         }
 
         return $found;
+    }
+
+    /**
+     * Returns true when a batch label represents an unset/synthetic placeholder rather than a real supplier batch.
+     */
+    public static function isPlaceholderBatch(?string $batchNo): bool
+    {
+        $norm = strtoupper(trim((string) $batchNo));
+
+        return $norm === ''
+            || in_array($norm, ['NA', 'N/A', 'DEFAULT', 'NO BATCH', 'NO-BATCH', 'LOT', 'STORE STOCK', 'INITIAL STOCK', 'OPENING STOCK'], true);
+    }
+
+    /**
+     * Allocate a requested outward quantity across active source-branch batches in FIFO order
+     * (unexpired oldest expiry first, undated next, expired last).
+     *
+     * @param array<string, float> $consumedByKey Shared allocation cursor across multiple transfer lines.
+     * @return array<int, array{batch_no: ?string, exp_date: ?string, mrp: float, sell_price: float, cost_price: float, qty: float}>
+     */
+    public function allocateFifoBatches(int $itemId, int $branchId, float $requestedQty, array &$consumedByKey = []): array
+    {
+        if ($requestedQty <= 0) {
+            return [];
+        }
+
+        $todayStr = Carbon::today()->format('Y-m-d');
+        $candidates = $this->getItemBatches($itemId, $branchId)
+            ->filter(fn (array $b) => (float) ($b['remaining_qty'] ?? 0) > 0.0001)
+            ->values()
+            ->all();
+
+        if (empty($candidates)) {
+            return [];
+        }
+
+        usort($candidates, function (array $a, array $b) use ($todayStr) {
+            $expA = ! empty($a['exp_date']) ? substr((string) $a['exp_date'], 0, 10) : '';
+            $expB = ! empty($b['exp_date']) ? substr((string) $b['exp_date'], 0, 10) : '';
+
+            $isExpA = ($expA !== '' && $expA < $todayStr);
+            $isExpB = ($expB !== '' && $expB < $todayStr);
+            if ($isExpA !== $isExpB) {
+                return $isExpA ? 1 : -1;
+            }
+
+            if ($expA !== '' && $expB !== '') {
+                if ($expA !== $expB) {
+                    return strcmp($expA, $expB);
+                }
+            } elseif ($expA !== '' && $expB === '') {
+                return -1;
+            } elseif ($expA === '' && $expB !== '') {
+                return 1;
+            }
+
+            return strcmp((string) ($a['batch_no'] ?? ''), (string) ($b['batch_no'] ?? ''));
+        });
+
+        $allocations = [];
+        $remaining = $requestedQty;
+
+        foreach ($candidates as $cand) {
+            if ($remaining <= 0.0001) {
+                break;
+            }
+
+            $key = $itemId . '|' . trim((string) ($cand['batch_no'] ?? '')) . '|' . ($cand['exp_date'] ?? '') . '|' . round((float) ($cand['mrp'] ?? 0), 2);
+            $avail = max(0.0, (float) ($cand['remaining_qty'] ?? 0) - (float) ($consumedByKey[$key] ?? 0.0));
+            if ($avail <= 0.0001) {
+                continue;
+            }
+
+            $take = min($remaining, $avail);
+            $consumedByKey[$key] = ($consumedByKey[$key] ?? 0.0) + $take;
+
+            $rawBatch = trim((string) ($cand['raw_batch_no'] ?? ''));
+            $finalBatch = ($rawBatch !== '' && ! self::isPlaceholderBatch($rawBatch)) ? $rawBatch : null;
+
+            $allocations[] = [
+                'batch_no' => $finalBatch,
+                'exp_date' => ! empty($cand['exp_date']) ? substr((string) $cand['exp_date'], 0, 10) : null,
+                'mrp' => (float) ($cand['mrp'] ?? 0),
+                'sell_price' => (float) ($cand['sell_price'] ?? 0),
+                'cost_price' => (float) ($cand['cost_price'] ?? 0),
+                'qty' => round($take, 3),
+            ];
+
+            $remaining = max(0.0, round($remaining - $take, 3));
+        }
+
+        if ($remaining > 0.0001 && ! empty($allocations)) {
+            $allocations[] = [
+                'batch_no' => null,
+                'exp_date' => null,
+                'mrp' => (float) ($allocations[0]['mrp'] ?? 0),
+                'sell_price' => (float) ($allocations[0]['sell_price'] ?? 0),
+                'cost_price' => (float) ($allocations[0]['cost_price'] ?? 0),
+                'qty' => round($remaining, 3),
+            ];
+        }
+
+        return $allocations;
     }
 }

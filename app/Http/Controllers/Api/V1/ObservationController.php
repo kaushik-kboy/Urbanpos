@@ -222,6 +222,31 @@ class ObservationController extends Controller
             }
         }
 
+        if (isset($validated['batch_no']) && in_array(strtoupper(trim((string) $validated['batch_no'])), ['NA', 'N/A'], true)) {
+            $validated['batch_no'] = null;
+        }
+
+        if ($validated['type'] === 'stock_count' && empty(trim((string) ($validated['batch_no'] ?? '')))) {
+            $activeBatches = $this->batchStockService->getItemBatches((int) $validated['item_id'], $branchId)
+                ->filter(fn (array $b) => (float) ($b['remaining_qty'] ?? 0) > 0)
+                ->values();
+
+            $hasTrackedBatches = $activeBatches->contains(function (array $b) {
+                $rawBatch = trim((string) ($b['raw_batch_no'] ?? ''));
+                $dispBatch = trim((string) ($b['batch_no'] ?? ''));
+                $exp = trim((string) ($b['exp_date'] ?? ''));
+
+                return $rawBatch !== ''
+                    || ($exp !== '' && ! in_array($dispBatch, ['DEFAULT', 'Store Stock', 'Initial Stock', 'Opening Stock'], true));
+            });
+
+            if ($hasTrackedBatches || $activeBatches->count() > 1) {
+                throw ValidationException::withMessages([
+                    'batch_no' => ['Please select a batch for this item before submitting a stock count so batch-wise stock stays accurate.'],
+                ]);
+            }
+        }
+
         $photoPath = null;
         if ($request->hasFile('photo')) {
             $photoPath = $request->file('photo')->store('observations', 'public');
@@ -626,6 +651,7 @@ class ObservationController extends Controller
                 );
                 $stockRow = ItemStock::whereKey($stockRow->id)->lockForUpdate()->first();
 
+                $batch = null;
                 $currentStock = $locked->batch_no
                     ? (
                         ($batch = $this->batchStockService->getBatchStock($locked->item_id, $locked->branch_id, $locked->batch_no))
@@ -641,6 +667,14 @@ class ObservationController extends Controller
                     ? Carbon::parse($validated['exp_date_observed'])->toDateString()
                     : optional($locked->exp_date_observed)->toDateString();
 
+                $rawLockedBatch = trim((string) ($locked->batch_no ?? ''));
+                $ledgerBatchNo = ($rawLockedBatch === '' || in_array($rawLockedBatch, ['DEFAULT', 'Store Stock', 'Initial Stock', 'Opening Stock', 'NA', 'N/A'], true))
+                    ? null
+                    : $rawLockedBatch;
+                $batchMrp = ($batch && ! empty($batch['mrp']) && (float) $batch['mrp'] > 0)
+                    ? (float) $batch['mrp']
+                    : null;
+
                 $ledgerId = null;
                 if ($delta !== 0.0) {
                     $ledger = $this->stockLedgerService->post(
@@ -655,7 +689,8 @@ class ObservationController extends Controller
                         userId: $user->id,
                         reasonCode: 'STOCK_VERIFICATION_APPROVAL',
                         expDate: $effectiveExpDate,
-                        batchNo: $locked->batch_no,
+                        batchNo: $ledgerBatchNo,
+                        mrp: $batchMrp,
                     );
                     $ledgerId = $ledger->id;
                 }

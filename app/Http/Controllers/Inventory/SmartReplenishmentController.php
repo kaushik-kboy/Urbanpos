@@ -757,6 +757,7 @@ class SmartReplenishmentController extends Controller
             $totalQty = 0;
             $totalValue = 0;
             $transferLines = [];
+            $consumedByBatch = [];
 
             foreach ($validated['items'] as $line) {
                 $item = $itemsMap[$line['item_id']] ?? null;
@@ -769,47 +770,23 @@ class SmartReplenishmentController extends Controller
                     ? (float) $line['requested_qty']
                     : $qty;
 
-                $unitCost = (float) $item->cost_price;
-                $sellPrice = (float) $item->sell_price;
-                $mrp = isset($line['mrp']) && (float) $line['mrp'] > 0 ? (float) $line['mrp'] : (float) $item->mrp;
-                $batchNo = ! empty($line['batch_no']) && $line['batch_no'] !== 'Default' && $line['batch_no'] !== 'NA'
-                    ? trim($line['batch_no'])
-                    : null;
-                $expDate = null;
-                if (! empty($line['exp_date'])) {
-                    try {
-                        $expDate = Carbon::parse($line['exp_date'])->format('Y-m-d');
-                    } catch (\Throwable) {
-                        $expDate = null;
-                    }
+                $resolvedLines = $this->buildTransferLinesForItem(
+                    item: $item,
+                    fromBranchId: $fromBranchId,
+                    qty: $qty,
+                    requestedQty: $requestedQty,
+                    consumedByBatch: $consumedByBatch,
+                    explicitBatchNo: $line['batch_no'] ?? null,
+                    explicitExpDate: $line['exp_date'] ?? null,
+                    explicitMrp: isset($line['mrp']) ? (float) $line['mrp'] : null,
+                    defaultReceivedQty: null,
+                );
+
+                foreach ($resolvedLines as $tLine) {
+                    $totalQty += (float) $tLine['qty'];
+                    $totalValue += (float) $tLine['taxable_value'];
+                    $transferLines[] = $tLine;
                 }
-                $gstPercent = (float) ($item->gstTax?->percentage ?? 0);
-
-                $taxableValue = round($qty * $unitCost, 2);
-                $gstAmount = round($taxableValue * ($gstPercent / 100), 2);
-                $cgstAmount = round($gstAmount / 2, 2);
-                $sgstAmount = $gstAmount - $cgstAmount;
-
-                $totalQty += $qty;
-                $totalValue += $taxableValue;
-
-                $transferLines[] = [
-                    'item_id' => $item->id,
-                    'batch_no' => $batchNo,
-                    'exp_date' => $expDate,
-                    'qty' => $qty,
-                    'requested_qty' => $requestedQty,
-                    'unit_cost' => $unitCost,
-                    'sell_price' => $sellPrice,
-                    'mrp' => $mrp,
-                    'received_qty' => null,
-                    'gst_percent' => $gstPercent,
-                    'taxable_value' => $taxableValue,
-                    'gst_tax_amount' => $gstAmount,
-                    'cgst_amount' => $cgstAmount,
-                    'sgst_amount' => $sgstAmount,
-                    'igst_amount' => 0,
-                ];
             }
 
             $finalRemarks = ! empty($dispatchRemarks)
@@ -1003,6 +980,7 @@ class SmartReplenishmentController extends Controller
                 $totalQty = 0;
                 $totalValue = 0;
                 $transferLines = [];
+                $consumedByBatch = [];
 
                 foreach ($transferData['items'] as $line) {
                     $item = $itemsMap[$line['item_id']] ?? null;
@@ -1018,35 +996,23 @@ class SmartReplenishmentController extends Controller
                         ? (float) $line['requested_qty']
                         : $qty;
 
-                    $unitCost = (float) $item->cost_price;
-                    $sellPrice = (float) $item->sell_price;
-                    $mrp = (float) $item->mrp;
-                    $gstPercent = (float) ($item->gstTax?->percentage ?? 0);
+                    $resolvedLines = $this->buildTransferLinesForItem(
+                        item: $item,
+                        fromBranchId: $fromBranchId,
+                        qty: $qty,
+                        requestedQty: $requestedQty,
+                        consumedByBatch: $consumedByBatch,
+                        explicitBatchNo: $line['batch_no'] ?? null,
+                        explicitExpDate: $line['exp_date'] ?? null,
+                        explicitMrp: isset($line['mrp']) ? (float) $line['mrp'] : null,
+                        defaultReceivedQty: 0,
+                    );
 
-                    $taxableValue = round($qty * $unitCost, 2);
-                    $gstAmount = round($taxableValue * ($gstPercent / 100), 2);
-                    $cgstAmount = round($gstAmount / 2, 2);
-                    $sgstAmount = $gstAmount - $cgstAmount;
-
-                    $totalQty += $qty;
-                    $totalValue += $taxableValue;
-
-                    $transferLines[] = [
-                        'item_id' => $item->id,
-                        'batch_no' => 'NA',
-                        'qty' => $qty,
-                        'requested_qty' => $requestedQty,
-                        'unit_cost' => $unitCost,
-                        'sell_price' => $sellPrice,
-                        'mrp' => $mrp,
-                        'received_qty' => 0,
-                        'gst_percent' => $gstPercent,
-                        'taxable_value' => $taxableValue,
-                        'gst_tax_amount' => $gstAmount,
-                        'cgst_amount' => $cgstAmount,
-                        'sgst_amount' => $sgstAmount,
-                        'igst_amount' => 0,
-                    ];
+                    foreach ($resolvedLines as $tLine) {
+                        $totalQty += (float) $tLine['qty'];
+                        $totalValue += (float) $tLine['taxable_value'];
+                        $transferLines[] = $tLine;
+                    }
                 }
 
                 if (empty($transferLines)) {
@@ -1094,6 +1060,97 @@ class SmartReplenishmentController extends Controller
                 ? "Stock Transfer Challan {$createdTransfers[0]['transfer_number']} created successfully with {$totalOverallQty} units!"
                 : 'Successfully created '.count($createdTransfers).' Stock Transfer Challans (Total: '.$totalOverallQty.' units)!',
         ]);
+    }
+
+    /**
+     * Resolve transfer lines with real FIFO source batches (never synthetic 'NA' placeholders),
+     * falling back to null batch_no only when the source branch has unbatched stock.
+     *
+     * @param array<string, float> $consumedByBatch
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildTransferLinesForItem(
+        Item $item,
+        int $fromBranchId,
+        float $qty,
+        float $requestedQty,
+        array &$consumedByBatch,
+        ?string $explicitBatchNo = null,
+        ?string $explicitExpDate = null,
+        ?float $explicitMrp = null,
+        ?int $defaultReceivedQty = null,
+    ): array {
+        $gstPercent = (float) ($item->gstTax?->percentage ?? 0);
+        $srcStock = ItemStock::where('item_id', $item->id)->where('branch_id', $fromBranchId)->first();
+
+        $fallbackCost = ($srcStock && (float) $srcStock->cost_price > 0) ? (float) $srcStock->cost_price : (float) $item->cost_price;
+        $fallbackSell = ($srcStock && (float) $srcStock->sell_price > 0) ? (float) $srcStock->sell_price : (float) $item->sell_price;
+        $fallbackMrp = ($srcStock && (float) $srcStock->mrp > 0) ? (float) $srcStock->mrp : (float) $item->mrp;
+
+        $expDate = null;
+        if (! empty($explicitExpDate)) {
+            try {
+                $expDate = Carbon::parse($explicitExpDate)->format('Y-m-d');
+            } catch (\Throwable) {
+                $expDate = null;
+            }
+        }
+
+        $isExplicit = $explicitBatchNo !== null && ! BatchStockService::isPlaceholderBatch($explicitBatchNo);
+        if ($isExplicit || $expDate !== null) {
+            $slots = [[
+                'batch_no' => $isExplicit ? trim($explicitBatchNo) : null,
+                'exp_date' => $expDate,
+                'mrp' => ($explicitMrp !== null && $explicitMrp > 0) ? $explicitMrp : $fallbackMrp,
+                'sell_price' => $fallbackSell,
+                'cost_price' => $fallbackCost,
+                'qty' => $qty,
+            ]];
+        } else {
+            $slots = app(BatchStockService::class)->allocateFifoBatches($item->id, $fromBranchId, $qty, $consumedByBatch);
+            if (empty($slots)) {
+                $slots = [[
+                    'batch_no' => null,
+                    'exp_date' => null,
+                    'mrp' => ($explicitMrp !== null && $explicitMrp > 0) ? $explicitMrp : $fallbackMrp,
+                    'sell_price' => $fallbackSell,
+                    'cost_price' => $fallbackCost,
+                    'qty' => $qty,
+                ]];
+            }
+        }
+
+        $lines = [];
+        foreach ($slots as $idx => $slot) {
+            $slotQty = (float) $slot['qty'];
+            $unitCost = (float) ($slot['cost_price'] > 0 ? $slot['cost_price'] : $fallbackCost);
+            $sellPrice = (float) ($slot['sell_price'] > 0 ? $slot['sell_price'] : $fallbackSell);
+            $mrp = (float) ($slot['mrp'] > 0 ? $slot['mrp'] : $fallbackMrp);
+            $taxableValue = round($slotQty * $unitCost, 2);
+            $gstAmount = round($taxableValue * ($gstPercent / 100), 2);
+            $cgstAmount = round($gstAmount / 2, 2);
+            $sgstAmount = $gstAmount - $cgstAmount;
+
+            $lines[] = [
+                'item_id' => $item->id,
+                'batch_no' => $slot['batch_no'],
+                'exp_date' => $slot['exp_date'],
+                'qty' => $slotQty,
+                'requested_qty' => $idx === 0 ? $requestedQty : 0,
+                'unit_cost' => $unitCost,
+                'sell_price' => $sellPrice,
+                'mrp' => $mrp,
+                'received_qty' => $defaultReceivedQty,
+                'gst_percent' => $gstPercent,
+                'taxable_value' => $taxableValue,
+                'gst_tax_amount' => $gstAmount,
+                'cgst_amount' => $cgstAmount,
+                'sgst_amount' => $sgstAmount,
+                'igst_amount' => 0,
+            ];
+        }
+
+        return $lines;
     }
 
     /**

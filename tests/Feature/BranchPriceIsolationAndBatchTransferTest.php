@@ -617,4 +617,145 @@ class BranchPriceIsolationAndBatchTransferTest extends TestCase
             ->firstOrFail();
         $this->assertEquals(1900.00, (float) $outLedger->mrp);
     }
+
+    public function test_confirm_dispatch_resolves_legacy_na_batch_and_replenishment_bulk_avoids_na_placeholder(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'Owner', 'guard_name' => 'web']);
+        $motera = \App\Models\Branch::create(['name' => 'Motera Saf', 'code' => 'MSF', 'state' => 'Gujarat']);
+        $satellite = \App\Models\Branch::create(['name' => 'Satellite Saf', 'code' => 'SSF', 'state' => 'Gujarat']);
+        $owner = \App\Models\User::factory()->create(['branch_id' => $motera->id]);
+        $owner->assignRole('Owner');
+
+        $item = \App\Models\Item::create([
+            'name' => 'Royal Canin Pouch 85g',
+            'item_code' => 'RC-819',
+            'cost_price' => 72.65,
+            'sell_price' => 120.00,
+            'mrp' => 120.00,
+            'status' => true,
+        ]);
+
+        $ledger = app(\App\Services\Inventory\StockLedgerService::class);
+        $ledger->post(
+            itemId: $item->id,
+            branchId: $motera->id,
+            movementType: 'OPENING',
+            qtyDelta: 2,
+            unitCost: 72.65,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            batchNo: 'R819-2418',
+            expDate: now()->addMonths(8)->toDateString(),
+            mrp: 120.00,
+        );
+        $ledger->post(
+            itemId: $item->id,
+            branchId: $motera->id,
+            movementType: 'OPENING',
+            qtyDelta: 2,
+            unitCost: 72.65,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            batchNo: 'R819-9961',
+            expDate: now()->addMonths(12)->toDateString(),
+            mrp: 120.00,
+        );
+
+        // Simulate legacy Requested transfer saved with 'NA' placeholder batch
+        $legacyTransfer = \App\Models\StockTransfer::create([
+            'transfer_number' => 'ST-NA-001',
+            'transfer_date' => now()->toDateString(),
+            'from_branch_id' => $motera->id,
+            'to_branch_id' => $satellite->id,
+            'status' => 'Requested',
+            'total_qty' => 4,
+            'total_value' => 290.60,
+            'created_by' => $owner->id,
+        ]);
+        $legacyTransfer->items()->create([
+            'item_id' => $item->id,
+            'batch_no' => 'NA',
+            'qty' => 4,
+            'requested_qty' => 4,
+            'unit_cost' => 72.65,
+            'sell_price' => 120.00,
+            'mrp' => 120.00,
+            'received_qty' => 0,
+        ]);
+
+        $this->actingAs($owner)
+            ->post(route('inventory.stock-transfers.dispatch', $legacyTransfer))
+            ->assertRedirect();
+
+        $legacyTransfer->refresh()->load('items');
+        $this->assertSame('Dispatched', $legacyTransfer->status);
+        $this->assertCount(2, $legacyTransfer->items);
+        $this->assertEqualsCanonicalizing(['R819-2418', 'R819-9961'], $legacyTransfer->items->pluck('batch_no')->all());
+        $this->assertEquals(0.0, (float) \App\Models\ItemStock::where('item_id', $item->id)->where('branch_id', $motera->id)->value('quantity'));
+        $this->artisan('inventory:audit-batch-mrp', ['--strict' => true, '--branch_id' => $motera->id])->assertExitCode(0);
+
+        // New bulk replenishment transfers must never store placeholder 'NA' when batches exist
+        $ledger->post(
+            itemId: $item->id,
+            branchId: $motera->id,
+            movementType: 'OPENING',
+            qtyDelta: 3,
+            unitCost: 72.65,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            batchNo: 'R819-NEW',
+            expDate: now()->addMonths(15)->toDateString(),
+            mrp: 120.00,
+        );
+
+        config(['replenishment.enabled' => true]);
+        $this->actingAs($owner)->postJson(route('inventory.replenishment.bulk-create-transfer'), [
+            'to_branch_id' => $satellite->id,
+            'transfers' => [
+                [
+                    'from_branch_id' => $motera->id,
+                    'items' => [
+                        ['item_id' => $item->id, 'qty' => 2],
+                    ],
+                ],
+            ],
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $bulkTransfer = \App\Models\StockTransfer::latest('id')->firstOrFail();
+        $bulkLine = $bulkTransfer->items()->firstOrFail();
+        $this->assertSame('R819-NEW', $bulkLine->batch_no);
+        $this->assertNotSame('NA', $bulkLine->batch_no);
+
+        // And when source stock is short, show.blade.php displays the ValidationException error visibly
+        $shortTransfer = \App\Models\StockTransfer::create([
+            'transfer_number' => 'ST-SHORT-001',
+            'transfer_date' => now()->toDateString(),
+            'from_branch_id' => $motera->id,
+            'to_branch_id' => $satellite->id,
+            'status' => 'Requested',
+            'total_qty' => 10,
+            'total_value' => 726.50,
+            'created_by' => $owner->id,
+        ]);
+        $shortTransfer->items()->create([
+            'item_id' => $item->id,
+            'batch_no' => 'NA',
+            'qty' => 10,
+            'requested_qty' => 10,
+            'unit_cost' => 72.65,
+            'sell_price' => 120.00,
+            'mrp' => 120.00,
+            'received_qty' => 0,
+        ]);
+
+        $this->actingAs($owner)
+            ->followingRedirects()
+            ->from(route('inventory.stock-transfers.show', $shortTransfer))
+            ->post(route('inventory.stock-transfers.dispatch', $shortTransfer))
+            ->assertOk()
+            ->assertSee('Insufficient stock', false);
+    }
 }

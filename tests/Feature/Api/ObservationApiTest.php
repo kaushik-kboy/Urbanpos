@@ -596,4 +596,75 @@ class ObservationApiTest extends TestCase
         $this->assertSame($this->staff->id, $observation->submitted_by);
         $this->assertTrue((bool) $observation->batch_correction_applied);
     }
+
+    public function test_stock_count_requires_batch_no_when_item_has_tracked_batches_and_preserves_batch_mrp_on_correction(): void
+    {
+        $ledger = app(StockLedgerService::class);
+        $ledger->post(
+            itemId: $this->item->id,
+            branchId: $this->branch->id,
+            movementType: 'OPENING',
+            qtyDelta: 2,
+            unitCost: 50,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            userId: $this->manager->id,
+            batchNo: 'B-1375',
+            expDate: now()->addMonths(6)->toDateString(),
+            mrp: 1375.00,
+        );
+        $ledger->post(
+            itemId: $this->item->id,
+            branchId: $this->branch->id,
+            movementType: 'OPENING',
+            qtyDelta: 2,
+            unitCost: 55,
+            referenceType: null,
+            referenceId: null,
+            documentDate: now()->toDateString(),
+            userId: $this->manager->id,
+            batchNo: 'B-1450',
+            expDate: now()->addMonths(12)->toDateString(),
+            mrp: 1450.00,
+        );
+
+        Sanctum::actingAs($this->staff, ['*']);
+
+        // Submitting without selecting a batch when tracked batches exist is rejected (422).
+        $missingBatch = $this->postJson('/api/v1/observations', [
+            'type' => 'stock_count',
+            'item_id' => $this->item->id,
+            'branch_id' => $this->branch->id,
+            'physical_qty' => 3,
+            'idempotency_key' => '88888888-1111-2222-3333-444444444444',
+        ]);
+        $missingBatch->assertStatus(422)->assertJsonValidationErrors(['batch_no']);
+
+        // Submitting with an explicit batch succeeds and preserves that batch's MRP on approval.
+        $withBatch = $this->postJson('/api/v1/observations', [
+            'type' => 'stock_count',
+            'item_id' => $this->item->id,
+            'branch_id' => $this->branch->id,
+            'batch_no' => 'B-1375',
+            'physical_qty' => 3,
+            'idempotency_key' => '88888888-1111-2222-3333-555555555555',
+        ])->assertStatus(201);
+
+        Sanctum::actingAs($this->manager, ['*']);
+        $this->postJson('/api/v1/observations/' . $withBatch->json('data.id') . '/approve', [
+            'approved_qty' => 3,
+        ])->assertOk();
+
+        $correction = StockLedger::where('reference_type', 'InventoryObservation')
+            ->where('reference_id', $withBatch->json('data.id'))
+            ->firstOrFail();
+
+        $this->assertSame('B-1375', $correction->batch_no);
+        $this->assertEquals(1375.00, (float) $correction->mrp);
+
+        $batches = app(\App\Services\Inventory\BatchStockService::class)->getItemBatches($this->item->id, $this->branch->id);
+        $this->assertNull($batches->firstWhere('batch_no', 'Store Stock'));
+        $this->assertEquals(3.0, (float) $batches->firstWhere('batch_no', 'B-1375')['remaining_qty']);
+    }
 }

@@ -25,6 +25,19 @@
             <div class="card card-primary card-outline">
                 <div class="card-header"><h3 class="card-title">Details</h3></div>
                 <div class="card-body">
+                    @php
+                        $fmtQty = static function ($v): string {
+                            if ($v === null || $v === '') {
+                                return '-';
+                            }
+                            $f = (float) $v;
+                            if (abs($f - round($f)) < 0.0001) {
+                                return (string) (int) round($f);
+                            }
+
+                            return rtrim(rtrim(number_format($f, 3, '.', ''), '0'), '.');
+                        };
+                    @endphp
                     <table class="table table-sm">
                         <tr><th style="width:220px;">Type</th><td>{{ $observation['type'] === 'stock_count' ? (!empty($observation['supplier_name']) ? 'Inward / Stock Count' : 'Stock Count') : 'Expiry Check' }}</td></tr>
                         @if (!empty($observation['supplier_name']))
@@ -44,13 +57,13 @@
                             </tr>
                         @endif
                         <tr><th>Expiry Date Observed</th><td>{{ $observation['exp_date_observed'] ?? '-' }}</td></tr>
-                        <tr><th>Physical Qty</th><td>{{ $observation['physical_qty'] ?? '-' }}</td></tr>
+                        <tr><th>Physical Qty</th><td>{{ $fmtQty($observation['physical_qty'] ?? null) }}</td></tr>
                         @if (array_key_exists('system_qty_snapshot', $observation))
-                            <tr><th>System Qty (at submission)</th><td>{{ $observation['system_qty_snapshot'] ?? '-' }}</td></tr>
-                            <tr><th>Variance</th><td>{{ $observation['variance'] ?? '-' }}</td></tr>
+                            <tr><th>System Qty (at submission)</th><td>{{ $fmtQty($observation['system_qty_snapshot'] ?? null) }}</td></tr>
+                            <tr><th>Variance</th><td>{{ $fmtQty($observation['variance'] ?? null) }}</td></tr>
                         @endif
-                        <tr><th>Approved Qty</th><td>{{ $observation['approved_qty'] ?? '-' }}</td></tr>
-                        <tr><th>Actual Adjustment</th><td>{{ $observation['actual_adjustment_qty'] ?? '-' }}</td></tr>
+                        <tr><th>Approved Qty</th><td>{{ $fmtQty($observation['approved_qty'] ?? null) }}</td></tr>
+                        <tr><th>Actual Adjustment</th><td>{{ $fmtQty($observation['actual_adjustment_qty'] ?? null) }}</td></tr>
                         <tr><th>Remarks</th><td>{{ $observation['remarks'] ?? '-' }}</td></tr>
                         <tr><th>Status</th><td><span class="badge badge-secondary">{{ ucfirst(str_replace('_', ' ', $observation['status'])) }}</span></td></tr>
                         <tr><th>Submitted By</th><td>{{ $observation['submitted_by_name'] ?? '-' }}</td></tr>
@@ -70,10 +83,15 @@
                 <div class="card card-outline card-secondary">
                     <div class="card-body">
                         @if ($observation['type'] === 'stock_count')
+                            @php
+                                $defaultApprovedQty = $observation['system_qty_snapshot'] !== null
+                                    ? (int) round((float) $observation['system_qty_snapshot'])
+                                    : ($observation['physical_qty'] !== null ? (int) round((float) $observation['physical_qty']) : '');
+                            @endphp
                             <form action="{{ route('inventory.stock-verification.approve', $observation['id']) }}" method="POST" class="form-inline d-inline mr-2">
                                 @csrf
                                 <label class="mr-2">Approved Qty:</label>
-                                <input type="number" step="0.001" name="approved_qty" class="form-control form-control-sm mr-2" style="width:120px" value="{{ $observation['system_qty_snapshot'] ?? '' }}" required>
+                                <input type="number" step="1" min="0" name="approved_qty" class="form-control form-control-sm mr-2" style="width:120px" value="{{ $defaultApprovedQty }}" required>
                                 @if (!empty($observation['exp_date_observed']))
                                     <label class="mr-2">Expiry:</label>
                                     <input type="date" name="exp_date_observed" class="form-control form-control-sm mr-2" value="{{ $observation['exp_date_observed'] }}">
@@ -116,14 +134,14 @@
                             @if (!empty($observation['parent_observation']))
                                 <li class="list-group-item">
                                     <small class="text-muted">Parent attempt #{{ $observation['parent_observation']['id'] }}</small><br>
-                                    Physical qty: {{ $observation['parent_observation']['physical_qty'] ?? '-' }} —
+                                    Physical qty: {{ $fmtQty($observation['parent_observation']['physical_qty'] ?? null) }} —
                                     <span class="badge badge-secondary">{{ ucfirst(str_replace('_', ' ', $observation['parent_observation']['status'])) }}</span>
                                 </li>
                             @endif
                             @foreach ($observation['recounts'] ?? [] as $r)
                                 <li class="list-group-item">
                                     <small class="text-muted">Recount attempt #{{ $r['id'] }}</small><br>
-                                    Physical qty: {{ $r['physical_qty'] ?? '-' }} —
+                                    Physical qty: {{ $fmtQty($r['physical_qty'] ?? null) }} —
                                     <span class="badge badge-secondary">{{ ucfirst(str_replace('_', ' ', $r['status'])) }}</span>
                                 </li>
                             @endforeach

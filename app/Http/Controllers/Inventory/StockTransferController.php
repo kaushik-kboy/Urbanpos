@@ -10,6 +10,7 @@ use App\Models\ItemStock;
 use App\Models\StockTransfer;
 use App\Services\Accounting\FinancialYearGuard;
 use App\Services\Audit\AuditLogger;
+use App\Services\Inventory\BatchStockService;
 use App\Services\Inventory\StockLedgerService;
 use App\Services\Tax\TaxEngine;
 use Illuminate\Http\Request;
@@ -535,10 +536,15 @@ class StockTransferController extends Controller
                 ]);
             }
 
+            $this->resolvePlaceholderBatchesForDispatch($locked, (int) $locked->from_branch_id);
+            $locked->load('items');
+
             $lines = $locked->items->map(fn ($item) => [
                 'item_id' => $item->item_id,
                 'qty' => (float) $item->qty,
                 'batch_no' => $item->batch_no,
+                'exp_date' => $item->exp_date ? \Carbon\Carbon::parse($item->exp_date)->toDateString() : null,
+                'mrp' => (float) ($item->mrp ?? 0),
             ])->all();
 
             $this->assertStockAvailable($lines, (int) $locked->from_branch_id);
@@ -562,6 +568,7 @@ class StockTransferController extends Controller
 
             $locked->update([
                 'status' => 'Dispatched',
+                'total_value' => round((float) $locked->items->sum('taxable_value'), 2),
                 'dispatched_at' => now(),
                 'dispatched_by' => $user?->id,
             ]);
@@ -585,6 +592,74 @@ class StockTransferController extends Controller
         }
 
         return back()->with('status', $message);
+    }
+
+    /**
+     * Resolve legacy placeholder batch labels (such as 'NA' or 'Default') on Requested
+     * transfers into real FIFO source batches before validating and posting dispatch.
+     */
+    private function resolvePlaceholderBatchesForDispatch(StockTransfer $locked, int $fromBranchId): void
+    {
+        $batchService = app(BatchStockService::class);
+        $consumedByKey = [];
+
+        foreach ($locked->items as $tLine) {
+            $rawBatch = trim((string) ($tLine->batch_no ?? ''));
+            $hasExplicitExpiry = ! empty($tLine->exp_date) && ! in_array($rawBatch, ['NA', 'N/A', 'DEFAULT', 'Default', 'Store Stock'], true);
+
+            if (! BatchStockService::isPlaceholderBatch($rawBatch) || ($rawBatch === '' && $hasExplicitExpiry)) {
+                continue;
+            }
+
+            $qty = (float) $tLine->qty;
+            $slots = $batchService->allocateFifoBatches((int) $tLine->item_id, $fromBranchId, $qty, $consumedByKey);
+
+            if (empty($slots)) {
+                if ($rawBatch !== '') {
+                    $tLine->update(['batch_no' => null]);
+                }
+                continue;
+            }
+
+            $gstPercent = (float) ($tLine->gst_percent ?? 0);
+            $origRequestedQty = (float) ($tLine->requested_qty ?? $qty);
+
+            foreach ($slots as $idx => $slot) {
+                $slotQty = (float) $slot['qty'];
+                $unitCost = (float) ($slot['cost_price'] > 0 ? $slot['cost_price'] : ($tLine->unit_cost ?? 0));
+                $sellPrice = (float) ($slot['sell_price'] > 0 ? $slot['sell_price'] : ($tLine->sell_price ?? 0));
+                $mrp = (float) ($slot['mrp'] > 0 ? $slot['mrp'] : ($tLine->mrp ?? 0));
+                $taxableValue = round($slotQty * $unitCost, 2);
+                $gstAmount = round($taxableValue * ($gstPercent / 100), 2);
+                $cgstAmount = round($gstAmount / 2, 2);
+                $sgstAmount = $gstAmount - $cgstAmount;
+
+                $attrs = [
+                    'batch_no' => $slot['batch_no'],
+                    'exp_date' => $slot['exp_date'],
+                    'qty' => $slotQty,
+                    'requested_qty' => $idx === 0 ? $origRequestedQty : 0,
+                    'unit_cost' => $unitCost,
+                    'sell_price' => $sellPrice,
+                    'mrp' => $mrp,
+                    'gst_percent' => $gstPercent,
+                    'taxable_value' => $taxableValue,
+                    'gst_tax_amount' => $gstAmount,
+                    'cgst_amount' => $cgstAmount,
+                    'sgst_amount' => $sgstAmount,
+                    'igst_amount' => 0,
+                ];
+
+                if ($idx === 0) {
+                    $tLine->update($attrs);
+                } else {
+                    $locked->items()->create(array_merge($attrs, [
+                        'item_id' => $tLine->item_id,
+                        'received_qty' => 0,
+                    ]));
+                }
+            }
+        }
     }
 
     public function cancel(StockTransfer $stockTransfer)
