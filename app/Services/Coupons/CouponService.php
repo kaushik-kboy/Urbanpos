@@ -14,6 +14,37 @@ use Illuminate\Validation\ValidationException;
 
 class CouponService
 {
+    /**
+     * Pre-approved Meta / ChatOnClick WhatsApp template options for promotional coupon delivery.
+     */
+    public const PREDEFINED_META_TEMPLATES = [
+        'ipc_coupon_offer' => [
+            'label' => '1. Master All-Purpose Offer (Har Coupon Par Chalega)',
+            'body' => "Hi {{1}}! Thank you for shopping with Indian Pet Company.\n{{2}}\nCoupon Code: {{3}}\nDiscount: {{4}} OFF (Min Bill: {{5}})\nValid Till: {{6}}",
+            'vars' => ['Customer Name', 'Campaign / Custom Note', 'Coupon Code', 'Discount', 'Min Bill', 'Expiry Date'],
+        ],
+        'ipc_visit_reward' => [
+            'label' => '2. 1st / 2nd / 3rd Visit Welcome & Comeback',
+            'body' => "Welcome {{1}}! Thank you for visiting Indian Pet Company with {{2}}. Next visit reward:\nCode: {{3}}\nOffer: {{4}} OFF (Min Bill: {{5}})\nValid Until: {{6}}",
+            'vars' => ['Customer Name', 'Pet Name', 'Coupon Code', 'Discount', 'Min Bill', 'Expiry Date'],
+        ],
+        'ipc_refill_reminder' => [
+            'label' => '3. Refill Reminder / Shopping Category Comeback',
+            'body' => "Hi {{1}}! Time to restock {{2}}'s favourite food & treats at Indian Pet Company!\nCode: {{3}}\nOffer: {{4}} OFF on bills above {{5}}\nValid Till: {{6}}",
+            'vars' => ['Customer Name', 'Pet Name', 'Coupon Code', 'Discount', 'Min Bill', 'Expiry Date'],
+        ],
+        'ipc_pet_birthday' => [
+            'label' => '4. Pet Birthday Wish + Gift Coupon',
+            'body' => "Happy Birthday {{2}}! Wishing {{2}} a wonderful year ahead from Indian Pet Company!\nBirthday Code: {{3}}\nGift Offer: {{4}} OFF (Min Bill: {{5}})\nValid Till: {{6}}",
+            'vars' => ['Customer Name', 'Pet Name', 'Coupon Code', 'Discount', 'Min Bill', 'Expiry Date'],
+        ],
+        'ipc_spa_cross_sell' => [
+            'label' => '5. Retail <-> Pet Spa Cross-Sell Offer',
+            'body' => "Hi {{1}}! Pamper {{2}} at Indian Pet Company!\nExclusive Offer Code: {{3}}\nOffer: {{4}} OFF (Min Bill: {{5}})\nValid Till: {{6}}",
+            'vars' => ['Customer Name', 'Pet Name', 'Coupon Code', 'Discount', 'Min Bill', 'Expiry Date'],
+        ],
+    ];
+
     public function getAvailableForCustomer(int $customerId, string $channel = 'retail', ?int $branchId = null): Collection
     {
         $customer = Customer::find($customerId);
@@ -270,6 +301,7 @@ class CouponService
     {
         $customerCoupon->loadMissing(['coupon', 'customer']);
         $customer = $customerCoupon->customer;
+        $coupon = $customerCoupon->coupon;
         if (! $customer) {
             return ['success' => false, 'error' => 'Customer not found'];
         }
@@ -283,8 +315,37 @@ class CouponService
             return ['success' => false, 'error' => 'Invalid phone number'];
         }
 
-        $message = $this->renderWhatsAppMessage($customerCoupon, $petName);
-        $res = $wa->sendTextMessage($phone, $message);
+        $branchId = $customerCoupon->branch_id ?: $coupon?->branch_id;
+        $metaTemplateName = trim((string) ($coupon?->whatsapp_template_name ?? ''));
+
+        if ($metaTemplateName !== '') {
+            $minBill = (float) ($coupon?->min_bill_amount ?? 0);
+            $minBillStr = $minBill > 0 ? 'Rs. '.number_format($minBill, 0) : 'any amount';
+            $expiryStr = $customerCoupon->expires_at ? $customerCoupon->expires_at->format('d M Y') : 'No Expiry';
+            $resolvedPet = $petName ?: ($customer->pets()->value('name') ?: 'your pet');
+            $customLine = trim((string) ($coupon?->whatsapp_template ?? ''));
+            if ($customLine !== '') {
+                $customLine = $this->renderWhatsAppMessage($customerCoupon, $resolvedPet);
+                $customLine = preg_replace('/\s+/', ' ', $customLine) ?: $customLine;
+            } else {
+                $customLine = trim((string) ($coupon?->name ?: 'Special Offer'));
+            }
+
+            $secondVar = $metaTemplateName === 'ipc_coupon_offer' ? $customLine : $resolvedPet;
+            $variables = [
+                $customer->name ?? 'Pet Parent',
+                $secondVar,
+                $customerCoupon->unique_code,
+                $coupon ? $coupon->formattedDiscount() : '',
+                $minBillStr,
+                $expiryStr,
+            ];
+
+            $res = $wa->sendTemplateMessage($phone, $metaTemplateName, $variables, null, $branchId);
+        } else {
+            $message = $this->renderWhatsAppMessage($customerCoupon, $petName);
+            $res = $wa->sendTextMessage($phone, $message, $branchId);
+        }
 
         if ($res['success'] ?? false) {
             $customerCoupon->update([

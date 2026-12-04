@@ -29,6 +29,7 @@ class Coupon extends Model
         'ends_at',
         'allow_with_loyalty',
         'whatsapp_template',
+        'whatsapp_template_name',
         'is_active',
         'created_by',
     ];

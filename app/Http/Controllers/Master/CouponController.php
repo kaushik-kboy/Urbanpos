@@ -339,7 +339,17 @@ class CouponController extends Controller
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'whatsapp_template' => ['nullable', 'string', 'max:1000'],
+            'whatsapp_template_name' => ['nullable', 'string', 'max:120'],
         ]);
+
+        $customTemplateName = trim((string) $request->input('whatsapp_template_name_custom', ''));
+        if (($validated['whatsapp_template_name'] ?? '') === '__custom__') {
+            $validated['whatsapp_template_name'] = $customTemplateName !== '' ? $customTemplateName : null;
+        } else {
+            $validated['whatsapp_template_name'] = ! empty($validated['whatsapp_template_name'])
+                ? trim((string) $validated['whatsapp_template_name'])
+                : null;
+        }
 
         if (($validated['discount_type'] ?? 'flat') !== 'percent') {
             $validated['max_discount_cap'] = null;
@@ -547,6 +557,7 @@ class CouponController extends Controller
             'customerCategories' => CustomerCategory::orderBy('name')->pluck('name', 'id'),
             'shoppingCategoryBands' => $this->shoppingCategoryService->getBands(),
             'triggerOptions' => self::TRIGGER_OPTIONS,
+            'metaTemplates' => CouponService::PREDEFINED_META_TEMPLATES,
             'selectedShoppingCategories' => (array) old('target_shopping_categories', $coupon?->target_shopping_categories ?? []),
             'items' => $selectedItemsMap->mapWithKeys(fn ($it) => [$it->id => "[{$it->item_code}] {$it->name}"]),
             'selectedIncludedItems' => (array) $incItemIds,

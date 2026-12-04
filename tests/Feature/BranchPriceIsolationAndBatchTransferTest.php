@@ -26,6 +26,7 @@ class BranchPriceIsolationAndBatchTransferTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
 
         $this->branchMotera = Branch::create([
             'name' => 'Motera Stadium',
@@ -49,6 +50,7 @@ class BranchPriceIsolationAndBatchTransferTest extends TestCase
             'email' => 'admin@urbanpos.com',
             'branch_id' => $this->branchMotera->id,
         ]);
+        $this->user->assignRole('Owner');
     }
 
     public function test_branch_price_isolation_after_stock_transfer_and_subsequent_purchase(): void
@@ -188,5 +190,177 @@ class BranchPriceIsolationAndBatchTransferTest extends TestCase
         );
         $lookupMot->assertOk();
         $this->assertEquals(13500, (float) $lookupMot->json('item.sell_price'));
+    }
+
+    public function test_sales_return_at_higher_mrp_and_subsequent_lower_mrp_transfer_keep_prices_isolated(): void
+    {
+        $item = Item::create([
+            'name' => 'Orijen Original Adult Dog Food 2KG',
+            'item_code' => '1752',
+            'cost_price' => 2009.65,
+            'landing_cost' => 2009.65,
+            'sell_price' => 3599,
+            'mrp' => 3599,
+            'status' => true,
+            'batch_expiry_details' => 'Mandatory',
+        ]);
+
+        // Motera has batch O1752-1231 at 3399 MRP
+        $piMot = PurchaseInvoice::create([
+            'invoice_number' => 'PI-MOT-1752',
+            'invoice_date' => now()->subDays(10)->toDateString(),
+            'branch_id' => $this->branchMotera->id,
+            'supplier_id' => $this->supplier->id,
+            'total_qty' => 5,
+            'total_amount' => 10048.25,
+            'final_amount' => 10048.25,
+            'status' => 'Posted',
+        ]);
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $piMot->id,
+            'item_id' => $item->id,
+            'batch_no' => 'O1752-1231',
+            'exp_date' => '2027-08-07',
+            'qty' => 5,
+            'cost_price' => 2009.65,
+            'effective_cost' => 2009.65,
+            'sell_price' => 3399,
+            'mrp' => 3399,
+            'taxable_amount' => 10048.25,
+            'total' => 10048.25,
+        ]);
+        ItemStock::updateOrCreate(
+            ['item_id' => $item->id, 'branch_id' => $this->branchMotera->id],
+            ['quantity' => 5, 'cost_price' => 2009.65, 'landing_cost' => 2009.65, 'sell_price' => 3399, 'mrp' => 3399]
+        );
+
+        // Satellite receives 2 qty at 3599, sells them, and takes Sales Return at 3599
+        $customer = \App\Models\Customer::create([
+            'name' => 'Just Dogs',
+            'phone' => '9876543211',
+            'mobile' => '9876543211',
+            'branch_id' => $this->branchSatellite->id,
+            'sales_type' => 'Local',
+            'status' => true,
+        ]);
+        $t1 = StockTransfer::create([
+            'transfer_number' => 'ST-320',
+            'transfer_date' => now()->subDays(4)->toDateString(),
+            'from_branch_id' => $this->branchMotera->id,
+            'to_branch_id' => $this->branchSatellite->id,
+            'total_items' => 1,
+            'total_qty' => 2,
+            'status' => 'Dispatched',
+        ]);
+        $t1Line = StockTransferItem::create([
+            'stock_transfer_id' => $t1->id,
+            'item_id' => $item->id,
+            'batch_no' => 'O1752-1231',
+            'exp_date' => '2027-08-07',
+            'qty' => 2,
+            'unit_cost' => 2009.65,
+            'sell_price' => 3599,
+            'mrp' => 3599,
+        ]);
+        $this->actingAs($this->user)->post(route('inventory.stock-transfers.receive', $t1), [
+            'items' => [['id' => $t1Line->id, 'received_qty' => 2]],
+        ])->assertSessionHasNoErrors();
+
+        $bill = \App\Models\SalesBill::create([
+            'bill_number' => 'SI-27949',
+            'bill_date' => now()->subDays(4),
+            'customer_id' => $customer->id,
+            'branch_id' => $this->branchSatellite->id,
+            'user_id' => $this->user->id,
+            'sales_type' => 'Local',
+            'total' => 5758,
+            'status' => 'Posted',
+        ]);
+        $billLine = \App\Models\SalesBillItem::create([
+            'sales_bill_id' => $bill->id,
+            'item_id' => $item->id,
+            'batch_no' => 'O1752-1231',
+            'exp_date' => '2027-08-07',
+            'qty' => 2,
+            'sell_price' => 3599,
+            'cost_at_sale' => 2009.65,
+            'mrp' => 3599,
+            'gst_percent' => 18,
+            'net_amount' => 5758.40,
+        ]);
+        app(\App\Services\Inventory\StockLedgerService::class)->post(
+            itemId: $item->id,
+            branchId: $this->branchSatellite->id,
+            movementType: 'SALE',
+            qtyDelta: -2,
+            unitCost: 2009.65,
+            referenceType: \App\Models\SalesBill::class,
+            referenceId: $bill->id,
+            documentDate: now()->subDays(4)->toDateString(),
+            expDate: '2027-08-07',
+            batchNo: 'O1752-1231',
+            mrp: 3599,
+        );
+
+        // Sales Return restores 2 pcs at 3599
+        $this->actingAs($this->user)->post(route('sales.sales-returns.store'), [
+            'return_date' => now()->toDateString(),
+            'customer_id' => $customer->id,
+            'branch_id' => $this->branchSatellite->id,
+            'sales_bill_id' => $bill->id,
+            'return_mode' => 'Credit Note',
+            'sales_type' => 'Local',
+            'items' => [[
+                'item_id' => $item->id,
+                'sales_bill_id' => $bill->id,
+                'sales_bill_item_id' => $billLine->id,
+                'batch_no' => 'O1752-1231',
+                'exp_date' => '2027-08-07',
+                'qty' => 2,
+                'sell_price' => 3599,
+                'mrp' => 3599,
+                'disc_percent' => 20,
+                'disc_amount' => 1439.60,
+                'gst_percent' => 18,
+            ]],
+        ])->assertSessionHasNoErrors();
+
+        // Subsequent transfer of 1 pc at 3399 from Motera to Satellite
+        $t2 = StockTransfer::create([
+            'transfer_number' => 'ST-366',
+            'transfer_date' => now()->toDateString(),
+            'from_branch_id' => $this->branchMotera->id,
+            'to_branch_id' => $this->branchSatellite->id,
+            'total_items' => 1,
+            'total_qty' => 1,
+            'status' => 'Dispatched',
+        ]);
+        $t2Line = StockTransferItem::create([
+            'stock_transfer_id' => $t2->id,
+            'item_id' => $item->id,
+            'batch_no' => 'O1752-1231',
+            'exp_date' => '2027-08-07',
+            'qty' => 1,
+            'unit_cost' => 2009.65,
+            'sell_price' => 3399,
+            'mrp' => 3399,
+        ]);
+        $this->actingAs($this->user)->post(route('inventory.stock-transfers.receive', $t2), [
+            'items' => [['id' => $t2Line->id, 'received_qty' => 1]],
+        ])->assertSessionHasNoErrors();
+
+        // Satellite ItemStock price stays 3599 (not clobbered to 3399), AND both MRP batches remain separate (2 @ 3599, 1 @ 3399)
+        $satStock = ItemStock::where('item_id', $item->id)->where('branch_id', $this->branchSatellite->id)->firstOrFail();
+        $this->assertEquals(3.0, (float) $satStock->quantity);
+        $this->assertEquals(3599.0, (float) $satStock->sell_price);
+        $this->assertEquals(3599.0, (float) $satStock->mrp);
+
+        $batches = app(\App\Services\Inventory\BatchStockService::class)->getItemBatches($item->id, $this->branchSatellite->id);
+        $batch3599 = $batches->firstWhere('mrp', 3599.0);
+        $batch3399 = $batches->firstWhere('mrp', 3399.0);
+        $this->assertNotNull($batch3599);
+        $this->assertNotNull($batch3399);
+        $this->assertEquals(2.0, (float) $batch3599['remaining_qty']);
+        $this->assertEquals(1.0, (float) $batch3399['remaining_qty']);
     }
 }

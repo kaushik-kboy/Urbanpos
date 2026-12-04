@@ -391,6 +391,13 @@ class StockTransferController extends Controller
                         $expDate = $this->resolveItemExpiry($line->item, null);
                     }
 
+                    // Snapshot destination stock & pricing BEFORE stockLedger->post() increments quantity,
+                    // so receiving a cheaper/different-MRP transfer doesn't blindly clobber existing branch prices.
+                    $destStockBefore = ItemStock::where('item_id', $line->item_id)
+                        ->where('branch_id', $stockTransfer->to_branch_id)
+                        ->first(['quantity', 'sell_price', 'mrp']);
+                    $hadPositiveDestStock = ((float) ($destStockBefore?->quantity ?? 0)) > 0.0001;
+
                     // Received at the DISPATCH-time cost snapshot, never the destination's
                     // own (possibly zero/stale) average — same value-conservation rule as
                     // Phase 2's repack/kit work.
@@ -434,10 +441,10 @@ class StockTransferController extends Controller
                         'cost_price' => $unitCost,
                         'landing_cost' => $unitCost,
                     ];
-                    if ($transferSellPrice > 0) {
+                    if ($transferSellPrice > 0 && (! $hadPositiveDestStock || (float) ($destStock->sell_price ?? 0) <= 0)) {
                         $destStockUpdates['sell_price'] = $transferSellPrice;
                     }
-                    if ($transferMrp > 0) {
+                    if ($transferMrp > 0 && (! $hadPositiveDestStock || (float) ($destStock->mrp ?? 0) <= 0)) {
                         $destStockUpdates['mrp'] = $transferMrp;
                     }
                     $destStock->update($destStockUpdates);

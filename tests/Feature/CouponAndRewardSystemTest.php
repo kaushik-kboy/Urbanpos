@@ -773,4 +773,52 @@ class CouponAndRewardSystemTest extends TestCase
         $this->assertEquals(850.0, (float) $bill->total);
         $this->assertSame('used', $cc->fresh()->status);
     }
+
+    public function test_coupon_meta_template_selection_and_template_dispatch(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            '*/api/whatsapp/message' => \Illuminate\Support\Facades\Http::response([
+                'success' => true,
+                'data' => ['status' => 'sent', 'mid' => 'wamid.test123'],
+            ], 200),
+        ]);
+
+        \App\Models\WhatsAppSetting::create([
+            'branch_id' => null,
+            'api_url' => 'https://chatonclick.com',
+            'app_key' => 'test-app-key',
+            'auth_key' => 'test-auth-key',
+            'template_lang' => 'en_US',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->owner)->post(route('master.coupons.store'), [
+            'name' => 'Master Meta Offer',
+            'code_prefix' => 'META100',
+            'scope' => 'bill',
+            'discount_type' => 'flat',
+            'discount_value' => 100,
+            'min_bill_amount' => 1000,
+            'channel' => 'both',
+            'trigger_type' => 'manual',
+            'valid_days' => 20,
+            'whatsapp_template_name' => 'ipc_coupon_offer',
+            'whatsapp_template' => 'Flat Rs 100 OFF on weekend treats!',
+            'is_active' => 1,
+        ])->assertRedirect(route('master.coupons.index'));
+
+        $coupon = Coupon::where('code_prefix', 'META100')->firstOrFail();
+        $this->assertSame('ipc_coupon_offer', $coupon->whatsapp_template_name);
+
+        $cc = app(CouponService::class)->issueToCustomer($coupon, $this->custA);
+        $res = app(CouponService::class)->sendCouponWhatsApp($cc);
+        $this->assertTrue($res['success']);
+
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+            $body = $request->body();
+
+            return str_contains($body, 'ipc_coupon_offer')
+                && str_contains($body, 'Flat Rs 100 OFF on weekend treats!');
+        });
+    }
 }

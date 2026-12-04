@@ -568,15 +568,49 @@
     </div>
 </div>
 
-{{-- CARD 5: WhatsApp Message & Activation --}}
+{{-- CARD 5: WhatsApp Message & Approved Meta Template --}}
+@php
+    $savedMetaTpl = old('whatsapp_template_name', $coupon->whatsapp_template_name ?? '');
+    $predefinedMetaKeys = array_keys($metaTemplates ?? []);
+    $isCustomMetaTpl = $savedMetaTpl !== '' && ! in_array($savedMetaTpl, $predefinedMetaKeys, true);
+    $metaSelectVal = $isCustomMetaTpl ? '__custom__' : $savedMetaTpl;
+@endphp
 <div class="card card-outline card-success mb-3 shadow-sm">
     <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
         <h6 class="m-0 font-weight-bold text-success">
-            <i class="fab fa-whatsapp mr-1"></i> 5. WhatsApp Message Template &amp; Activation
+            <i class="fab fa-whatsapp mr-1"></i> 5. WhatsApp Message &amp; Meta Approved Template
         </h6>
-        <small class="text-muted">Click any token chip below to insert it into the message</small>
+        <small class="text-muted">Official Meta API ke liye approved template select karein (no 24-hour wait after 1-time approval)</small>
     </div>
     <div class="card-body p-3">
+        <div class="row mb-3">
+            <div class="col-md-7 form-group mb-2 mb-md-0">
+                <label class="font-weight-bold small mb-1 text-dark">
+                    <i class="fas fa-check-double text-success mr-1"></i> Select Pre-Approved Meta Template
+                </label>
+                <select name="whatsapp_template_name" id="coupon-meta-template-select" class="form-control form-control-sm font-weight-bold" data-templates="{{ json_encode($metaTemplates ?? []) }}">
+                    <option value="">-- Direct Text Message (Only if QR/Session Connected) --</option>
+                    @foreach(($metaTemplates ?? []) as $tKey => $tInfo)
+                        <option value="{{ $tKey }}" @selected($metaSelectVal === $tKey)>{{ $tInfo['label'] }} [{{ $tKey }}]</option>
+                    @endforeach
+                    <option value="__custom__" @selected($metaSelectVal === '__custom__')>Other Custom Approved Meta Template Name...</option>
+                </select>
+                <small class="text-muted">Client ko pasand aaya template Meta / ChatOnClick par approve karwa kar yahan select karein.</small>
+            </div>
+            <div class="col-md-5 form-group mb-0 {{ $metaSelectVal === '__custom__' ? '' : 'd-none' }}" id="coupon-meta-custom-wrap">
+                <label class="font-weight-bold small mb-1 text-dark">Custom Meta Template Name</label>
+                <input type="text" name="whatsapp_template_name_custom" id="coupon-meta-custom-input" value="{{ old('whatsapp_template_name_custom', $isCustomMetaTpl ? $savedMetaTpl : '') }}" class="form-control form-control-sm" placeholder="e.g. my_approved_offer_v1">
+                <small class="text-muted">Lowercase letters, numbers, underscore only</small>
+            </div>
+        </div>
+
+        <div id="coupon-meta-preview-box" class="alert alert-light border py-2 px-3 mb-3 d-none">
+            <div class="font-weight-bold small text-success mb-1"><i class="far fa-eye mr-1"></i> Meta Template Preview (Approve hone wala exact format):</div>
+            <pre id="coupon-meta-preview-body" class="mb-1 small text-dark" style="white-space: pre-wrap; font-family: inherit;"></pre>
+            <div id="coupon-meta-preview-vars" class="small text-muted"></div>
+        </div>
+
+        <label class="font-weight-bold small mb-1 text-dark">Custom Offer Note / Direct Text Body</label>
         <div class="mb-2 d-flex flex-wrap" style="gap: 6px;">
             @foreach(['{customer_name}', '{pet_name}', '{coupon_code}', '{discount}', '{min_bill}', '{expiry_date}'] as $tok)
                 <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold coupon-wa-token-btn" data-token="{{ $tok }}">+ {{ $tok }}</button>
@@ -584,6 +618,7 @@
         </div>
         <div class="form-group mb-3">
             <textarea id="coupon-whatsapp-template" name="whatsapp_template" rows="3" class="form-control form-control-sm" placeholder="Hi {customer_name}! Use code {coupon_code} for {discount} OFF on bills above {min_bill}. Valid till {expiry_date}.">{{ old('whatsapp_template', $coupon->whatsapp_template ?? '') }}</textarea>
+            <small class="text-muted">Master Offer (`ipc_coupon_offer`) mein ye note variable <code>&#123;&#123;2&#125;&#125;</code> mein jayega; Direct Text mode mein pura message yahi jayega.</small>
         </div>
 
         <div class="row">
@@ -1003,6 +1038,29 @@ $(function () {
 
     syncIssueModeUI();
     renderSelectedInputs();
+
+    let metaTemplatesMap = {};
+    try {
+        metaTemplatesMap = JSON.parse($('#coupon-meta-template-select').attr('data-templates') || '{}');
+    } catch (e) {
+        metaTemplatesMap = {};
+    }
+
+    function syncMetaTemplatePreview() {
+        const val = $('#coupon-meta-template-select').val() || '';
+        $('#coupon-meta-custom-wrap').toggleClass('d-none', val !== '__custom__');
+        const info = metaTemplatesMap[val] || null;
+        if (info) {
+            $('#coupon-meta-preview-body').text(info.body || '');
+            const varsTxt = (info.vars || []).map((v, i) => '{' + '{' + (i + 1) + '}' + '} = ' + v).join(' | ');
+            $('#coupon-meta-preview-vars').text('Variables: ' + varsTxt);
+            $('#coupon-meta-preview-box').removeClass('d-none');
+        } else {
+            $('#coupon-meta-preview-box').addClass('d-none');
+        }
+    }
+    $('#coupon-meta-template-select').on('change', syncMetaTemplatePreview);
+    syncMetaTemplatePreview();
 
     $(document).on('click', '.coupon-wa-token-btn', function () {
         const token = $(this).data('token');

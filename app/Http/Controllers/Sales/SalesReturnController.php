@@ -213,6 +213,7 @@ class SalesReturnController extends Controller
         $oldItemIds = $salesReturn->items()->pluck('item_id')->filter()->unique()->toArray();
 
         DB::transaction(function () use ($data, $salesReturn, $oldItemIds) {
+            SalesReturn::whereKey($salesReturn->id)->lockForUpdate()->first();
             Customer::whereKey($data['header']['customer_id'])->lockForUpdate()->first();
             $allBillIds = collect($data['items'])->pluck('sales_bill_id')->filter()->unique()->all();
             if (! empty($data['header']['sales_bill_id'])) {
@@ -317,8 +318,10 @@ class SalesReturnController extends Controller
 
             return [
                 'item_id'              => $line->item_id,
+                'sales_bill_item_id'   => $line->id,
                 'item_name'            => $line->item?->name ?? 'Unknown',
                 'item_code'            => $line->item?->item_code ?? $line->item?->ean_upc_code ?? '',
+                'batch_no'             => $line->batch_no,
                 'exp_date'             => $line->exp_date ? $line->exp_date->format('Y-m-d') : null,
                 'original_qty'         => $originalQty,
                 'already_returned_qty' => $alreadyReturned,
@@ -628,15 +631,29 @@ class SalesReturnController extends Controller
     {
         foreach ($createdItems as $itemLine) {
             $originalCost = null;
+            $origBillLine = null;
             $lineBillId = $itemLine->sales_bill_id ?: $salesReturn->sales_bill_id;
             if ($lineBillId) {
                 $q = SalesBillItem::where('sales_bill_id', $lineBillId)
                     ->where('item_id', $itemLine->item_id);
-                if (!empty($itemLine->batch_no)) {
-                    $q->where('batch_no', $itemLine->batch_no);
+                if (!empty($itemLine->sales_bill_item_id)) {
+                    $origBillLine = SalesBillItem::find($itemLine->sales_bill_item_id);
                 }
-                $originalCost = $q->value('cost_at_sale');
+                if (!$origBillLine && !empty($itemLine->batch_no)) {
+                    $origBillLine = (clone $q)->where('batch_no', $itemLine->batch_no)->first();
+                }
+                if (!$origBillLine) {
+                    $origBillLine = $q->first();
+                }
+                $originalCost = $origBillLine?->cost_at_sale;
             }
+
+            $stockBeforeReturn = ItemStock::where('item_id', $itemLine->item_id)
+                ->where('branch_id', $salesReturn->branch_id)
+                ->first(['quantity', 'sell_price', 'mrp']);
+            $hadPositiveStockBefore = ((float) ($stockBeforeReturn?->quantity ?? 0)) > 0.0001;
+
+            $resolvedMrp = (float) ($itemLine->mrp > 0 ? $itemLine->mrp : ($origBillLine?->mrp ?? 0));
 
             $ledgerRow = $this->stockLedger->post(
                 itemId: $itemLine->item_id,
@@ -649,8 +666,27 @@ class SalesReturnController extends Controller
                 documentDate: $salesReturn->return_date->toDateString(),
                 expDate: $itemLine->exp_date?->toDateString(),
                 batchNo: $itemLine->batch_no ?? null,
-                mrp: (float) ($itemLine->mrp ?? 0),
+                mrp: $resolvedMrp,
             );
+
+            if (! $hadPositiveStockBefore && ($resolvedMrp > 0 || (float) $itemLine->sell_price > 0)) {
+                $branchStock = ItemStock::where('item_id', $itemLine->item_id)
+                    ->where('branch_id', $salesReturn->branch_id)
+                    ->first();
+                if ($branchStock) {
+                    $updates = [];
+                    if ($resolvedMrp > 0) {
+                        $updates['mrp'] = $resolvedMrp;
+                    }
+                    $retSell = (float) ($itemLine->sell_price > 0 ? $itemLine->sell_price : $resolvedMrp);
+                    if ($retSell > 0) {
+                        $updates['sell_price'] = $resolvedMrp > 0 ? min($retSell, $resolvedMrp) : $retSell;
+                    }
+                    if (! empty($updates)) {
+                        $branchStock->update($updates);
+                    }
+                }
+            }
 
             $itemLine->update(['cost_at_sale' => $ledgerRow->unit_cost]);
         }

@@ -557,6 +557,52 @@ class BatchStockService
         unset($bData);
 
         // Also add any batches present in StockLedger not fully assigned to purchases
+        // Pass 1: exact (batch_no|mrp) buckets first so multi-MRP batches (e.g. a return at ₹3599 alongside transfer at ₹3399) stay isolated
+        foreach ($ledgerBatchMap as $key => $lData) {
+            if (! str_contains($key, '|')) {
+                continue;
+            }
+            if (($lData['total_in'] ?? 0) <= 0.0001) {
+                continue;
+            }
+            $unassignedExact = max(0.0, (float) $lData['remaining'] - (float) ($lData['assigned'] ?? 0));
+            if ($unassignedExact <= 0.0001) {
+                continue;
+            }
+            $lBNo = $lData['batch_no'] ?: 'DEFAULT';
+            if ($lBNo !== '' && $lBNo !== 'DEFAULT') {
+                $batchMrp = (float) ($lData['mrp'] ?? 0);
+                if ($batchMrp <= 0) {
+                    $batchMrp = (float) ($item->mrp ?? 0);
+                }
+                $batchSell = (float) ($branchStock && (float) $branchStock->sell_price > 0 ? $branchStock->sell_price : ($item->sell_price ?? 0));
+                if ($batchSell <= 0 || ($batchMrp > 0 && $batchSell > $batchMrp)) {
+                    $batchSell = $batchMrp;
+                }
+                $baseKey = $lBNo !== '' ? $lBNo : ($lData['exp_date'] ?: 'DEFAULT');
+                $batches['L_'.$lBNo.'_'.round($batchMrp, 2)] = [
+                    'item_id' => $itemId,
+                    'item_code' => $item->item_code ?: ($item->ean_upc_code ?: ''),
+                    'item_name' => $item->name,
+                    'batch_no' => $lBNo,
+                    'raw_batch_no' => $lData['batch_no'] ?: '',
+                    'exp_date' => $lData['exp_date'] ?: null,
+                    'cost_price' => (float) ($item->cost_price ?? 0),
+                    'sell_price' => $batchSell,
+                    'mrp' => $batchMrp,
+                    'purchased_qty' => $lData['total_in'],
+                    'remaining_qty' => $unassignedExact,
+                    'source' => 'ledger',
+                ];
+                $ledgerBatchMap[$key]['assigned'] = ($ledgerBatchMap[$key]['assigned'] ?? 0) + $unassignedExact;
+                if ($baseKey !== '' && isset($ledgerBatchMap[$baseKey])) {
+                    $ledgerBatchMap[$baseKey]['assigned'] = ($ledgerBatchMap[$baseKey]['assigned'] ?? 0) + $unassignedExact;
+                }
+                $namedBatchRemaining += $unassignedExact;
+            }
+        }
+
+        // Pass 2: remaining un-MRP'd / base ledger batches
         foreach ($ledgerBatchMap as $key => $lData) {
             if (str_contains($key, '|')) {
                 continue;
