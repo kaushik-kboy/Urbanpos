@@ -367,6 +367,7 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     Route::get('sales-bills/customer-search', [SalesBillController::class, 'customerSearch'])->name('sales-bills.customer-search');
     Route::get('sales-bills/customer-loyalty/{customer}', [SalesBillController::class, 'customerLoyalty'])->name('sales-bills.customer-loyalty');
     Route::post('sales-bills/preview-coupon', [SalesBillController::class, 'previewCoupon'])->name('sales-bills.preview-coupon');
+    Route::post('sales-bills/preview-consumption-cycles', [SalesBillController::class, 'previewConsumptionCycles'])->name('sales-bills.preview-consumption-cycles');
     Route::get('sales-bills/customer-invoices/{customer}', [SalesBillController::class, 'customerInvoices'])->name('sales-bills.customer-invoices');
     Route::post('sales-bills/quick-customer', [SalesBillController::class, 'quickCustomerStore'])->name('sales-bills.quick-customer');
     Route::get('sales-bills/quick-customer/{customer}', [SalesBillController::class, 'quickCustomerShow'])->name('sales-bills.quick-customer-show');
@@ -394,6 +395,18 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     $gatedResource('sales-returns', SalesReturnController::class, 'sales-returns');
 
     Route::get('aux/{module}', [SalesAuxController::class, 'renderModule'])->name('aux');
+});
+
+Route::middleware('auth')->prefix('follow-up-cockpit')->name('follow-up-cockpit.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'index'])->name('index');
+    Route::get('/bulk-classify', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'bulkClassify'])->name('bulk-classify');
+    Route::post('/bulk-classify', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'saveBulkClassify'])->name('bulk-classify.save');
+    Route::post('/toggle-mode', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'toggleMode'])->name('toggle-mode');
+    Route::post('/run-now', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'runNow'])->name('run-now');
+    Route::post('/{reminder}/log-call', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'logCall'])->name('log-call');
+    Route::post('/{reminder}/send-whatsapp', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'sendWhatsApp'])->name('send-whatsapp');
+    Route::post('/{reminder}/snooze', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'snooze'])->name('snooze');
+    Route::post('/{reminder}/decline', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'decline'])->name('decline');
 });
 
 Route::middleware('auth')->get('pos', [\App\Http\Controllers\Sales\SalesBillController::class, 'posTerminal'])->name('pos.terminal');

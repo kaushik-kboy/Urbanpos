@@ -136,6 +136,21 @@
             <div class="field-wrapper col-md-6" data-field="allow_coupon" data-label="Allow Coupon Discount" data-default-order="5">
                 <x-bool-select name="allow_coupon" label="Allow Coupon Discount" :value="$i->allow_coupon ?? true" true-label="Yes" false-label="No" />
             </div>
+            <div class="field-wrapper col-md-6" data-field="consumption_category" data-label="Consumption Lifecycle Category" data-default-order="6">
+                <x-select name="consumption_category" label="Consumption / Care Category" :options="['food' => 'Food & Daily Nutrition', 'acute_medicine' => 'Acute / Illness Medicine (5-10d)', 'preventive_care' => 'Preventive Care (Tick/Flea/Deworm)', 'supplement' => 'Chronic / Supplements']" :selected="old('consumption_category', $i->consumption_category ?? '')" placeholder="None (Do not auto-remind)" />
+            </div>
+            <div class="field-wrapper col-md-6" data-field="pet_species" data-label="Target Pet Species" data-default-order="7">
+                <x-select name="pet_species" label="Pet Species" :options="['Dog' => 'Dog', 'Cat' => 'Cat', 'All' => 'All Pets']" :selected="old('pet_species', $i->pet_species ?? '')" placeholder="Any / Auto-detect" />
+            </div>
+            <div class="field-wrapper col-md-4" data-field="pack_weight_grams" data-label="Pack Weight (Grams)" data-default-order="8">
+                <x-field name="pack_weight_grams" label="Pack Weight (Grams)" type="number" min="1" :value="old('pack_weight_grams', $i->pack_weight_grams ?? '')" placeholder="e.g. 1200, 3000, 10000" hint="1.2kg=1200, 3kg=3000, 10kg=10000" />
+            </div>
+            <div class="field-wrapper col-md-4" data-field="default_cycle_days" data-label="Default Cycle (Days)" data-default-order="9">
+                <x-field name="default_cycle_days" label="Default Cycle (Days)" type="number" min="1" max="365" :value="old('default_cycle_days', $i->default_cycle_days ?? '')" placeholder="Auto from weight or 7/14/30/90" hint="Blank = auto from pack weight" />
+            </div>
+            <div class="field-wrapper col-md-4" data-field="multiply_cycle_by_qty" data-label="Multiply Cycle By Qty" data-default-order="10">
+                <x-bool-select name="multiply_cycle_by_qty" label="Multiply Cycle By Qty" :value="old('multiply_cycle_by_qty', $i->multiply_cycle_by_qty ?? true)" true-label="Yes (Food/Supplements)" false-label="No (Fixed Course/Meds)" />
+            </div>
         </div>
     </div>
 

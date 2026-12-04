@@ -262,13 +262,17 @@ class ItemController extends Controller
         if (!isset($data['allow_coupon'])) {
             $data['allow_coupon'] = true;
         }
+        if (!isset($data['multiply_cycle_by_qty'])) {
+            $data['multiply_cycle_by_qty'] = (($data['consumption_category'] ?? null) !== 'acute_medicine');
+        }
 
         // Nullable foreign key, integer, and string fields: convert empty strings to null
         $nullableFields = [
             'brand_id', 'supplier_id', 'department_value_id', 'category_value_id',
             'brand_value_id', 'gst_tax_id', 'shelf_life_days', 'minimum_shelf_life_days',
             'hsn_code', 'alias', 'ean_upc_code', 'item_code',
-            'part_number', 'car_compatibility', 'warranty_months'
+            'part_number', 'car_compatibility', 'warranty_months',
+            'consumption_category', 'pet_species', 'pack_weight_grams', 'default_cycle_days',
         ];
         foreach ($nullableFields as $field) {
             if (array_key_exists($field, $data) && ($data[$field] === '' || (is_string($data[$field]) && trim($data[$field]) === ''))) {
@@ -392,6 +396,13 @@ class ItemController extends Controller
             'minimum_shelf_life_days' => ['nullable', 'integer', 'min:0'],
             'allow_negative_stock' => ['required', 'boolean'],
             'allow_coupon' => ['nullable', 'boolean'],
+
+            // Consumption & Care Lifecycle (Optional)
+            'consumption_category' => ['nullable', 'in:food,acute_medicine,preventive_care,supplement'],
+            'pet_species' => ['nullable', 'in:Dog,Cat,All'],
+            'pack_weight_grams' => ['nullable', 'integer', 'min:1', 'max:500000'],
+            'default_cycle_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'multiply_cycle_by_qty' => ['nullable', 'boolean'],
 
             // Category
             'department_value_id' => ['nullable', 'exists:item_category_values,id'],

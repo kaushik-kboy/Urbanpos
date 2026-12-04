@@ -424,6 +424,8 @@ return [
                     'icon' => 'fas fa-fw fa-gift',
                     'can' => 'loyalty-programs.create',
                     'submenu' => [
+                        ['text' => 'Daily Follow-Up Cockpit', 'url' => 'follow-up-cockpit', 'icon' => 'fas fa-fw fa-heartbeat', 'active' => ['follow-up-cockpit']],
+                        ['text' => 'Item Lifecycle Auto-Tag', 'url' => 'follow-up-cockpit/bulk-classify', 'icon' => 'fas fa-fw fa-tags', 'active' => ['follow-up-cockpit/bulk-classify*']],
                         ['text' => 'Coupons & Offers', 'url' => 'master/coupons', 'icon' => 'fas fa-fw fa-ticket-alt', 'can' => 'loyalty-programs.create'],
                         ['text' => 'Loyalty Program Info', 'url' => 'master/loyalty-programs', 'icon' => 'fas fa-fw fa-award', 'can' => 'loyalty-programs.create'],
                         ['text' => 'Loyalty Points Update', 'url' => 'master/loyalty-points', 'icon' => 'fas fa-fw fa-star', 'can' => 'loyalty-programs.create'],

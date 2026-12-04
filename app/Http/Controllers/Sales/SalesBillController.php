@@ -627,6 +627,23 @@ class SalesBillController extends Controller
             Log::warning("Failed to dispatch DispatchCouponTriggersJob for bill {$salesBill->bill_number}: ".$e->getMessage());
         }
 
+        // Non-blocking: compute 3-level consumption cycles, cancel early-repurchase reminders, & attribute conversions
+        try {
+            $cycleOverrides = ['by_line' => [], 'by_item' => []];
+            foreach ($request->input('items', []) as $idx => $line) {
+                $ovr = $line['override_cycle_days'] ?? null;
+                if (! empty($ovr) && (int) $ovr > 0) {
+                    $cycleOverrides['by_line'][$idx] = (int) $ovr;
+                    if (! empty($line['item_id'])) {
+                        $cycleOverrides['by_item'][(int) $line['item_id']] = (int) $ovr;
+                    }
+                }
+            }
+            app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->syncForBill($salesBill, $cycleOverrides);
+        } catch (\Throwable $e) {
+            Log::warning("ConsumptionScheduleEngine sync failed on bill {$salesBill->bill_number}: ".$e->getMessage());
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -854,6 +871,22 @@ class SalesBillController extends Controller
             \Illuminate\Support\Facades\Log::warning("Failed to dispatch SyncBillToFollowUpJob on update for bill {$salesBill->bill_number}: " . $e->getMessage());
         }
 
+        try {
+            $cycleOverrides = ['by_line' => [], 'by_item' => []];
+            foreach ($request->input('items', []) as $idx => $line) {
+                $ovr = $line['override_cycle_days'] ?? null;
+                if (! empty($ovr) && (int) $ovr > 0) {
+                    $cycleOverrides['by_line'][$idx] = (int) $ovr;
+                    if (! empty($line['item_id'])) {
+                        $cycleOverrides['by_item'][(int) $line['item_id']] = (int) $ovr;
+                    }
+                }
+            }
+            app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->syncForBill($salesBill, $cycleOverrides);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("ConsumptionScheduleEngine sync failed on update for bill {$salesBill->bill_number}: " . $e->getMessage());
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -889,6 +922,11 @@ class SalesBillController extends Controller
             $this->ledgerPosting->reverse(SalesBill::class, $salesBill->id);
             $this->loyaltyService->reverseBillPoints($salesBill);
             $this->couponService->reverseForBill($salesBill);
+            try {
+                app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->cancelForBill($salesBill);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Consumption cancel failed on bill delete {$salesBill->bill_number}: " . $e->getMessage());
+            }
             $this->auditLogger->log('cancel', $salesBill, $oldValues, null);
             $salesBill->delete();
         });
@@ -943,6 +981,38 @@ class SalesBillController extends Controller
             'code' => $cc->unique_code,
             'discount' => $calc['discount'],
             'eligible_subtotal' => $calc['eligible_subtotal'],
+        ]);
+    }
+
+    public function previewConsumptionCycles(Request $request): JsonResponse
+    {
+        $customerId = $request->filled('customer_id') ? $request->integer('customer_id') : null;
+        $lines = is_array($request->input('items')) ? $request->input('items') : [];
+
+        if ($lines === []) {
+            return response()->json(['success' => true, 'cycles' => []]);
+        }
+
+        $itemIds = collect($lines)->pluck('item_id')->filter()->unique()->values()->all();
+        $itemsById = Item::whereIn('id', $itemIds)->get()->keyBy('id');
+        $cycleService = app(\App\Services\Consumption\ConsumptionCycleService::class);
+
+        $results = [];
+        foreach ($lines as $idx => $line) {
+            $itemId = (int) ($line['item_id'] ?? 0);
+            $item = $itemsById[$itemId] ?? null;
+            if (! $item) {
+                $results[$idx] = ['applicable' => false];
+                continue;
+            }
+            $qty = max(1, (float) ($line['qty'] ?? 1));
+            $override = ! empty($line['override_cycle_days']) ? (int) $line['override_cycle_days'] : null;
+            $results[$idx] = $cycleService->resolveCycle($item, $customerId, $qty, $override);
+        }
+
+        return response()->json([
+            'success' => true,
+            'cycles' => $results,
         ]);
     }
 
@@ -2017,6 +2087,9 @@ class SalesBillController extends Controller
                 'gst_percent' => (float) ($item->gstTax?->percentage ?? 0),
                 'batch_expiry_details' => $item->batch_expiry_details ?? 'Not Required',
                 'allow_negative_stock' => $isService ? true : (bool) ($item->allow_negative_stock ?? false),
+                'consumption_category' => $item->consumption_category,
+                'default_cycle_days' => $item->default_cycle_days,
+                'multiply_cycle_by_qty' => (bool) ($item->multiply_cycle_by_qty ?? true),
             ],
             'other_stocks' => $otherStocks,
             'batches' => $batches,
@@ -2575,6 +2648,8 @@ class SalesBillController extends Controller
             'items.*.disc_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items.*.disc_amount' => ['nullable', 'numeric', 'min:0'],
             'items.*.gst_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'items.*.cycle_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'items.*.override_cycle_days' => ['nullable', 'integer', 'min:1', 'max:365'],
         ]);
 
         foreach ($validated['items'] as $idx => $line) {

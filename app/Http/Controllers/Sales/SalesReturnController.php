@@ -180,6 +180,12 @@ class SalesReturnController extends Controller
             $salesReturn = $existing;
         }
 
+        try {
+            app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->cancelForSalesReturn($salesReturn);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Consumption cancel failed on sales return {$salesReturn->return_number}: " . $e->getMessage());
+        }
+
         return redirect()->route('sales.sales-returns.index')->with('status', "Sales Return {$salesReturn->return_number} created successfully.");
     }
 
@@ -240,6 +246,12 @@ class SalesReturnController extends Controller
 
             $this->assertNoNegativeStockForReturn($salesReturn, $oldItemIds);
         });
+
+        try {
+            app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->cancelForSalesReturn($salesReturn);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Consumption cancel failed on sales return update {$salesReturn->return_number}: " . $e->getMessage());
+        }
 
         return redirect()->route('sales.sales-returns.index')->with('status', "Sales Return {$salesReturn->return_number} updated successfully.");
     }
