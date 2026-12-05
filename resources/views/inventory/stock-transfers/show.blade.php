@@ -52,27 +52,42 @@
             @php
                 $u = auth()->user();
                 $isGlobalAdmin = $u && (! $u->branch_id || $u->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $u->email === 'admin@urbanpos.com');
-                $canConfirmDisp = $u && ($isGlobalAdmin || (int) $u->branch_id === (int) $stockTransfer->from_branch_id);
+                $canConfirmDisp = $u && $u->can('stock-transfers.create') && ($isGlobalAdmin || (int) $u->branch_id === (int) $stockTransfer->from_branch_id);
+                $canEditTransfer = $u && $u->can('stock-transfers.create') && in_array($stockTransfer->status, ['Requested', 'Dispatched'], true) && ($isGlobalAdmin || (int) $u->branch_id === (int) $stockTransfer->from_branch_id);
                 $canConfirmReceive = $u && $u->can('stock-transfers.receive') && ($isGlobalAdmin || (int) $u->branch_id === (int) $stockTransfer->to_branch_id);
             @endphp
             @if($stockTransfer->status === 'Requested')
-                <div class="alert alert-info d-flex justify-content-between align-items-center mb-3">
+                <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap mb-3">
                     <span><i class="fas fa-info-circle mr-1"></i> Awaiting dispatch confirmation from <strong>{{ $stockTransfer->fromBranch?->name }}</strong>. Stock has not been deducted yet.</span>
-                    @if($canConfirmDisp)
-                        <form action="{{ route('inventory.stock-transfers.dispatch', $stockTransfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm dispatch and deduct stock from {{ $stockTransfer->fromBranch?->name }}?')">
-                            @csrf
-                            <button type="submit" class="btn btn-sm btn-primary font-weight-bold"><i class="fas fa-truck-loading mr-1"></i> Confirm Dispatch</button>
-                        </form>
-                    @endif
+                    <div class="d-flex align-items-center mt-1 mt-md-0">
+                        @if($canEditTransfer)
+                            <a href="{{ route('inventory.stock-transfers.edit', $stockTransfer) }}" class="btn btn-sm btn-warning font-weight-bold mr-2">
+                                <i class="fas fa-edit mr-1"></i> Edit / + - Qty
+                            </a>
+                        @endif
+                        @if($canConfirmDisp)
+                            <form action="{{ route('inventory.stock-transfers.dispatch', $stockTransfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm dispatch and deduct stock from {{ $stockTransfer->fromBranch?->name }}?')">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-primary font-weight-bold"><i class="fas fa-truck-loading mr-1"></i> Confirm Dispatch</button>
+                            </form>
+                        @endif
+                    </div>
                 </div>
             @elseif($stockTransfer->status === 'Dispatched')
-                <div class="alert alert-warning d-flex justify-content-between align-items-center mb-3">
+                <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap mb-3">
                     <span><i class="fas fa-truck mr-1"></i> In Transit from <strong>{{ $stockTransfer->fromBranch?->name }}</strong> to <strong>{{ $stockTransfer->toBranch?->name }}</strong>. Ready to inspect and confirm receipt.</span>
-                    @if($canConfirmReceive)
-                        <a href="{{ route('inventory.stock-transfers.receive-form', $stockTransfer) }}" class="btn btn-sm btn-success font-weight-bold">
-                            <i class="fas fa-check-circle mr-1"></i> Receive / Confirm Receipt
-                        </a>
-                    @endif
+                    <div class="d-flex align-items-center mt-1 mt-md-0">
+                        @if($canEditTransfer)
+                            <a href="{{ route('inventory.stock-transfers.edit', $stockTransfer) }}" class="btn btn-sm btn-outline-dark font-weight-bold mr-2">
+                                <i class="fas fa-edit mr-1"></i> Edit / + - Qty
+                            </a>
+                        @endif
+                        @if($canConfirmReceive)
+                            <a href="{{ route('inventory.stock-transfers.receive-form', $stockTransfer) }}" class="btn btn-sm btn-success font-weight-bold">
+                                <i class="fas fa-check-circle mr-1"></i> Receive / Confirm Receipt
+                            </a>
+                        @endif
+                    </div>
                 </div>
             @endif
             <div class="row mb-3 pb-2 border-bottom">
@@ -122,6 +137,7 @@
                         <th class="text-center" data-col-key="exp_date">Exp Date</th>
                         <th class="text-right" data-col-key="mrp">MRP (₹)</th>
                         <th class="text-right" data-col-key="unit_cost">Unit Cost (₹)</th>
+                        <th class="text-right" data-col-key="available">Branch Available</th>
                         <th class="text-right" data-col-key="qty">Dispatched Qty</th>
                         <th class="text-right" data-col-key="amount">Amount (₹)</th>
                         <th class="text-right" data-col-key="received_qty">Received Qty</th>
@@ -216,6 +232,28 @@
                             </td>
                             <td class="text-right align-middle font-weight-bold" data-col-key="mrp">{{ number_format((float) ($line->mrp ?: ($line->item?->mrp ?: 0)), 2) }}</td>
                             <td class="text-right align-middle" data-col-key="unit_cost">{{ number_format($unitCost, 2) }}</td>
+                            @php
+                                $srcBranchStock = (float) ($sourceStockByItem[$line->item_id] ?? 0);
+                                $srcBatchAvail = $sourceBatchAvailByLineId[$line->id] ?? null;
+                                $myBranchAvail = (float) ($myStockByItem[$line->item_id] ?? 0);
+                                $isDifferentViewerBranch = isset($myBranchId) && (int) $myBranchId !== (int) $stockTransfer->from_branch_id;
+                                $fmtAvail = fn ($v) => (float) $v == (int) $v ? number_format((float) $v, 0) : number_format((float) $v, 3);
+                            @endphp
+                            <td class="text-right align-middle" data-col-key="available">
+                                @if($srcBatchAvail !== null)
+                                    <span class="badge {{ $srcBatchAvail > 0 ? 'badge-light border text-dark' : 'badge-danger' }} px-2 py-1 font-weight-bold" title="Available in Batch at {{ $stockTransfer->fromBranch?->name }}">
+                                        {{ $fmtAvail($srcBatchAvail) }}
+                                    </span>
+                                    <div class="text-muted text-xs">Branch: {{ $fmtAvail($srcBranchStock) }}</div>
+                                @else
+                                    <span class="badge {{ $srcBranchStock > 0 ? 'badge-light border text-dark' : 'badge-danger' }} px-2 py-1 font-weight-bold" title="Available Stock at {{ $stockTransfer->fromBranch?->name }}">
+                                        {{ $fmtAvail($srcBranchStock) }}
+                                    </span>
+                                @endif
+                                @if($isDifferentViewerBranch)
+                                    <div class="text-info text-xs font-weight-bold mt-1">My Branch: {{ $fmtAvail($myBranchAvail) }}</div>
+                                @endif
+                            </td>
                             <td class="text-right align-middle font-weight-bold" data-col-key="qty">
                                 {{ (float)$line->qty == (int)$line->qty ? number_format($line->qty, 0) : number_format($line->qty, 3) }}
                                 @if(!empty($line->requested_qty) && (float)$line->requested_qty != (float)$line->qty)
@@ -229,7 +267,7 @@
                 </tbody>
                 <tfoot class="bg-light font-weight-bold" data-customizer-ignore="true">
                     <tr>
-                        <td colspan="8" class="text-right">Grand Total:</td>
+                        <td colspan="9" class="text-right">Grand Total:</td>
                         <td class="text-right text-primary">{{ number_format($grandTotal, 2) }}</td>
                         <td></td>
                     </tr>
@@ -249,6 +287,11 @@
                 @endif
             </div>
             <div>
+                @if($canEditTransfer)
+                    <a href="{{ route('inventory.stock-transfers.edit', $stockTransfer) }}" class="btn btn-warning font-weight-bold mr-2">
+                        <i class="fas fa-edit mr-1"></i> Edit / Adjust Qty
+                    </a>
+                @endif
                 @if($stockTransfer->status === 'Dispatched' && $canConfirmReceive)
                     <a href="{{ route('inventory.stock-transfers.receive-form', $stockTransfer) }}" class="btn btn-success font-weight-bold mr-2">
                         <i class="fas fa-check-circle mr-1"></i> Receive / Confirm Receipt

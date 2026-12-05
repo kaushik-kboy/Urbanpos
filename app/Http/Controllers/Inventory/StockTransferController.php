@@ -138,79 +138,255 @@ class StockTransferController extends Controller
                 'dispatched_by' => auth()->id(),
             ]);
 
-            $itemsById = Item::with('gstTax')->whereIn('id', collect($data['items'])->pluck('item_id')->unique())->get()->keyBy('id');
-            $totalValue = 0.0;
+            $totalValue = $this->createTransferItemsAndPostLedger(
+                stockTransfer: $stockTransfer,
+                itemsData: $data['items'],
+                fromBranchId: $fromBranchId,
+                isInterstate: $isInterstate,
+                postLedger: true,
+                documentDate: $data['header']['transfer_date'],
+            );
 
-            foreach ($data['items'] as $line) {
-                $qty = (float) $line['qty'];
-                $item = $itemsById[$line['item_id']];
-                $batchNo = !empty($line['batch_no']) ? trim($line['batch_no']) : null;
-                $expDate = !empty($line['exp_date']) ? $line['exp_date'] : null;
-                if (empty($expDate) && $batchNo) {
-                    $expDate = DB::table('stock_ledger')
+            $stockTransfer->update(['total_value' => round($totalValue, 2)]);
+
+            return $stockTransfer;
+        });
+
+        return redirect()->route('inventory.stock-transfers.index')->with('status', "Stock Transfer {$stockTransfer->transfer_number} dispatched successfully.");
+    }
+
+    public function edit(StockTransfer $stockTransfer)
+    {
+        $this->authorizeTransferEdit($stockTransfer);
+
+        if (! in_array($stockTransfer->status, ['Requested', 'Dispatched'], true)) {
+            return redirect()
+                ->route('inventory.stock-transfers.show', $stockTransfer)
+                ->withErrors(['status' => "Stock Transfer #{$stockTransfer->transfer_number} is {$stockTransfer->status} and cannot be edited."]);
+        }
+
+        $stockTransfer->load(['items.item', 'fromBranch', 'toBranch']);
+
+        $editReservedByItem = [];
+        $editReservedByBatch = [];
+        if ($stockTransfer->status === 'Dispatched') {
+            [$editReservedByItem, $editReservedByBatch] = $this->buildReservedQtyMaps($stockTransfer);
+        }
+
+        return view('inventory.stock-transfers.edit', array_merge($this->formOptions(), [
+            'stockTransfer' => $stockTransfer,
+            'editReservedByItem' => $editReservedByItem,
+            'editReservedByBatch' => $editReservedByBatch,
+        ]));
+    }
+
+    public function update(Request $request, StockTransfer $stockTransfer)
+    {
+        $this->authorizeTransferEdit($stockTransfer);
+
+        if (! in_array($stockTransfer->status, ['Requested', 'Dispatched'], true)) {
+            throw ValidationException::withMessages([
+                'status' => "Stock Transfer #{$stockTransfer->transfer_number} is already {$stockTransfer->status} and cannot be edited.",
+            ]);
+        }
+
+        $data = $this->validateData($request);
+        $this->financialYearGuard->assertOpenForPosting($data['header']['transfer_date']);
+
+        $fromBranchId = $stockTransfer->status === 'Dispatched'
+            ? (int) $stockTransfer->from_branch_id
+            : (int) $data['header']['from_branch_id'];
+        $toBranchId = (int) $data['header']['to_branch_id'];
+
+        if ($fromBranchId === $toBranchId) {
+            throw ValidationException::withMessages([
+                'to_branch_id' => 'To Branch must be different from Source Branch.',
+            ]);
+        }
+
+        $fromBranch = Branch::findOrFail($fromBranchId);
+        $toBranch = Branch::findOrFail($toBranchId);
+        $isInterstate = $fromBranch->state !== $toBranch->state;
+
+        $saveAction = $request->input('save_action', 'save');
+        $targetStatus = ($stockTransfer->status === 'Dispatched' || $saveAction === 'dispatch')
+            ? 'Dispatched'
+            : 'Requested';
+
+        $updated = DB::transaction(function () use ($stockTransfer, $data, $fromBranchId, $toBranchId, $isInterstate, $targetStatus) {
+            $locked = StockTransfer::with('items')->whereKey($stockTransfer->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($locked->status, ['Requested', 'Dispatched'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => "Stock Transfer #{$locked->transfer_number} is already {$locked->status} and cannot be edited.",
+                ]);
+            }
+
+            $oldStatus = $locked->status;
+            $oldSnapshot = [
+                'status' => $oldStatus,
+                'total_qty' => (float) $locked->total_qty,
+                'from_branch_id' => (int) $locked->from_branch_id,
+                'to_branch_id' => (int) $locked->to_branch_id,
+            ];
+
+            $requestedQtyByItem = $locked->items
+                ->groupBy('item_id')
+                ->map(fn ($grp) => (float) $grp->sum(fn ($r) => (float) ($r->requested_qty ?: $r->qty)))
+                ->all();
+
+            // If previously Dispatched, reverse prior TRANSFER_OUT ledger rows inside this
+            // transaction so stock checks and FIFO/batch deductions see restored source quantities.
+            if ($oldStatus === 'Dispatched') {
+                $this->stockLedger->reverseByReference(StockTransfer::class, $locked->id);
+            }
+
+            $this->assertStockAvailable($data['items'], $fromBranchId);
+
+            $locked->items()->delete();
+
+            $postLedger = ($targetStatus === 'Dispatched');
+            $totalValue = $this->createTransferItemsAndPostLedger(
+                stockTransfer: $locked,
+                itemsData: $data['items'],
+                fromBranchId: $fromBranchId,
+                isInterstate: $isInterstate,
+                postLedger: $postLedger,
+                documentDate: $data['header']['transfer_date'],
+                requestedQtyByItem: $requestedQtyByItem,
+            );
+
+            $headerUpdates = [
+                'transfer_date' => $data['header']['transfer_date'],
+                'from_branch_id' => $fromBranchId,
+                'to_branch_id' => $toBranchId,
+                'remarks' => $data['header']['remarks'] ?? null,
+                'total_qty' => collect($data['items'])->sum('qty'),
+                'total_value' => round($totalValue, 2),
+                'status' => $targetStatus,
+            ];
+
+            if ($targetStatus === 'Dispatched') {
+                $headerUpdates['dispatched_at'] = $locked->dispatched_at ?? now();
+                $headerUpdates['dispatched_by'] = $locked->dispatched_by ?? auth()->id();
+            }
+
+            $locked->update($headerUpdates);
+
+            $this->auditLogger->log('update', $locked, $oldSnapshot, [
+                'status' => $targetStatus,
+                'total_qty' => (float) $headerUpdates['total_qty'],
+                'from_branch_id' => $fromBranchId,
+                'to_branch_id' => $toBranchId,
+            ]);
+
+            return $locked;
+        });
+
+        $msg = $targetStatus === 'Dispatched'
+            ? "Stock Transfer {$updated->transfer_number} updated & dispatched successfully."
+            : "Stock Transfer {$updated->transfer_number} updated successfully.";
+
+        return redirect()->route('inventory.stock-transfers.show', $updated)->with('status', $msg);
+    }
+
+    private function authorizeTransferEdit(StockTransfer $stockTransfer): void
+    {
+        $user = auth()->user();
+        $isGlobalAdmin = ! $user
+            || $user->branch_id === null
+            || $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator'])
+            || $user->email === 'admin@urbanpos.com';
+
+        if (! $isGlobalAdmin && (int) $stockTransfer->from_branch_id !== (int) $user->branch_id) {
+            abort(403, 'Only the dispatching branch (' . ($stockTransfer->fromBranch?->name ?? 'Source Branch') . ') can edit this stock transfer.');
+        }
+    }
+
+    private function createTransferItemsAndPostLedger(
+        StockTransfer $stockTransfer,
+        array $itemsData,
+        int $fromBranchId,
+        bool $isInterstate,
+        bool $postLedger,
+        string $documentDate,
+        array $requestedQtyByItem = [],
+    ): float {
+        $itemsById = Item::with('gstTax')->whereIn('id', collect($itemsData)->pluck('item_id')->unique())->get()->keyBy('id');
+        $totalValue = 0.0;
+        $appliedRequestedForItem = [];
+
+        foreach ($itemsData as $line) {
+            $qty = (float) $line['qty'];
+            $item = $itemsById[$line['item_id']];
+            $batchNo = ! empty($line['batch_no']) ? trim($line['batch_no']) : null;
+            $expDate = ! empty($line['exp_date']) ? $line['exp_date'] : null;
+            if (empty($expDate) && $batchNo) {
+                $expDate = DB::table('stock_ledger')
+                    ->where('item_id', $item->id)
+                    ->where('batch_no', $batchNo)
+                    ->whereNotNull('exp_date')
+                    ->whereNotIn('exp_date', ['', '0000-00-00'])
+                    ->orderByDesc('id')
+                    ->value('exp_date');
+                if (empty($expDate)) {
+                    $expDate = DB::table('purchase_invoice_items')
                         ->where('item_id', $item->id)
                         ->where('batch_no', $batchNo)
                         ->whereNotNull('exp_date')
                         ->whereNotIn('exp_date', ['', '0000-00-00'])
                         ->orderByDesc('id')
                         ->value('exp_date');
-                    if (empty($expDate)) {
-                        $expDate = DB::table('purchase_invoice_items')
-                            ->where('item_id', $item->id)
-                            ->where('batch_no', $batchNo)
-                            ->whereNotNull('exp_date')
-                            ->whereNotIn('exp_date', ['', '0000-00-00'])
-                            ->orderByDesc('id')
-                            ->value('exp_date');
-                    }
-                    if (empty($expDate)) {
-                        $expDate = DB::table('opening_stock_items')
-                            ->where('item_id', $item->id)
-                            ->where('batch_no', $batchNo)
-                            ->whereNotNull('exp_date')
-                            ->whereNotIn('exp_date', ['', '0000-00-00'])
-                            ->orderByDesc('id')
-                            ->value('exp_date');
-                    }
                 }
                 if (empty($expDate)) {
-                    $expDate = $this->resolveItemExpiry($item, null);
+                    $expDate = DB::table('opening_stock_items')
+                        ->where('item_id', $item->id)
+                        ->where('batch_no', $batchNo)
+                        ->whereNotNull('exp_date')
+                        ->whereNotIn('exp_date', ['', '0000-00-00'])
+                        ->orderByDesc('id')
+                        ->value('exp_date');
                 }
+            }
+            if (empty($expDate)) {
+                $expDate = $this->resolveItemExpiry($item, null);
+            }
 
-                $fromStock = ItemStock::where('item_id', $item->id)
-                    ->where('branch_id', $fromBranchId)
-                    ->first(['mrp', 'sell_price', 'cost_price']);
+            $fromStock = ItemStock::where('item_id', $item->id)
+                ->where('branch_id', $fromBranchId)
+                ->first(['mrp', 'sell_price', 'cost_price']);
 
-                $matchedBatch = null;
-                if (! isset($line['mrp']) || ! is_numeric($line['mrp']) || (float) $line['mrp'] <= 0 || ! isset($line['sell_price']) || (float) ($line['sell_price'] ?? 0) <= 0) {
-                    $batches = app(\App\Services\Inventory\BatchStockService::class)->getItemBatches($item->id, $fromBranchId);
-                    $matchedBatch = $batches->first(function ($b) use ($batchNo, $expDate) {
-                        $bRaw = trim((string) ($b['raw_batch_no'] ?? $b['batch_no'] ?? ''));
-                        $bExp = ! empty($b['exp_date']) ? substr((string) $b['exp_date'], 0, 10) : '';
-                        $batchMatches = ($batchNo !== null && $batchNo !== '') ? ($bRaw === $batchNo) : true;
-                        $expMatches = ! empty($expDate) ? ($bExp === $expDate) : true;
+            $matchedBatch = null;
+            if (! isset($line['mrp']) || ! is_numeric($line['mrp']) || (float) $line['mrp'] <= 0 || ! isset($line['sell_price']) || (float) ($line['sell_price'] ?? 0) <= 0) {
+                $batches = app(BatchStockService::class)->getItemBatches($item->id, $fromBranchId);
+                $matchedBatch = $batches->first(function ($b) use ($batchNo, $expDate) {
+                    $bRaw = trim((string) ($b['raw_batch_no'] ?? $b['batch_no'] ?? ''));
+                    $bExp = ! empty($b['exp_date']) ? substr((string) $b['exp_date'], 0, 10) : '';
+                    $batchMatches = ($batchNo !== null && $batchNo !== '') ? ($bRaw === $batchNo) : true;
+                    $expMatches = ! empty($expDate) ? ($bExp === $expDate) : true;
 
-                        return $batchMatches && $expMatches && (float) ($b['remaining_qty'] ?? 0) > 0;
-                    }) ?: $batches->first(fn ($b) => (float) ($b['remaining_qty'] ?? 0) > 0);
-                }
+                    return $batchMatches && $expMatches && (float) ($b['remaining_qty'] ?? 0) > 0;
+                }) ?: $batches->first(fn ($b) => (float) ($b['remaining_qty'] ?? 0) > 0);
+            }
 
-                $mrp = isset($line['mrp']) && is_numeric($line['mrp']) && (float) $line['mrp'] > 0
-                    ? (float) $line['mrp']
-                    : (float) (($matchedBatch['mrp'] ?? 0) > 0
-                        ? $matchedBatch['mrp']
-                        : (($fromStock && (float) $fromStock->mrp > 0) ? $fromStock->mrp : ($item->mrp ?: 0)));
+            $mrp = isset($line['mrp']) && is_numeric($line['mrp']) && (float) $line['mrp'] > 0
+                ? (float) $line['mrp']
+                : (float) (($matchedBatch['mrp'] ?? 0) > 0
+                    ? $matchedBatch['mrp']
+                    : (($fromStock && (float) $fromStock->mrp > 0) ? $fromStock->mrp : ($item->mrp ?: 0)));
 
-                $sellPrice = isset($line['sell_price']) && is_numeric($line['sell_price']) && (float) $line['sell_price'] > 0
-                    ? (float) $line['sell_price']
-                    : (float) (($matchedBatch['sell_price'] ?? 0) > 0
-                        ? $matchedBatch['sell_price']
-                        : (($fromStock && (float) $fromStock->sell_price > 0)
-                            ? $fromStock->sell_price
-                            : ($mrp > 0 ? $mrp : ($item->sell_price ?: 0))));
-                if ($mrp > 0 && $sellPrice > $mrp) {
-                    $sellPrice = $mrp;
-                }
+            $sellPrice = isset($line['sell_price']) && is_numeric($line['sell_price']) && (float) $line['sell_price'] > 0
+                ? (float) $line['sell_price']
+                : (float) (($matchedBatch['sell_price'] ?? 0) > 0
+                    ? $matchedBatch['sell_price']
+                    : (($fromStock && (float) $fromStock->sell_price > 0)
+                        ? $fromStock->sell_price
+                        : ($mrp > 0 ? $mrp : ($item->sell_price ?: 0))));
+            if ($mrp > 0 && $sellPrice > $mrp) {
+                $sellPrice = $mrp;
+            }
 
+            $unitCost = (float) ($line['unit_cost'] ?? 0);
+            if ($postLedger) {
                 $ledgerRow = $this->stockLedger->post(
                     itemId: $item->id,
                     branchId: $fromBranchId,
@@ -219,48 +395,91 @@ class StockTransferController extends Controller
                     unitCost: null,
                     referenceType: StockTransfer::class,
                     referenceId: $stockTransfer->id,
-                    documentDate: $data['header']['transfer_date'],
+                    documentDate: $documentDate,
                     expDate: $expDate,
                     batchNo: $batchNo,
                     mrp: $mrp,
                 );
-
-                $unitCost = (float) ($line['unit_cost'] ?? 0);
                 if ($unitCost <= 0) {
                     $unitCost = (float) $ledgerRow->unit_cost;
                 }
-                if ($unitCost <= 0) {
-                    $unitCost = (float) ($item->cost_price ?: ($item->landing_cost ?: ($item->sell_price ?: 0)));
-                }
-                $totalValue += $qty * $unitCost;
-
-                $tax = $isInterstate
-                    ? $this->taxEngine->calculate($qty, $unitCost, $item, isInterstate: true)
-                    : null;
-
-                $stockTransfer->items()->create([
-                    'item_id' => $item->id,
-                    'batch_no' => $batchNo,
-                    'exp_date' => $expDate,
-                    'qty' => $qty,
-                    'unit_cost' => $unitCost,
-                    'sell_price' => $sellPrice,
-                    'mrp' => $mrp,
-                    'gst_percent' => $tax['gst_percent'] ?? 0,
-                    'taxable_value' => $tax['taxable_value'] ?? 0,
-                    'gst_tax_amount' => $tax['gst_tax_amount'] ?? 0,
-                    'cgst_amount' => $tax['cgst_amount'] ?? 0,
-                    'sgst_amount' => $tax['sgst_amount'] ?? 0,
-                    'igst_amount' => $tax['igst_amount'] ?? 0,
-                ]);
+            } elseif ($unitCost <= 0 && $fromStock && (float) $fromStock->cost_price > 0) {
+                $unitCost = (float) $fromStock->cost_price;
             }
 
-            $stockTransfer->update(['total_value' => round($totalValue, 2)]);
+            if ($unitCost <= 0) {
+                $unitCost = (float) ($item->cost_price ?: ($item->landing_cost ?: ($item->sell_price ?: 0)));
+            }
+            $totalValue += $qty * $unitCost;
 
-            return $stockTransfer;
-        });
+            $tax = $isInterstate
+                ? $this->taxEngine->calculate($qty, $unitCost, $item, isInterstate: true)
+                : null;
 
-        return redirect()->route('inventory.stock-transfers.index')->with('status', "Stock Transfer {$stockTransfer->transfer_number} dispatched successfully.");
+            $requestedQty = null;
+            if (! isset($appliedRequestedForItem[$item->id]) && isset($requestedQtyByItem[$item->id])) {
+                $requestedQty = $requestedQtyByItem[$item->id];
+                $appliedRequestedForItem[$item->id] = true;
+            }
+
+            $stockTransfer->items()->create([
+                'item_id' => $item->id,
+                'batch_no' => $batchNo,
+                'exp_date' => $expDate,
+                'qty' => $qty,
+                'requested_qty' => $requestedQty,
+                'unit_cost' => $unitCost,
+                'sell_price' => $sellPrice,
+                'mrp' => $mrp,
+                'gst_percent' => $tax['gst_percent'] ?? 0,
+                'taxable_value' => $tax['taxable_value'] ?? 0,
+                'gst_tax_amount' => $tax['gst_tax_amount'] ?? 0,
+                'cgst_amount' => $tax['cgst_amount'] ?? 0,
+                'sgst_amount' => $tax['sgst_amount'] ?? 0,
+                'igst_amount' => $tax['igst_amount'] ?? 0,
+            ]);
+        }
+
+        return $totalValue;
+    }
+
+    private function buildReservedQtyMaps(StockTransfer $stockTransfer): array
+    {
+        $byItem = [];
+        $byBatch = [];
+
+        foreach ($stockTransfer->items as $line) {
+            $itemId = (int) $line->item_id;
+            $qty = (float) $line->qty;
+            if ($itemId <= 0 || $qty <= 0) {
+                continue;
+            }
+
+            $byItem[$itemId] = ($byItem[$itemId] ?? 0.0) + $qty;
+
+            $batchNo = trim((string) ($line->batch_no ?? ''));
+            $exp = $line->exp_date ? \Carbon\Carbon::parse($line->exp_date)->format('Y-m-d') : '';
+            $mrp = number_format((float) ($line->mrp ?? 0), 2, '.', '');
+            $bKey = "{$itemId}|{$batchNo}|{$exp}|{$mrp}";
+            $byBatch[$bKey] = ($byBatch[$bKey] ?? 0.0) + $qty;
+        }
+
+        return [$byItem, $byBatch];
+    }
+
+    private function resolveEditTransferReservation(Request $request, int $branchId): array
+    {
+        $editId = (int) $request->input('edit_transfer_id', 0);
+        if ($editId <= 0) {
+            return [[], []];
+        }
+
+        $transfer = StockTransfer::with('items')->find($editId);
+        if (! $transfer || $transfer->status !== 'Dispatched' || (int) $transfer->from_branch_id !== $branchId) {
+            return [[], []];
+        }
+
+        return $this->buildReservedQtyMaps($transfer);
     }
 
     public function show(StockTransfer $stockTransfer)
@@ -275,7 +494,47 @@ class StockTransferController extends Controller
 
         $stockTransfer->load(['items.item', 'fromBranch', 'toBranch', 'creator', 'receiver']);
 
-        return view('inventory.stock-transfers.show', compact('stockTransfer'));
+        $itemIds = $stockTransfer->items->pluck('item_id')->unique()->filter()->values()->all();
+        $sourceStockByItem = ! empty($itemIds)
+            ? ItemStock::where('branch_id', (int) $stockTransfer->from_branch_id)
+                ->whereIn('item_id', $itemIds)
+                ->pluck('quantity', 'item_id')
+                ->map(fn ($q) => (float) $q)
+                ->all()
+            : [];
+
+        $myBranchId = (int) ($user?->branch_id ?: session('active_branch_id', $stockTransfer->from_branch_id));
+        $myStockByItem = ! empty($itemIds)
+            ? ($myBranchId === (int) $stockTransfer->from_branch_id
+                ? $sourceStockByItem
+                : ItemStock::where('branch_id', $myBranchId)
+                    ->whereIn('item_id', $itemIds)
+                    ->pluck('quantity', 'item_id')
+                    ->map(fn ($q) => (float) $q)
+                    ->all())
+            : [];
+
+        $batchService = app(BatchStockService::class);
+        $sourceBatchAvailByLineId = [];
+        foreach ($stockTransfer->items as $line) {
+            $rawBatch = trim((string) ($line->batch_no ?? ''));
+            if ($rawBatch !== '' && ! BatchStockService::isPlaceholderBatch($rawBatch)) {
+                $bExp = $line->exp_date ? \Carbon\Carbon::parse($line->exp_date)->format('Y-m-d') : null;
+                $bMrp = isset($line->mrp) && (float) $line->mrp > 0 ? (float) $line->mrp : null;
+                $bStock = $batchService->getBatchStock((int) $line->item_id, (int) $stockTransfer->from_branch_id, $rawBatch, $bExp, $bMrp);
+                if ($bStock !== null) {
+                    $sourceBatchAvailByLineId[$line->id] = (float) ($bStock['remaining_qty'] ?? 0);
+                }
+            }
+        }
+
+        return view('inventory.stock-transfers.show', compact(
+            'stockTransfer',
+            'sourceStockByItem',
+            'myStockByItem',
+            'myBranchId',
+            'sourceBatchAvailByLineId'
+        ));
     }
 
     public function print(StockTransfer $stockTransfer)
@@ -768,10 +1027,11 @@ class StockTransferController extends Controller
 
     public function itemList(Request $request)
     {
-        $branchId = (int) ($request->input('from_branch_id') ?: $this->resolveActiveBranchId($request));
+        $branchId = (int) ($request->input('from_branch_id') ?: $request->input('branch_id') ?: $this->resolveActiveBranchId($request));
         $search   = trim((string) $request->input('search', ''));
         $expiry   = trim((string) $request->input('expiry', ''));
         $code     = trim((string) $request->input('code', ''));
+        [$reservedByItem] = $this->resolveEditTransferReservation($request, $branchId);
 
         // Require at least 1 character to avoid loading huge dataset
         $hasFilter = $search !== '' || $code !== '' || $expiry !== '';
@@ -780,9 +1040,11 @@ class StockTransferController extends Controller
         }
 
         $limit  = 100;
+        $reservedIds = array_keys(array_filter($reservedByItem, fn ($q) => $q > 0));
+        $reservedInClause = ! empty($reservedIds) ? (' OR i.id IN (' . implode(',', array_map('intval', $reservedIds)) . ')') : '';
         $where  = [
             'i.status = 1',
-            'COALESCE(st.quantity, 0) > 0',
+            "(COALESCE(st.quantity, 0) > 0{$reservedInClause})",
         ];
         $params = [$branchId, $branchId];
 
@@ -937,6 +1199,7 @@ class StockTransferController extends Controller
             }
 
             $displayCode = $row->item_code ?: ($row->ean_upc_code ?: '');
+            $availWithReserved = (float) $row->qty + (float) ($reservedByItem[(int) $row->id] ?? 0);
             $result[] = [
                 'id'       => $row->id,
                 'name'     => $row->name,
@@ -944,8 +1207,8 @@ class StockTransferController extends Controller
                 'barcode'  => $row->ean_upc_code,
                 'item_code'=> $row->item_code,
                 'exp_date' => $exp,
-                'qty'      => (float) $row->qty,
-                'available_qty' => (float) $row->qty,
+                'qty'      => $availWithReserved,
+                'available_qty' => $availWithReserved,
                 'unit_cost' => (float) ($row->unit_cost ?? 0),
                 'cost_price' => (float) ($row->unit_cost ?? 0),
                 'mrp'       => (float) ($row->mrp ?? 0),
@@ -1032,8 +1295,11 @@ class StockTransferController extends Controller
             return response()->json(['found' => false]);
         }
 
+        [$reservedByItem, $reservedByBatch] = $this->resolveEditTransferReservation($request, $branchId);
+        $reservedForItem = (float) ($reservedByItem[$item->id] ?? 0);
+
         $stock = $item->stocks->first();
-        $avail = (float) ($stock?->quantity ?? 0);
+        $avail = (float) ($stock?->quantity ?? 0) + $reservedForItem;
         if ($avail <= 0) {
             return response()->json([
                 'found' => false,
@@ -1045,25 +1311,47 @@ class StockTransferController extends Controller
         $resolvedBatches = $batchService->getItemBatches($item->id, $branchId);
 
         $batches = [];
+        $matchedBatchKeys = [];
         foreach ($resolvedBatches as $b) {
-            if ($b['remaining_qty'] > 0) {
-                // $b['batch_no'] is the DISPLAY label (e.g. "INV-001 (12/10/2024)" for unbatched PI)
-                // $b['raw_batch_no'] is the actual DB value (e.g. '' or 'BATCH123')
-                $displayBatchNo = !empty($b['batch_no']) ? trim($b['batch_no']) : '';
-                $rawBatchNo     = isset($b['raw_batch_no']) ? trim((string) $b['raw_batch_no']) : $displayBatchNo;
+            $displayBatchNo = !empty($b['batch_no']) ? trim($b['batch_no']) : '';
+            $rawBatchNo     = isset($b['raw_batch_no']) ? trim((string) $b['raw_batch_no']) : $displayBatchNo;
+            $bExp = ! empty($b['exp_date']) ? substr((string) $b['exp_date'], 0, 10) : '';
+            $bMrp = number_format((float) ($b['mrp'] ?? 0), 2, '.', '');
+            $bKey = "{$item->id}|{$rawBatchNo}|{$bExp}|{$bMrp}";
+            $matchedBatchKeys[$bKey] = true;
+            $remQty = (float) ($b['remaining_qty'] ?? 0) + (float) ($reservedByBatch[$bKey] ?? 0);
+            if ($remQty > 0) {
                 $batches[] = [
                     'productname'  => $item->name,
                     'code'         => $item->item_code ?: ($item->ean_upc_code ?: ''),
                     'batch_no'     => $displayBatchNo,   // shown in UI badge / modal
                     'raw_batch_no' => $rawBatchNo,        // stored in hidden input & submitted to DB
                     'exp_date'     => $b['exp_date'],
-                    'qty'          => $b['remaining_qty'],
-                    'available_qty'=> $b['remaining_qty'],
+                    'qty'          => $remQty,
+                    'available_qty'=> $remQty,
                     'cost_price'   => (float) ($b['cost_price'] > 0 ? $b['cost_price'] : ($item->cost_price ?: ($item->landing_cost ?: ($item->sell_price ?: 0)))),
                     'sell_price'   => (float) ($b['sell_price'] ?: ($item->sell_price ?: 0)),
                     'mrp'          => (float) ($b['mrp'] ?: ($item->mrp ?: 0)),
                 ];
             }
+        }
+        foreach ($reservedByBatch as $bKey => $resQty) {
+            if ($resQty <= 0 || isset($matchedBatchKeys[$bKey]) || ! str_starts_with($bKey, "{$item->id}|")) {
+                continue;
+            }
+            [, $rBatchNo, $rExp, $rMrp] = explode('|', $bKey);
+            $batches[] = [
+                'productname'  => $item->name,
+                'code'         => $item->item_code ?: ($item->ean_upc_code ?: ''),
+                'batch_no'     => $rBatchNo,
+                'raw_batch_no' => $rBatchNo,
+                'exp_date'     => $rExp ?: null,
+                'qty'          => $resQty,
+                'available_qty'=> $resQty,
+                'cost_price'   => (float) ($item->cost_price ?: ($item->landing_cost ?: ($item->sell_price ?: 0))),
+                'sell_price'   => (float) ($item->sell_price ?: 0),
+                'mrp'          => (float) ($rMrp ?: ($item->mrp ?: 0)),
+            ];
         }
 
         if (empty($batches) && $avail > 0) {
