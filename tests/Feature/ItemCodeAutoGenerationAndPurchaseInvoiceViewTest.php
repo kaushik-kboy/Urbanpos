@@ -299,6 +299,223 @@ class ItemCodeAutoGenerationAndPurchaseInvoiceViewTest extends TestCase
         $response->assertSee('Pedigree Adult Chicken and Liver Gravy 130G');
         $response->assertDontSee('Royal Canin Urinary 2 KG');
     }
+
+    public function test_purchase_invoice_item_list_and_lookup_suppress_exp_date_for_not_required_items_even_if_historical_invoice_has_one(): void
+    {
+        $notReqItem = Item::create([
+            'name' => 'Dryer Lock',
+            'item_code' => '12335',
+            'cost_price' => 150,
+            'sell_price' => 250,
+            'mrp' => 250,
+            'batch_expiry_details' => 'Not Required',
+            'status' => true,
+        ]);
+
+        $mandatoryItem = Item::create([
+            'name' => 'Pet Supplement Syrup',
+            'item_code' => 'M-999',
+            'cost_price' => 200,
+            'sell_price' => 320,
+            'mrp' => 320,
+            'batch_expiry_details' => 'Mandatory',
+            'status' => true,
+        ]);
+
+        $invoice = PurchaseInvoice::create([
+            'branch_id' => $this->branch->id,
+            'supplier_id' => $this->supplier->id,
+            'invoice_number' => 'PI02/2627/000098',
+            'invoice_date' => now()->toDateString(),
+            'purchase_type' => 'Local',
+            'c_form' => 'No Forms',
+            'subtotal' => 1000,
+            'total_gst' => 0,
+            'grand_total' => 1000,
+            'supplier_inv_amount' => 1000,
+            'created_by' => $this->admin->id,
+        ]);
+
+        $futureExp = now()->addYears(2)->toDateString();
+
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'item_id' => $notReqItem->id,
+            'exp_date' => $futureExp,
+            'qty' => 4,
+            'cost_price' => 150,
+            'effective_cost' => 150,
+            'sell_price' => 250,
+            'mrp' => 250,
+            'net_amount' => 600,
+        ]);
+
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'item_id' => $mandatoryItem->id,
+            'exp_date' => $futureExp,
+            'qty' => 2,
+            'cost_price' => 200,
+            'effective_cost' => 200,
+            'sell_price' => 320,
+            'mrp' => 320,
+            'net_amount' => 400,
+        ]);
+
+        // itemList must NOT leak old exp_date for 'Not Required' items
+        $listRes = $this->actingAs($this->admin)->getJson(route('purchase.purchase-invoices.item-list', [
+            'branch_id' => $this->branch->id,
+            'search' => '12335',
+        ]))->assertOk();
+
+        $this->assertEquals('12335', $listRes->json('items.0.code'));
+        $this->assertEquals('Not Required', $listRes->json('items.0.batch_expiry_details'));
+        $this->assertNull($listRes->json('items.0.exp_date'));
+
+        // lookupItem must also return exp_date = null for 'Not Required'
+        $lookupRes = $this->actingAs($this->admin)->getJson(route('purchase.purchase-invoices.lookup-item', [
+            'branch_id' => $this->branch->id,
+            'query' => '12335',
+        ]))->assertOk();
+        $this->assertEquals('Not Required', $lookupRes->json('batch_expiry_details'));
+        $this->assertNull($lookupRes->json('exp_date'));
+
+        // Mandatory item STILL surfaces historical future exp_date
+        $mandatoryList = $this->actingAs($this->admin)->getJson(route('purchase.purchase-invoices.item-list', [
+            'branch_id' => $this->branch->id,
+            'search' => 'M-999',
+        ]))->assertOk();
+        $this->assertEquals('Mandatory', $mandatoryList->json('items.0.batch_expiry_details'));
+        $this->assertEquals($futureExp, $mandatoryList->json('items.0.exp_date'));
+    }
+
+    public function test_purchase_invoice_store_respects_not_required_optional_and_mandatory_expiry_modes(): void
+    {
+        $notReqItem = Item::create([
+            'name' => 'Dryer Lock',
+            'item_code' => '12335',
+            'cost_price' => 150,
+            'sell_price' => 250,
+            'mrp' => 250,
+            'batch_expiry_details' => 'Not Required',
+            'status' => true,
+        ]);
+
+        $optionalItem = Item::create([
+            'name' => 'Dog Brush',
+            'item_code' => 'OPT-100',
+            'cost_price' => 100,
+            'sell_price' => 180,
+            'mrp' => 180,
+            'batch_expiry_details' => 'Optional',
+            'status' => true,
+        ]);
+
+        $mandatoryItem = Item::create([
+            'name' => 'Vitamin Drops',
+            'item_code' => 'MAN-100',
+            'cost_price' => 200,
+            'sell_price' => 350,
+            'mrp' => 350,
+            'batch_expiry_details' => 'Mandatory',
+            'status' => true,
+        ]);
+
+        // Not Required + Optional save cleanly without batch_no or exp_date
+        $okRes = $this->actingAs($this->admin)->post(route('purchase.purchase-invoices.store'), [
+            'invoice_date' => now()->toDateString(),
+            'supplier_id' => $this->supplier->id,
+            'branch_id' => $this->branch->id,
+            'purchase_type' => 'Local',
+            'c_form' => 'No Forms',
+            'items' => [
+                ['item_id' => $notReqItem->id, 'qty' => 4, 'cost_price' => 150, 'sell_price' => 250, 'mrp' => 250],
+                ['item_id' => $optionalItem->id, 'qty' => 2, 'cost_price' => 100, 'sell_price' => 180, 'mrp' => 180],
+            ],
+        ]);
+        $okRes->assertSessionHasNoErrors()->assertRedirect(route('purchase.purchase-invoices.index'));
+
+        // Mandatory WITHOUT exp_date must be rejected on backend too
+        $failRes = $this->actingAs($this->admin)->post(route('purchase.purchase-invoices.store'), [
+            'invoice_date' => now()->toDateString(),
+            'supplier_id' => $this->supplier->id,
+            'branch_id' => $this->branch->id,
+            'purchase_type' => 'Local',
+            'c_form' => 'No Forms',
+            'items' => [
+                ['item_id' => $mandatoryItem->id, 'qty' => 1, 'cost_price' => 200, 'sell_price' => 350, 'mrp' => 350],
+            ],
+        ]);
+        $failRes->assertSessionHasErrors(['items.0.exp_date']);
+    }
+
+    public function test_purchase_invoice_edit_renders_not_required_expiry_with_tab_skip_and_mandatory_as_required(): void
+    {
+        $notReqItem = Item::create([
+            'name' => 'Dryer Lock',
+            'item_code' => '12335',
+            'cost_price' => 150,
+            'sell_price' => 250,
+            'mrp' => 250,
+            'batch_expiry_details' => 'Not Required',
+            'status' => true,
+        ]);
+
+        $mandatoryItem = Item::create([
+            'name' => 'Mandatory Feed',
+            'item_code' => 'MAN-200',
+            'cost_price' => 300,
+            'sell_price' => 450,
+            'mrp' => 450,
+            'batch_expiry_details' => 'Mandatory',
+            'status' => true,
+        ]);
+
+        $invoice = PurchaseInvoice::create([
+            'branch_id' => $this->branch->id,
+            'supplier_id' => $this->supplier->id,
+            'invoice_number' => 'PI02/2627/000099',
+            'invoice_date' => now()->toDateString(),
+            'purchase_type' => 'Local',
+            'c_form' => 'No Forms',
+            'subtotal' => 900,
+            'total_gst' => 0,
+            'grand_total' => 900,
+            'supplier_inv_amount' => 900,
+            'created_by' => $this->admin->id,
+        ]);
+
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'item_id' => $notReqItem->id,
+            'qty' => 2,
+            'cost_price' => 150,
+            'effective_cost' => 150,
+            'sell_price' => 250,
+            'mrp' => 250,
+            'net_amount' => 300,
+        ]);
+
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $invoice->id,
+            'item_id' => $mandatoryItem->id,
+            'exp_date' => now()->addYear()->toDateString(),
+            'qty' => 2,
+            'cost_price' => 300,
+            'effective_cost' => 300,
+            'sell_price' => 450,
+            'mrp' => 450,
+            'net_amount' => 600,
+        ]);
+
+        $res = $this->actingAs($this->admin)->get(route('purchase.purchase-invoices.edit', $invoice));
+        $res->assertOk();
+        $res->assertSee('data-batch-expiry="Not Required"', false);
+        $res->assertSee('data-batch-expiry="Mandatory"', false);
+        $res->assertSee('tabindex="-1"', false);
+        $res->assertSee('Batch number not required for this item', false);
+        $res->assertSee('Expiry date not required for this item', false);
+    }
 }
 
 

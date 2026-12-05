@@ -31,6 +31,9 @@
         overflow-x: hidden !important;
         max-height: calc(100vh - 57px) !important;
     }
+    body.tx-viewport-fixed.tx-has-kbar .content-wrapper {
+        max-height: calc(100vh - 105px) !important;
+    }
     body.tx-viewport-fixed .content-header {
         padding: 3px 0.5rem !important;
     }
@@ -56,7 +59,7 @@
         overflow-y: auto !important;
         height: auto !important;
         max-height: none !important;
-        padding-bottom: 44px !important;
+        padding-bottom: 54px !important;
     }
     body.tx-viewport-fixed .wrapper,
     body.tx-viewport-fixed .content-wrapper {
@@ -76,7 +79,7 @@
     .tx-rich-footer,
     .sb-rich-footer {
         position: sticky;
-        bottom: 38px;
+        bottom: 48px;
         z-index: 1020;
     }
 }

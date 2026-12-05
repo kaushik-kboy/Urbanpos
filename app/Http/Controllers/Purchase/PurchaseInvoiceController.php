@@ -803,6 +803,7 @@ class PurchaseInvoiceController extends Controller
 
         $result = [];
         foreach ($rows as $row) {
+            $batchExpiryDetails = $row->batch_expiry_details ?? 'Not Required';
             $expRaw = $row->exp_date ?? null;
             if (empty($expRaw) && isset($expiryFallback[$row->id])) {
                 $fb = $expiryFallback[$row->id];
@@ -819,7 +820,7 @@ class PurchaseInvoiceController extends Controller
             }
 
             $exp = null;
-            if (! empty($expRaw) && $expRaw !== '0000-00-00') {
+            if ($batchExpiryDetails !== 'Not Required' && ! empty($expRaw) && $expRaw !== '0000-00-00') {
                 try {
                     $exp = Carbon::parse($expRaw)->format('Y-m-d');
                 } catch (\Exception $e) {
@@ -840,7 +841,7 @@ class PurchaseInvoiceController extends Controller
                 'sell_price' => (float) $row->sell_price,
                 'mrp' => (float) $row->mrp,
                 'exp_date' => $exp,
-                'batch_expiry_details' => $row->batch_expiry_details ?? 'Not Required',
+                'batch_expiry_details' => $batchExpiryDetails,
                 'shelf_life_days' => $row->shelf_life_days ? (int) $row->shelf_life_days : null,
                 'minimum_shelf_life_days' => $row->minimum_shelf_life_days ? (int) $row->minimum_shelf_life_days : null,
                 'gst_percent' => (float) $row->gst_percent,

@@ -9,6 +9,10 @@ class PurchaseAuxController extends Controller
 {
     public function renderModule(Request $request, string $module)
     {
+        if ($module === 'transfer-in-touch') {
+            return redirect()->route('inventory.stock-transfers.pending-receipt');
+        }
+
         $configs = [
             'receipt-notes' => [
                 'title' => 'Receipt Note (GRN)',

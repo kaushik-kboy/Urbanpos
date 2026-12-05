@@ -49,18 +49,29 @@
                     @endif
                 </div>
             </div>
+            @php
+                $u = auth()->user();
+                $isGlobalAdmin = $u && (! $u->branch_id || $u->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $u->email === 'admin@urbanpos.com');
+                $canConfirmDisp = $u && ($isGlobalAdmin || (int) $u->branch_id === (int) $stockTransfer->from_branch_id);
+                $canConfirmReceive = $u && $u->can('stock-transfers.receive') && ($isGlobalAdmin || (int) $u->branch_id === (int) $stockTransfer->to_branch_id);
+            @endphp
             @if($stockTransfer->status === 'Requested')
                 <div class="alert alert-info d-flex justify-content-between align-items-center mb-3">
                     <span><i class="fas fa-info-circle mr-1"></i> Awaiting dispatch confirmation from <strong>{{ $stockTransfer->fromBranch?->name }}</strong>. Stock has not been deducted yet.</span>
-                    @php
-                        $u = auth()->user();
-                        $canConfirmDisp = $u && (! $u->branch_id || $u->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || (int) $u->branch_id === (int) $stockTransfer->from_branch_id);
-                    @endphp
                     @if($canConfirmDisp)
                         <form action="{{ route('inventory.stock-transfers.dispatch', $stockTransfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm dispatch and deduct stock from {{ $stockTransfer->fromBranch?->name }}?')">
                             @csrf
                             <button type="submit" class="btn btn-sm btn-primary font-weight-bold"><i class="fas fa-truck-loading mr-1"></i> Confirm Dispatch</button>
                         </form>
+                    @endif
+                </div>
+            @elseif($stockTransfer->status === 'Dispatched')
+                <div class="alert alert-warning d-flex justify-content-between align-items-center mb-3">
+                    <span><i class="fas fa-truck mr-1"></i> In Transit from <strong>{{ $stockTransfer->fromBranch?->name }}</strong> to <strong>{{ $stockTransfer->toBranch?->name }}</strong>. Ready to inspect and confirm receipt.</span>
+                    @if($canConfirmReceive)
+                        <a href="{{ route('inventory.stock-transfers.receive-form', $stockTransfer) }}" class="btn btn-sm btn-success font-weight-bold">
+                            <i class="fas fa-check-circle mr-1"></i> Receive / Confirm Receipt
+                        </a>
                     @endif
                 </div>
             @endif
@@ -228,11 +239,25 @@
                 <p class="text-muted mb-0"><strong>Remarks:</strong> {{ $stockTransfer->remarks }}</p>
             @endif
         </div>
-        <div class="card-footer d-flex justify-content-between">
-            <a href="{{ route('inventory.stock-transfers.index') }}" class="btn btn-default">Back</a>
-            <a href="{{ route('inventory.stock-transfers.print', $stockTransfer) }}" target="_blank" class="btn btn-primary">
-                <i class="fas fa-print mr-1"></i> Print Transfer Note
-            </a>
+        <div class="card-footer d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <a href="{{ route('inventory.stock-transfers.index') }}" class="btn btn-default mr-1">Back</a>
+                @if($u && $u->can('stock-transfers.receive'))
+                    <a href="{{ route('inventory.stock-transfers.pending-receipt') }}" class="btn btn-outline-secondary">
+                        <i class="fas fa-dolly-flatbed mr-1"></i> Transfer In List
+                    </a>
+                @endif
+            </div>
+            <div>
+                @if($stockTransfer->status === 'Dispatched' && $canConfirmReceive)
+                    <a href="{{ route('inventory.stock-transfers.receive-form', $stockTransfer) }}" class="btn btn-success font-weight-bold mr-2">
+                        <i class="fas fa-check-circle mr-1"></i> Receive / Confirm Receipt
+                    </a>
+                @endif
+                <a href="{{ route('inventory.stock-transfers.print', $stockTransfer) }}" target="_blank" class="btn btn-primary">
+                    <i class="fas fa-print mr-1"></i> Print Transfer Note
+                </a>
+            </div>
         </div>
     </div>
 @stop
