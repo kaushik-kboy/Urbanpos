@@ -1166,7 +1166,8 @@
                 html += `
                     <tr class="pinv-isl-item-row ${idx === 0 ? 'table-primary' : ''}" style="cursor:pointer;"
                         data-id="${it.id}"
-                        data-code="${it.code}">
+                        data-code="${it.code}"
+                        data-batch-expiry="${it.batch_expiry_details || 'Not Required'}">
                         <td data-col-key="seq" class="align-middle text-center font-weight-bold text-muted">${idx + 1}</td>
                         <td data-col-key="name" class="align-middle font-weight-bold text-dark">${it.name}</td>
                         <td data-col-key="code" class="align-middle text-center">${codeBadge}</td>
@@ -1202,6 +1203,7 @@
             let $row = $(this).hasClass('pinv-isl-item-row') ? $(this) : $(this).closest('tr');
             let itemId   = $row.data('id');
             let itemCode = $row.data('code');
+            let batchExp = $row.attr('data-batch-expiry') || 'Not Required';
 
             let $targetRow = activeSearchRow;
             if (! $targetRow || ! itemId) return;
@@ -1210,9 +1212,10 @@
             cancellingRow = null;
             pendingFocusExpRow = $targetRow;
 
-            $targetRow.find('.pinv-item-select').val(itemId);
+            $targetRow.find('.pinv-item-select').val(itemId).attr('data-batch-expiry', batchExp);
             $targetRow.find('.pinv-item-code').val(itemCode || itemId);
             $targetRow.data('last-processed-code', itemCode || String(itemId));
+            updateExpiryRequirement($targetRow, batchExp, 0);
 
             // Clear any premature quantity error on target row and flag as just selected
             let $qtyInput = $targetRow.find('.pinv-qty');
@@ -1771,32 +1774,47 @@
 
         function focusExpDateField($row) {
             if (!$row || !$row.length) return;
+            let $sel = $row.find('.pinv-item-select');
+            let batchExpiry = $sel.attr('data-batch-expiry') || 'Not Required';
+            let isExpMandatory = ['Mandatory', 'Days', 'Month'].includes(batchExpiry) || $row.find('.pinv-exp-date').prop('required');
+            let $batch = $row.find('.pinv-batch-no');
             let $exp = $row.find('.pinv-exp-date');
-            // If exp date column is visible, focus it
-            if ($exp.length && !$exp.closest('td').hasClass('table-col-hidden') && $exp.is(':visible')) {
-                $exp[0].focus();
-            } else {
-                // Fall back to qty field if expiry is hidden
-                let $qty = $row.find('.pinv-qty');
-                if ($qty.length && $qty.is(':visible')) {
-                    $qty[0].focus();
-                    $qty[0].select && $qty[0].select();
+
+            if (isExpMandatory) {
+                if ($batch.length && !$batch.closest('td').hasClass('table-col-hidden') && $batch.is(':visible') && !$batch.val()) {
+                    $batch[0].focus();
+                    $batch[0].select && $batch[0].select();
+                    return;
                 }
+                if ($exp.length && !$exp.closest('td').hasClass('table-col-hidden') && $exp.is(':visible')) {
+                    $exp[0].focus();
+                    return;
+                }
+            }
+
+            let $qty = $row.find('.pinv-qty');
+            if ($qty.length && $qty.is(':visible')) {
+                $qty[0].focus();
+                $qty[0].select && $qty[0].select();
             }
         }
 
         function updateExpiryRequirement($row, batchExpiry, shelfLife) {
+            let $sel = $row.find('.pinv-item-select');
+            let $batchInput = $row.find('.pinv-batch-no');
             let $expInput = $row.find('.pinv-exp-date');
             let $expBadge = $row.find('.pinv-exp-badge');
 
-            if (batchExpiry === undefined || batchExpiry === null) {
-                let $sel = $row.find('.pinv-item-select');
+            if (batchExpiry === undefined || batchExpiry === null || batchExpiry === '') {
                 batchExpiry = $sel.attr('data-batch-expiry') || 'Not Required';
                 shelfLife = parseInt($sel.attr('data-shelf-life') || 0);
+            } else {
+                $sel.attr('data-batch-expiry', batchExpiry);
             }
 
             if (batchExpiry === 'Mandatory' || batchExpiry === 'Days' || batchExpiry === 'Month') {
-                $expInput.prop('required', true).addClass('border-danger');
+                $batchInput.removeAttr('tabindex').removeClass('bg-light').attr('title', 'Batch Number');
+                $expInput.removeAttr('tabindex').removeClass('bg-light').prop('required', true).addClass('border-danger');
                 // Only show badge if date is NOT already filled
                 if (!$expInput.val()) {
                     $expBadge.removeClass('d-none').html('<i class="fas fa-exclamation-circle"></i> ' + (batchExpiry === 'Mandatory' ? 'Required' : batchExpiry));
@@ -1804,11 +1822,17 @@
                     $expBadge.addClass('d-none');
                 }
                 $expInput.attr('title', 'Expiry date is mandatory for this item (' + batchExpiry + ')');
-            } else {
-                // Not Required or Optional: no validation needed!
-                $expInput.prop('required', false).removeClass('border-danger');
+            } else if (batchExpiry === 'Optional') {
+                $batchInput.removeAttr('tabindex').removeClass('bg-light').attr('title', 'Batch Number (optional)');
+                $expInput.removeAttr('tabindex').removeClass('bg-light').prop('required', false).removeClass('border-danger is-invalid');
                 $expBadge.addClass('d-none');
                 $expInput.attr('title', 'Expiry date (optional)');
+            } else {
+                // Not Required: skip focus/Tab traversal so operator goes straight to Qty
+                $batchInput.attr('tabindex', '-1').addClass('bg-light').attr('title', 'Batch number not required for this item');
+                $expInput.attr('tabindex', '-1').addClass('bg-light').prop('required', false).removeClass('border-danger border-success is-invalid');
+                $expBadge.addClass('d-none');
+                $expInput.attr('title', 'Expiry date not required for this item');
             }
         }
 
@@ -1903,10 +1927,11 @@
 
         // Helper to move focus forward from item-code field
         function advanceFromItemCode($row) {
-            let isExpMandatory = $row.find('.pinv-exp-date').prop('required');
+            let batchExpiry = $row.find('.pinv-item-select').attr('data-batch-expiry') || 'Not Required';
+            let isExpMandatory = ['Mandatory', 'Days', 'Month'].includes(batchExpiry) || $row.find('.pinv-exp-date').prop('required');
             let $batch = $row.find('.pinv-batch-no');
             let $exp = $row.find('.pinv-exp-date');
-            if ($batch.length && $batch.is(':visible') && !$batch.closest('td').hasClass('table-col-hidden') && !$batch.val()) {
+            if (isExpMandatory && $batch.length && $batch.is(':visible') && !$batch.closest('td').hasClass('table-col-hidden') && !$batch.val()) {
                 $batch.focus().select();
             } else if (isExpMandatory && $exp.length && $exp.is(':visible') && !$exp.closest('td').hasClass('table-col-hidden') && !$exp.val()) {
                 $exp.focus();

@@ -161,7 +161,9 @@
                 </div>
             </div>
             <div class="card-footer">
-                <button type="submit" class="btn btn-primary">Confirm Receipt</button>
+                <button type="submit" class="btn btn-success font-weight-bold">
+                    <i class="fas fa-save mr-1"></i> Save & Confirm Receipt
+                </button>
                 <a href="{{ route('inventory.stock-transfers.pending-receipt') }}" class="btn btn-default">Cancel</a>
             </div>
         </form>

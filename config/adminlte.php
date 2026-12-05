@@ -522,7 +522,7 @@ return [
                     'can' => 'stock-transfers.create',
                     'submenu' => [
                         ['text' => 'Transfer Out', 'url' => 'inventory/stock-transfers', 'icon' => 'fas fa-fw fa-dolly', 'can' => 'stock-transfers.create'],
-                        ['text' => 'Transfer Out Approval & Auto TI', 'url' => 'sales/aux/transfer-out-approval', 'icon' => 'fas fa-fw fa-check-double', 'can' => 'stock-transfers.create'],
+                        ['text' => 'Transfer Out Approval & Auto TI', 'url' => 'inventory/stock-transfers?status=Requested', 'icon' => 'fas fa-fw fa-check-double', 'can' => 'stock-transfers.create'],
                     ],
                 ],
             ],
@@ -588,7 +588,7 @@ return [
                     'submenu' => [
                         ['text' => 'Auto Indent', 'url' => 'purchase/aux/auto-indent', 'icon' => 'fas fa-fw fa-magic', 'can' => 'purchase-indents.create'],
                         ['text' => 'Indent Cancellation', 'url' => 'purchase/aux/indent-cancellation', 'icon' => 'fas fa-fw fa-times-circle', 'can' => 'purchase-indents.cancel'],
-                        ['text' => 'Transfer In Touch', 'url' => 'purchase/aux/transfer-in-touch', 'icon' => 'fas fa-fw fa-hand-pointer', 'can' => 'stock-transfers.receive'],
+                        ['text' => 'Transfer In Touch', 'url' => 'inventory/stock-transfers/pending-receipt', 'icon' => 'fas fa-fw fa-hand-pointer', 'can' => 'stock-transfers.receive'],
                         ['text' => 'Indent CutOff Time Configuration', 'url' => 'purchase/aux/indent-cutoff', 'icon' => 'fas fa-fw fa-clock', 'can' => 'purchase-indents.create'],
                     ],
                 ],

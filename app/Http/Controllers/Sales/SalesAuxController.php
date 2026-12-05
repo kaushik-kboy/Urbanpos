@@ -9,6 +9,10 @@ class SalesAuxController extends Controller
 {
     public function renderModule(Request $request, string $module)
     {
+        if ($module === 'transfer-out-approval') {
+            return redirect()->route('inventory.stock-transfers.index', ['status' => 'Requested']);
+        }
+
         $configs = [
             'quotations' => [
                 'title' => 'Sales Quotation',

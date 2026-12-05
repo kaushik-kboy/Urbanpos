@@ -26,6 +26,9 @@
             var $container = $(options.containerSelector).first();
             var $footer = $(options.footerSelector).first();
             var $keyboardBar = $('.pos-keyboard-bar');
+            var hasVisibleKeyboardBar = $keyboardBar.length && $keyboardBar.is(':visible');
+
+            $('body').toggleClass('tx-has-kbar', !!hasVisibleKeyboardBar);
 
             if (!$container.length || !$footer.length) return;
 
@@ -38,7 +41,7 @@
                 return;
             }
 
-            var targetBottom = ($keyboardBar.length && $keyboardBar.is(':visible'))
+            var targetBottom = hasVisibleKeyboardBar
                 ? $keyboardBar[0].getBoundingClientRect().top
                 : window.innerHeight;
 

@@ -18,7 +18,9 @@
     if ($selectedItemId && ! $selectedItem) {
         $selectedItem = \App\Models\Item::with('gstTax:id,percentage')->find($selectedItemId);
     }
-    $isExpRequired = $selectedItem && in_array($selectedItem->batch_expiry_details ?? '', ['Mandatory', 'Days', 'Month']);
+    $batchExpiryMode = $selectedItem ? ($selectedItem->batch_expiry_details ?? 'Not Required') : 'Not Required';
+    $isExpRequired = in_array($batchExpiryMode, ['Mandatory', 'Days', 'Month'], true);
+    $isExpNotRequired = ($batchExpiryMode === 'Not Required');
     // Display actual item code (item_code / ean_upc_code)
     $itemCodeVal = $selectedItem ? ($selectedItem->item_code ?: ($selectedItem->ean_upc_code ?: ($line->code ?? ''))) : ($line->code ?? '');
 
@@ -91,6 +93,8 @@
         <input type="hidden"
                name="items[{{ $index }}][item_id]"
                class="pinv-item-select"
+               data-batch-expiry="{{ $batchExpiryMode }}"
+               data-shelf-life="{{ $selectedItem->shelf_life_days ?? 0 }}"
                value="{{ $selectedItemId }}">
     </td>
     {{-- Batch No --}}
@@ -98,19 +102,22 @@
         <input type="text"
                name="items[{{ $index }}][batch_no]"
                value="{{ $line->batch_no ?? '' }}"
-               class="form-control form-control-sm pinv-batch-no px-1 text-uppercase font-weight-bold"
+               class="form-control form-control-sm pinv-batch-no px-1 text-uppercase font-weight-bold {{ $isExpNotRequired ? 'bg-light' : '' }}"
                autocomplete="off"
+               @if($isExpNotRequired) tabindex="-1" @endif
                placeholder="Batch"
-               title="Batch Number">
+               title="{{ $isExpNotRequired ? 'Batch number not required for this item' : 'Batch Number' }}">
     </td>
     {{-- Exp Date --}}
     <td class="px-1" style="width:115px; min-width:115px;" data-col-key="expiry">
         <input type="date"
                name="items[{{ $index }}][exp_date]"
                value="{{ $expDateVal }}"
-               class="form-control form-control-sm pinv-exp-date {{ ($isExpRequired && !$expDateVal) ? 'border-danger' : ($isExpRequired && $expDateVal ? 'border-success' : '') }}"
+               class="form-control form-control-sm pinv-exp-date {{ $isExpNotRequired ? 'bg-light' : (($isExpRequired && !$expDateVal) ? 'border-danger' : ($isExpRequired && $expDateVal ? 'border-success' : '')) }}"
                autocomplete="off"
-               title="{{ $isExpRequired ? 'Expiry date is mandatory for this item' : 'Expiry date (optional)' }}">
+               @if($isExpRequired) required @endif
+               @if($isExpNotRequired) tabindex="-1" @endif
+               title="{{ $isExpRequired ? 'Expiry date is mandatory for this item' : ($isExpNotRequired ? 'Expiry date not required for this item' : 'Expiry date (optional)') }}">
         <small class="pinv-exp-badge text-danger font-weight-bold {{ ($isExpRequired && !$expDateVal) ? '' : 'd-none' }}" style="font-size:0.68rem;"><i class="fas fa-exclamation-circle"></i> Required</small>
     </td>
     {{-- Qty --}}

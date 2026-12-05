@@ -21,7 +21,7 @@
                 total-id="display-st-total-cost"
                 items-badge-id="st-total-items-badge"
                 save-btn-id="st-main-save-btn"
-                save-btn-text="Dispatch Transfer"
+                save-btn-text="Save & Dispatch Transfer"
                 cancel-route="{{ route('inventory.stock-transfers.index') }}"
                 reset-btn-id="btn-reset-form"
             />
