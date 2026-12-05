@@ -19,6 +19,7 @@
     $batchNoVal = data_get($line, 'batch_no', '');
     $computedAvail = null;
     $resolvedFromBranchId = $fromBranchId ?? ($selectedFromBranch ?? (isset($transfer) ? ($transfer->from_branch_id ?? null) : null));
+    $isDispatchedTransfer = isset($transfer) && ($transfer->status ?? null) === 'Dispatched' && (int) $resolvedFromBranchId === (int) ($transfer->from_branch_id ?? 0);
     if ($selectedItemId && $resolvedFromBranchId) {
         $normExp = null;
         if (!empty($line->exp_date)) {
@@ -28,6 +29,9 @@
                 $normExp = null;
             }
         }
+        $lineMrpKey = number_format((float) (isset($line->mrp) && (float) $line->mrp > 0 ? $line->mrp : ($selectedItem?->mrp ?? 0)), 2, '.', '');
+        $bKey = (int) $selectedItemId . '|' . trim((string) $batchNoVal) . '|' . ($normExp ?? '') . '|' . $lineMrpKey;
+
         if ($batchNoVal !== '' || $normExp !== null) {
             $bStock = app(\App\Services\Inventory\BatchStockService::class)->getBatchStock(
                 (int) $selectedItemId,
@@ -38,12 +42,18 @@
             );
             if ($bStock !== null) {
                 $computedAvail = (float) ($bStock['remaining_qty'] ?? 0);
+                if ($isDispatchedTransfer) {
+                    $computedAvail += (float) ($editReservedByBatch[$bKey] ?? ($editReservedByItem[(int) $selectedItemId] ?? 0));
+                }
             }
         }
         if ($computedAvail === null) {
             $computedAvail = (float) (\App\Models\ItemStock::where('item_id', (int) $selectedItemId)
                 ->where('branch_id', (int) $resolvedFromBranchId)
                 ->value('quantity') ?? 0);
+            if ($isDispatchedTransfer) {
+                $computedAvail += (float) ($editReservedByItem[(int) $selectedItemId] ?? 0);
+            }
         }
     }
     if ($computedAvail === null) {
@@ -117,15 +127,23 @@
     <td style="min-width: 95px;" data-col-key="available">
         <input type="text" name="items[{{ $index }}][available_qty]" class="form-control form-control-sm item-available text-right bg-light" value="{{ $availableVal }}" readonly tabindex="-1">
     </td>
-    <td style="min-width: 95px;" data-col-key="qty">
-        <input type="number"
-               step="1"
-               min="1"
-               name="items[{{ $index }}][qty]"
-               value="{{ $qtyVal }}"
-               class="form-control form-control-sm item-qty text-right font-weight-bold"
-               placeholder="0"
-               onkeypress="return event.charCode >= 48 && event.charCode <= 57">
+    <td style="min-width: 120px;" data-col-key="qty">
+        <div class="input-group input-group-sm st-qty-group">
+            <div class="input-group-prepend">
+                <button type="button" tabindex="-1" class="btn btn-outline-secondary px-1 st-qty-dec font-weight-bold" title="Decrease Qty (-)">-</button>
+            </div>
+            <input type="number"
+                   step="1"
+                   min="1"
+                   name="items[{{ $index }}][qty]"
+                   value="{{ $qtyVal }}"
+                   class="form-control form-control-sm item-qty text-center font-weight-bold px-1"
+                   placeholder="0"
+                   onkeypress="return event.charCode >= 48 && event.charCode <= 57">
+            <div class="input-group-append">
+                <button type="button" tabindex="-1" class="btn btn-outline-secondary px-1 st-qty-inc font-weight-bold" title="Increase Qty (+)">+</button>
+            </div>
+        </div>
     </td>
     <td style="min-width: 105px;" data-col-key="mrp">
         <input type="number"

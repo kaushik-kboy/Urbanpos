@@ -25,16 +25,20 @@
     @php
         $user = auth()->user();
         $isBranchScoped = $user && $user->branch_id && !$user->hasRole('Owner') && $user->email !== 'admin@urbanpos.com';
-        $selectedFromBranch = $isBranchScoped ? (int)$user->branch_id : old('from_branch_id', $transfer->from_branch_id ?? session('active_branch_id', $user?->branch_id ?: (\App\Models\Branch::value('id') ?? 1)));
+        $isDispatchedEdit = $transfer && $transfer->status === 'Dispatched';
+        $lockFromBranch = $isBranchScoped || $isDispatchedEdit;
+        $selectedFromBranch = $lockFromBranch
+            ? (int) ($transfer->from_branch_id ?? $user->branch_id)
+            : old('from_branch_id', $transfer->from_branch_id ?? session('active_branch_id', $user?->branch_id ?: (\App\Models\Branch::value('id') ?? 1)));
     @endphp
     <div class="field-wrapper col-md-4" data-field="from_branch_id" data-label="From Branch" data-default-order="1" data-core="1">
         <label for="from_branch_id" class="font-weight-bold">From Branch <span class="text-danger">*</span></label>
-        <select name="from_branch_id" id="from_branch_id" class="form-control select2" required {{ $isBranchScoped ? 'style=pointer-events:none;background-color:#e9ecef; tabindex=-1' : '' }}>
-            @if (!$isBranchScoped)
+        <select name="from_branch_id" id="from_branch_id" class="form-control select2" required {{ $lockFromBranch ? 'style=pointer-events:none;background-color:#e9ecef; tabindex=-1' : '' }}>
+            @if (!$lockFromBranch)
                 <option value="">-- Select Source Branch --</option>
             @endif
             @foreach ($branches as $bId => $bName)
-                @if (!$isBranchScoped || $bId == $selectedFromBranch)
+                @if (!$lockFromBranch || $bId == $selectedFromBranch)
                     <option value="{{ $bId }}" @selected($selectedFromBranch == $bId)>{{ $bName }}</option>
                 @endif
             @endforeach
@@ -106,7 +110,7 @@
                         <th style="min-width: 240px;" data-col-key="item">Item Description</th>
                         <th style="width: 150px;" data-col-key="expiry">Exp Dt</th>
                         <th style="width: 95px;" data-col-key="available">Available</th>
-                        <th style="width: 95px;" data-col-key="qty">Qty</th>
+                        <th style="width: 120px;" data-col-key="qty">Qty</th>
                         <th style="width: 105px;" class="text-right" data-col-key="mrp">MRP (₹)</th>
                         <th style="width: 105px;" class="text-right" data-col-key="unit_cost">Unit Cost (₹)</th>
                         <th style="width: 115px;" class="text-right" data-col-key="amount">Amount (₹)</th>
@@ -115,9 +119,16 @@
                 </thead>
                 <tbody id="items-body">
                     @forelse ($existingItems as $index => $line)
-                        @include('inventory.stock-transfers._item-row', ['index' => $index, 'line' => $line, 'fromBranchId' => $selectedFromBranch])
+                        @include('inventory.stock-transfers._item-row', [
+                            'index' => $index,
+                            'line' => $line,
+                            'fromBranchId' => $selectedFromBranch,
+                            'transfer' => $transfer,
+                            'editReservedByItem' => $editReservedByItem ?? [],
+                            'editReservedByBatch' => $editReservedByBatch ?? [],
+                        ])
                     @empty
-                        @include('inventory.stock-transfers._item-row', ['index' => 0, 'line' => null, 'fromBranchId' => $selectedFromBranch])
+                        @include('inventory.stock-transfers._item-row', ['index' => 0, 'line' => null, 'fromBranchId' => $selectedFromBranch, 'transfer' => $transfer])
                     @endforelse
                 </tbody>
                 <tfoot class="bg-light font-weight-bold" style="position: sticky; bottom: 0; z-index: 10; border-top: 2px solid #dee2e6;">
@@ -302,6 +313,8 @@
         const searchItemsUrl = "{{ route('inventory.stock-transfers.search-items') }}";
         const itemByCodeUrl = "{{ route('inventory.stock-transfers.item-by-code') }}";
         const ISL_URL = "{{ route('inventory.stock-transfers.item-list') }}";
+        const ST_EDIT_TRANSFER_ID = {{ ($transfer && $transfer->status === 'Dispatched') ? (int) $transfer->id : 'null' }};
+        const ST_DEFAULT_SAVE_ACTION = "{{ ($transfer && $transfer->status === 'Requested') ? 'dispatch' : 'save' }}";
 
         let rowIndex = {{ $existingItems->count() ?: 1 }};
         let activeTargetRow = null;
@@ -313,6 +326,17 @@
 
         function currentFromBranch() {
             return $('#from_branch_id').val() || '';
+        }
+
+        function stItemLookupParams(extra) {
+            let p = Object.assign({
+                branch_id: currentFromBranch(),
+                from_branch_id: currentFromBranch(),
+            }, extra || {});
+            if (ST_EDIT_TRANSFER_ID) {
+                p.edit_transfer_id = ST_EDIT_TRANSFER_ID;
+            }
+            return p;
         }
 
         const allFromBranchOptions = $('#from_branch_id option').map(function() {
@@ -519,7 +543,10 @@
             }
 
             stIslLastKey = cacheKey;
-            let params = { branch_id: branchId, search: srch, code: code, expiry: expiry };
+            let params = { branch_id: branchId, from_branch_id: branchId, search: srch, code: code, expiry: expiry };
+            if (ST_EDIT_TRANSFER_ID) {
+                params.edit_transfer_id = ST_EDIT_TRANSFER_ID;
+            }
 
             $('#st-isl-loading').removeClass('d-none');
             $('#st-isl-no-results').addClass('d-none');
@@ -726,7 +753,7 @@
                 $('#st-item-search-modal').modal('hide');
 
                 // Query item details with all batches for current branch
-                $.getJSON(itemByCodeUrl, { item_id: item.id, branch_id: currentFromBranch() }, function (res) {
+                $.getJSON(itemByCodeUrl, stItemLookupParams({ item_id: item.id }), function (res) {
                     if (res && res.found && res.item) {
                         let fullItem = res.item;
                         if (applyItemToRow($targetRow, fullItem, true) === false) {
@@ -993,7 +1020,7 @@
             if (itemData && itemData.batches && itemData.batches.length > 0) {
                 showStBatchModal($row, itemData, itemData.batches);
             } else {
-                $.getJSON(itemByCodeUrl, { item_id: itemId, branch_id: currentFromBranch() }, function (res) {
+                $.getJSON(itemByCodeUrl, stItemLookupParams({ item_id: itemId }), function (res) {
                     if (res && res.found && res.item) {
                         $row.data('item-data', res.item);
                         showStBatchModal($row, res.item, res.item.batches || []);
@@ -1118,7 +1145,7 @@
                 }
             }
 
-            $.getJSON(itemByCodeUrl, { code: code, branch_id: currentFromBranch() }, function (res) {
+            $.getJSON(itemByCodeUrl, stItemLookupParams({ code: code }), function (res) {
                 if (res && res.found && res.item) {
                     if (res.item.exp_date && isExpiredDate(res.item.exp_date)) {
                         if (window.toastr) {
@@ -1498,7 +1525,8 @@
                 if (itemId) {
                     let $err = $currentRow.find('.st-qty-error');
                     if (!$err.length) {
-                        $(this).after('<div class="st-qty-error text-danger small font-weight-bold mt-1" style="display:none;"></div>');
+                        let $qtyAnchor = $(this).closest('.input-group').length ? $(this).closest('.input-group') : $(this);
+                        $qtyAnchor.after('<div class="st-qty-error text-danger small font-weight-bold mt-1" style="display:none;"></div>');
                         $err = $currentRow.find('.st-qty-error');
                     }
                     if (q <= 0) {
@@ -1555,11 +1583,36 @@
             validateStQty($(this), false);
         });
 
+        // + / - stepper buttons for item Qty adjustment on Create / Edit
+        $(document).on('click', '.st-qty-inc, .st-qty-dec', function (e) {
+            e.preventDefault();
+            let $row = $(this).closest('tr.item-row');
+            let $qty = $row.find('.item-qty');
+            let cur = parseInt($qty.val(), 10);
+            if (isNaN(cur) || cur < 1) cur = 0;
+            let next = $(this).hasClass('st-qty-inc') ? (cur + 1) : Math.max(1, cur - 1);
+            $qty.val(next).trigger('input').trigger('change');
+            validateStQty($qty, false);
+        });
+
         // Explicit Save Submit Guard (Task 2: prevent premature submit on scan or Enter)
         let isExplicitSaveSubmit = false;
 
         $(document).on('click', '#st-main-save-btn, button[type="submit"]', function () {
+            if ($('#st-save-action').length) {
+                $('#st-save-action').val(ST_DEFAULT_SAVE_ACTION);
+            }
             isExplicitSaveSubmit = true;
+        });
+
+        $(document).on('click', '#st-save-draft-btn', function (e) {
+            e.preventDefault();
+            if ($('#st-save-action').length) {
+                $('#st-save-action').val('save');
+            }
+            isExplicitSaveSubmit = true;
+            const form = document.getElementById('transfer-form');
+            if (form) $(form).trigger('submit');
         });
 
         // Prevent Enter in any single-line input or select inside #transfer-form from submitting form

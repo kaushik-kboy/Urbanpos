@@ -146,7 +146,15 @@
                                 <span class="badge badge-{{ $badge }}">{{ $transfer->status }}</span>
                             </td>
                             <td class="text-right text-nowrap">
+                                @php
+                                    $uIdx = auth()->user();
+                                    $isGlobalIdx = $uIdx && (! $uIdx->branch_id || $uIdx->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $uIdx->email === 'admin@urbanpos.com');
+                                    $canEditIdx = $uIdx && $uIdx->can('stock-transfers.create') && in_array($transfer->status, ['Requested', 'Dispatched'], true) && ($isGlobalIdx || (int) $uIdx->branch_id === (int) $transfer->from_branch_id);
+                                @endphp
                                 <a href="{{ route('inventory.stock-transfers.show', $transfer) }}" class="btn btn-xs btn-outline-info mr-1" title="View"><i class="fas fa-eye"></i> View</a>
+                                @if ($canEditIdx)
+                                    <a href="{{ route('inventory.stock-transfers.edit', $transfer) }}" class="btn btn-xs btn-outline-warning mr-1" title="Edit / Adjust Qty"><i class="fas fa-edit"></i> Edit</a>
+                                @endif
                                 <a href="{{ route('inventory.stock-transfers.print', $transfer) }}" target="_blank" class="btn btn-xs btn-outline-primary mr-1" title="Print"><i class="fas fa-print"></i> Print</a>
                                 @if ($transfer->status === 'Requested')
                                     <form action="{{ route('inventory.stock-transfers.dispatch', $transfer) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm dispatch? Stock will be deducted from source branch.')">

@@ -357,7 +357,7 @@ Route::middleware('auth')->prefix('inventory')->name('inventory.')->group(functi
     Route::get('stock-transfers/{stockTransfer}/print', [StockTransferController::class, 'print'])->name('stock-transfers.print');
     Route::resource('stock-transfers', StockTransferController::class)->only(['index', 'create', 'show']);
     Route::middleware(['permission:stock-transfers.create', 'branch.access'])
-        ->group(fn () => Route::resource('stock-transfers', StockTransferController::class)->only(['store']));
+        ->group(fn () => Route::resource('stock-transfers', StockTransferController::class)->only(['store', 'edit', 'update']));
 });
 
 Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () use ($gatedResource) {
