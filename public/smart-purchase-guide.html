@@ -221,6 +221,31 @@
             color: var(--muted);
             text-align: center;
         }
+        .example-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            margin: 16px 0;
+        }
+        .example-card {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-left: 5px solid var(--accent);
+            border-radius: 10px;
+            padding: 16px 18px;
+        }
+        .example-card h3 {
+            margin-top: 0;
+            color: var(--primary);
+        }
+        .step-mini {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 10px 14px;
+            margin-top: 8px;
+            font-size: 13.5px;
+        }
         @media (max-width: 720px) {
             .doc-page { padding: 22px 18px; }
             .card-grid, .flow-box { grid-template-columns: 1fr; }
@@ -281,43 +306,111 @@
         </div>
 
         <!-- SECTION 2 -->
-        <h2>2. Item aur Supplier ka Aapas Mein Kya Relation Hai?</h2>
+        <h2>2. Item aur Supplier ka Aapas Mein Kya Relation Hai? (Deep Explanation)</h2>
         <p>
-            System ko kaise pata chalta hai ki kaunsa product kis party (Supplier) se mangwana hai? Iska simple rule yeh hai:
+            Dukaan mein hazaaron items hote hain aur kai saare suppliers hote hain. Smart Purchase ko bilkul sahi tarah pata hona chahiye ki <strong>kaunsa item kis party (Supplier) se aata hai</strong>. Is poore relation ko 4 aasaan points mein samjhein:
         </p>
 
         <div class="card-grid">
             <div class="card card-blue">
-                <div class="card-title">Har Item ka Ek "Main Supplier" Hota Hai</div>
+                <div class="card-title">1. Har Item ka Ek "Main Supplier" Hota Hai (Item Master Link)</div>
                 <p style="margin-bottom:0;">
-                    Jab aap <strong>Item Master</strong> mein naya product banate ya edit karte hain, wahan jo <strong>Supplier</strong> select karte hain — wahi us item ka <strong>Primary (Main) Supplier</strong> maana jaata hai. Smart Purchase hamesha isi link ko dekhta hai.
+                    Jab aap <strong>Item Master</strong> mein koi product banate ya edit karte hain, wahan jo <strong>Primary Supplier</strong> chunte hain — wahi us item ka pakka (default) supplier maana jaata hai. Ek Supplier se aapke <strong>1 item</strong> bhi aa sakta hai aur <strong>500 items</strong> bhi, lekin har item ki apni fixed pehchan uske Main Supplier se hoti hai.
                 </p>
             </div>
             <div class="card card-teal">
-                <div class="card-title">Ek Supplier ke Saare Items Ek Saath Group Hote Hain</div>
+                <div class="card-title">2. Ek Supplier = Uske Saare Kam Items Ek Hi Order Card Mein</div>
                 <p style="margin-bottom:0;">
-                    Agar ek hi distributor (jaise <em>Shree Auto Accessories</em>) ke 15 alag-alag items kam ho rahe hain, to system 15 alag order nahi banata — balki un sabko <strong>ek hi Supplier Card</strong> mein jod kar total units aur total estimated amount dikha deta hai.
+                    Maan lijiye ek distributor (jaise <em>Shree Auto Accessories</em>) se aap 40 products kharidte hain. Aaj unmein se <strong>12 items kam pad rahe hain</strong> aur 28 items store mein kaafi hain. System 12 alag-alag order nahi banata — balki un 12 kam hone wale items ko <strong>ek hi Supplier Card</strong> mein ikattha karke total pieces aur total bill value dikha deta hai.
                 </p>
             </div>
             <div class="card card-warm">
-                <div class="card-title">Supplier Assign Na Ho to Kya Hota Hai?</div>
+                <div class="card-title">3. Supplier Na Likha Ho (Blank) to Kya Hota Hai?</div>
                 <p style="margin-bottom:0;">
-                    Agar kisi item par Supplier select nahi kiya gaya hai, to dashboard par qty to calculate hogi, lekin bulk order mein woh <strong>"Needs Supplier / Unassigned Vendor"</strong> dikhega aur uska automatic PO nahi ban payega jab tak aap Item mein Supplier set na kar dein.
+                    Agar kisi item ke Item Master mein Supplier khali chhoot gaya hai, to system uski <strong>bikri aur stock ki ginti to poori karega</strong> (Stock Analysis list mein zaroor dikhega), lekin uska <strong>Supplier PO Card / Auto-PO nahi banega</strong> kyunki system ko pata hi nahi ki order kis party ko bhejna hai. Jaise hi aap Item mein Supplier set karenge, woh turant sahi Supplier Card mein jud jaayega.
                 </p>
             </div>
             <div class="card card-red">
-                <div class="card-title">Supplier Inactive / Band Ho to?</div>
+                <div class="card-title">4. Supplier Inactive (Band) Ya Duplicate Ho to?</div>
                 <p style="margin-bottom:0;">
-                    Agar koi Supplier master list mein <strong>Inactive (Band)</strong> mark hai, to Smart Purchase us supplier ke naam par Purchase Order recommendation nahi dikhata — taaki band ho chuki party ko galti se order na jaaye.
+                    Agar kisi supplier ko Supplier Master mein <strong>Inactive (Band)</strong> kar diya gaya hai, to Smart Purchase uske naam par naya order recommendation nahi banata — taaki band party ya purani company ko galti se PO na ban jaaye. Sahi order ke liye Item ko naye Active supplier par shift karna hota hai.
                 </p>
             </div>
         </div>
 
         <div class="card" style="background:#f8fafc;">
-            <div class="card-title">Zaroori Baat: Purane Purchase Bill vs Item Master</div>
-            <p style="margin:0;">
-                Kisi ek baar alag party se maal kharid lene se item ka Main Supplier apne-aap nahi badalta. Smart Purchase hamesha <strong>Item Master mein set kiye gaye Main Supplier</strong> par bharosa karta hai — isliye aapka control poora rehta hai ki regular order hamesha aapke final distributor ko hi jaaye.
+            <div class="card-title">Important Business Rule: Purani Purchase Bill vs Item Master ka Supplier</div>
+            <p style="margin-bottom:8px;">
+                Kai baar aisa hota hai ki ek product aap normally <strong>Supplier A (Main Distributor)</strong> se lete hain, par ek din maal jaldi chahiye tha isliye aapne paas wale <strong>Supplier B (Local Party)</strong> se Purchase Bill bana kar kharid liya.
             </p>
+            <p style="margin:0;">
+                <strong>POS Rule:</strong> Ek baar kisi doosre supplier se Purchase Bill chadhane se Item Master ka Main Supplier apne-aap nahi badalta. Smart Purchase hamesha <strong>Item Master mein set Main Supplier (Supplier A)</strong> ko hi pakad kar suggestion deta hai — taaki ek emergency purchase ki wajah se aapka poora monthly order galat party ko na chala jaaye. (Agar aap hamesha ke liye distributor badalna chahte hain, to bas Item Master mein Supplier badal dein.)
+            </p>
+        </div>
+
+        <h3>Item &amp; Supplier Relation: 5 Real Shop Examples Se Poora Logic Samjhein</h3>
+        <div class="example-grid">
+            <div class="example-card">
+                <h3>Example 1: Ek Supplier ke 10 Items, Par Sirf 4 Kam Hain (Smart Filtering)</h3>
+                <p style="margin-bottom:6px;">
+                    <strong>Situation:</strong> <em>Patel Motors Distributor</em> aapke store ko 10 alag-alag spare parts deta hai. Aaj store check karne par unmein se <strong>4 items Critical/Low</strong> hain aur baaki <strong>6 items Healthy (30 din ka stock)</strong> hain.
+                </p>
+                <div class="step-mini">
+                    <strong>System Kya Karega?</strong><br>
+                    &bull; Supplier Orders screen par <strong>Patel Motors Distributor</strong> ka sirf <strong>1 card</strong> banega.<br>
+                    &bull; Us card ke andar sirf wahi <strong>4 kam hone wale items</strong> aayenge — baaki 6 Healthy items par system order qty <strong>0</strong> rakhega.<br>
+                    &bull; Result: Aap ek hi PO mein sirf zaroorat ka maal mangwaate hain; faltu stock mein paisa nahi fansta.
+                </div>
+            </div>
+
+            <div class="example-card">
+                <h3>Example 2: Do Alag Suppliers ke 15 Items Ek Saath Select Kiye (Auto-Split by Supplier)</h3>
+                <p style="margin-bottom:6px;">
+                    <strong>Situation:</strong> Aapne Smart Purchase list se total <strong>15 items</strong> select kiye aur <em>Bulk Generate PO</em> dabaya — jisme <strong>9 items</strong> ka supplier <em>Shree Ganesh Trading</em> hai aur <strong>6 items</strong> ka supplier <em>Metro Lubricants</em> hai.
+                </p>
+                <div class="step-mini">
+                    <strong>System Kya Karega?</strong><br>
+                    &bull; System sabhi 15 items ko unke supplier ke hisaab se do hisson mein baant dega.<br>
+                    &bull; Sirf 1 click mein <strong>2 alag-alag saaf Purchase Orders</strong> ban jayenge: PO #1 <em>Shree Ganesh Trading</em> ke 9 items ka, aur PO #2 <em>Metro Lubricants</em> ke 6 items ka.<br>
+                    &bull; Result: Na manual sorting ki jhanjhat, na alag-alag entry karne ka time waste.
+                </div>
+            </div>
+
+            <div class="example-card">
+                <h3>Example 3: Item Ka Supplier Khali Hai Ya Galat Party Set Hai</h3>
+                <p style="margin-bottom:6px;">
+                    <strong>Situation:</strong> <em>LED Headlight Bulb</em> roz 4 piece bikta hai aur dukaan mein sirf 2 piece bache hain. Phir bhi woh <em>Supplier PO Card</em> mein dikh nahi raha.
+                </p>
+                <div class="step-mini">
+                    <strong>Wajah aur Solution:</strong><br>
+                    &bull; Item Master mein jaakar check karne par pata chala ki uska <strong>Supplier field blank</strong> tha (ya purana Inactive supplier set tha).<br>
+                    &bull; Jaise hi Item Master mein <strong>Active Supplier</strong> save karenge, Smart Purchase turant us item ko calculate karke us supplier ke PO card mein dikhana shuru kar dega.
+                </div>
+            </div>
+
+            <div class="example-card">
+                <h3>Example 4: Ek Hi Item Do Suppliers Se Milta Ho (Main vs Emergency Supplier)</h3>
+                <p style="margin-bottom:6px;">
+                    <strong>Situation:</strong> <em>Engine Coolant 1L</em> aapka regular distributor <em>Apex Corp</em> &#8377;210 mein deta hai, par pichhle hafte urgent hone par aapne <em>City Traders</em> se &#8377;230 mein kharid liya.
+                </p>
+                <div class="step-mini">
+                    <strong>System Kaise Handle Karta Hai?</strong><br>
+                    &bull; Item Master mein Main Supplier abhi bhi <em>Apex Corp</em> (Cost &#8377;210) hai, isliye Smart Purchase next PO suggestion <strong>Apex Corp</strong> ke naam par hi banayega.<br>
+                    &bull; Lekin agar is baar bhi City Traders se lena ho, to PO banate waqt ya PO screen par aap supplier badal sakte hain — bina Item Master bigade.
+                </div>
+            </div>
+
+            <div class="example-card">
+                <h3>Example 5: Bina PO Ke Supplier Se Maal Aa Gaya (Direct Entry &rarr; Auto PO)</h3>
+                <p style="margin-bottom:6px;">
+                    <strong>Situation:</strong> Kai baar supplier bina pehle PO banaye seedhe dukaan par 5-10 items bhej deta hai aur staff Stock Update / Inward mein entry karta hai.
+                </p>
+                <div class="step-mini">
+                    <strong>Item-Supplier Relation Kaise Kaam Aata Hai?</strong><br>
+                    &bull; Har item par uske <strong>Item Master ka Supplier</strong> pehle se juda hota hai (ya entry mein bhi select kar sakte hain).<br>
+                    &bull; Approval ke samay jab manager unmein se jitne items approve karega (jaise 10 mein se 5 items), system same supplier ke saare approved items ko jod kar <strong>ek hi Purchase Order</strong> bana deta hai taaki purchase record bilkul pakka rahe.
+                </div>
+            </div>
         </div>
 
         <!-- SECTION 3 -->
