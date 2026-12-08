@@ -22,22 +22,25 @@
                 @endif
                 <div class="col-md-3 col-sm-6 mb-2">
                     <label class="small font-weight-bold mb-1">Search</label>
-                    <input type="text" name="search" class="form-control form-control-sm" placeholder="Inv / PO / GRN / Supplier..." value="{{ request('search') }}">
+                    <input type="text" name="search" class="form-control form-control-sm" placeholder="Inv / PO / GRN / Supplier / Item Code / Barcode / Name..." value="{{ request('search') }}">
                 </div>
                 <div class="col-md-2 col-sm-6 mb-2">
                     <label class="small font-weight-bold mb-1">From Date</label>
-                    <input type="date" name="date_from" class="form-control form-control-sm" value="{{ request('date_from', now()->format('Y-m-d')) }}">
+                    <input type="date" name="date_from" class="form-control form-control-sm" value="{{ request('date_from') }}">
                 </div>
                 <div class="col-md-2 col-sm-6 mb-2">
                     <label class="small font-weight-bold mb-1">To Date</label>
-                    <input type="date" name="date_to" class="form-control form-control-sm" value="{{ request('date_to', now()->format('Y-m-d')) }}">
+                    <input type="date" name="date_to" class="form-control form-control-sm" value="{{ request('date_to') }}">
                 </div>
                 <div class="col-md-2 col-sm-6 mb-2">
                     <label class="small font-weight-bold mb-1">Branch</label>
+                    @php
+                        $selectedBranchId = $effectiveBranchId ?? (request('branch_id') ?: 'all');
+                    @endphp
                     <select name="branch_id" class="form-control form-control-sm">
-                        <option value="all" {{ (!request('branch_id') || request('branch_id') === 'all') ? 'selected' : '' }}>All Branches</option>
+                        <option value="all" {{ (string) $selectedBranchId === 'all' ? 'selected' : '' }}>All Branches</option>
                         @foreach ($branches as $bId => $bName)
-                            <option value="{{ $bId }}" {{ (string)request('branch_id') === (string)$bId ? 'selected' : '' }}>
+                            <option value="{{ $bId }}" {{ (string) $selectedBranchId === (string) $bId ? 'selected' : '' }}>
                                 {{ $bName }}
                             </option>
                         @endforeach
@@ -93,7 +96,7 @@
                         <x-sortable-th column="supplier" label="Supplier" />
                         <th>Branch</th>
                         <th>PO No</th>
-                        <x-sortable-th column="final_amount" label="Total" align="right" />
+                        <x-sortable-th column="total" label="Total" align="right" />
                         <th class="text-right">Actions</th>
                     </tr>
                 </thead>
@@ -105,13 +108,26 @@
                                 @if($invoice->invoice_number)
                                     <br><small class="text-muted">{{ $invoice->invoice_number }}</small>
                                 @endif
+                                @php $matchedItems = $invoice->getAttribute('matched_items'); @endphp
+                                @if($matchedItems && $matchedItems->isNotEmpty())
+                                    <div class="mt-1">
+                                        @foreach($matchedItems->take(2) as $mItem)
+                                            <span class="badge badge-info font-weight-normal text-left" style="white-space: normal;">
+                                                <i class="fas fa-box-open mr-1"></i>{{ $mItem->item_code ? "[{$mItem->item_code}] " : '' }}{{ \Illuminate\Support\Str::limit($mItem->name, 40) }}
+                                            </span>
+                                        @endforeach
+                                        @if($matchedItems->count() > 2)
+                                            <span class="badge badge-secondary">+{{ $matchedItems->count() - 2 }} more</span>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
                             <td><span class="badge badge-light border text-dark font-weight-bold">{{ $invoice->grn_number ?: '-' }}</span></td>
-                            <td>{{ $invoice->invoice_date->format('d-m-Y') }}</td>
+                            <td>{{ optional($invoice->invoice_date)->format('d-m-Y') ?: '-' }}</td>
                             <td>{{ $invoice->supplier?->name }}</td>
                             <td>{{ $invoice->branch?->name }}</td>
                             <td>{{ $invoice->purchaseOrder?->po_number ?: '-' }}</td>
-                            <td>{{ number_format($invoice->total, 2) }}</td>
+                            <td class="text-right">{{ number_format($invoice->total, 2) }}</td>
                             <td class="text-right text-nowrap">
                                 <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $invoice->id, 'format' => '50x38_2up']) }}" target="_blank" class="btn btn-xs btn-outline-warning mr-1" title="Print Barcode Stickers (TSC TE244)"><i class="fas fa-barcode"></i> Stickers</a>
                                 <a href="{{ route('purchase.purchase-invoices.show', array_merge(['purchase_invoice' => $invoice->id], request()->query())) }}" class="btn btn-xs btn-outline-info mr-1" title="View"><i class="fas fa-eye"></i> View</a>
