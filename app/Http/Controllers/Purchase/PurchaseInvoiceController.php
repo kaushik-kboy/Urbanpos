@@ -65,17 +65,52 @@ class PurchaseInvoiceController extends Controller
             $request->session()->put('purchase_invoices_filters', $currentFilters);
         }
 
-        $query = PurchaseInvoice::with(['supplier', 'branch', 'purchaseOrder']);
+        $searchTerm = trim((string) $request->input('search', ''));
+        $searchTokens = $searchTerm !== ''
+            ? array_values(array_slice(array_filter(preg_split('/\s+/', $searchTerm) ?: [], fn ($t) => $t !== ''), 0, 5))
+            : [];
 
-        if ($request->filled('search')) {
-            $term = trim($request->input('search'));
-            $query->where(function ($q) use ($term) {
-                $q->where('invoice_number', 'like', "%{$term}%")
-                    ->orWhere('supplier_inv_no', 'like', "%{$term}%")
-                    ->orWhere('grn_number', 'like', "%{$term}%")
-                    ->orWhereHas('supplier', function ($sq) use ($term) {
-                        $sq->where('name', 'like', "%{$term}%")
-                            ->orWhere('phone', 'like', "%{$term}%");
+        $relations = ['supplier', 'branch', 'purchaseOrder'];
+        if ($searchTerm !== '') {
+            $relations[] = 'items.item:id,item_code,ean_upc_code,name,part_number,alias';
+        }
+        $query = PurchaseInvoice::with($relations);
+
+        if ($searchTerm !== '') {
+            $query->where(function ($q) use ($searchTerm, $searchTokens) {
+                $q->where('invoice_number', 'like', "%{$searchTerm}%")
+                    ->orWhere('supplier_inv_no', 'like', "%{$searchTerm}%")
+                    ->orWhere('grn_number', 'like', "%{$searchTerm}%")
+                    ->orWhereHas('purchaseOrder', function ($pq) use ($searchTerm) {
+                        $pq->where('po_number', 'like', "%{$searchTerm}%");
+                    })
+                    ->orWhereHas('supplier', function ($sq) use ($searchTerm) {
+                        $sq->where('name', 'like', "%{$searchTerm}%")
+                            ->orWhere('phone', 'like', "%{$searchTerm}%");
+                    })
+                    ->orWhereIn('purchase_invoices.id', function ($sub) use ($searchTerm, $searchTokens) {
+                        $sub->select('pii.purchase_invoice_id')
+                            ->from('purchase_invoice_items as pii')
+                            ->join('items as i', 'i.id', '=', 'pii.item_id')
+                            ->where(function ($iq) use ($searchTerm, $searchTokens) {
+                                $iq->where('i.item_code', $searchTerm)
+                                    ->orWhere('i.item_code', 'like', "{$searchTerm}%")
+                                    ->orWhere('i.ean_upc_code', $searchTerm)
+                                    ->orWhere('i.ean_upc_code', 'like', "{$searchTerm}%")
+                                    ->orWhere('i.part_number', $searchTerm)
+                                    ->orWhere('i.part_number', 'like', "{$searchTerm}%")
+                                    ->orWhere('i.alias', 'like', "%{$searchTerm}%");
+
+                                if (count($searchTokens) > 1) {
+                                    $iq->orWhere(function ($nq) use ($searchTokens) {
+                                        foreach ($searchTokens as $tok) {
+                                            $nq->where('i.name', 'like', "%{$tok}%");
+                                        }
+                                    });
+                                } else {
+                                    $iq->orWhere('i.name', 'like', "%{$searchTerm}%");
+                                }
+                            });
                     });
             });
         }
@@ -89,14 +124,19 @@ class PurchaseInvoiceController extends Controller
         }
 
         $rawBranch = $request->input('branch_id');
+        $effectiveBranchId = 'all';
         if ($request->has('branch_id') && ($rawBranch === 'all' || $rawBranch === '' || $rawBranch === '0')) {
             // User explicitly selected All Branches: do not filter by branch (both branches shown)
+            $effectiveBranchId = 'all';
         } elseif ($request->filled('branch_id') && is_numeric($rawBranch) && (int) $rawBranch > 0) {
-            $query->where('branch_id', (int) $rawBranch);
+            $effectiveBranchId = (int) $rawBranch;
+            $query->where('branch_id', $effectiveBranchId);
         } elseif ($request->session()->get('active_branch_id') === 'all') {
             // Global active branch is All Branches: do not filter
+            $effectiveBranchId = 'all';
         } elseif ($request->session()->has('active_branch_id') && is_numeric($request->session()->get('active_branch_id')) && (int) $request->session()->get('active_branch_id') > 0) {
-            $query->where('branch_id', (int) $request->session()->get('active_branch_id'));
+            $effectiveBranchId = (int) $request->session()->get('active_branch_id');
+            $query->where('branch_id', $effectiveBranchId);
         }
 
         if ($request->filled('supplier_id') && $request->input('supplier_id') !== 'all') {
@@ -116,18 +156,57 @@ class PurchaseInvoiceController extends Controller
                 Supplier::select('name')->whereColumn('suppliers.id', 'purchase_invoices.supplier_id'),
                 $dir
             ),
-            'final_amount' => 'final_amount',
+            'total' => 'total',
+            'final_amount' => 'total',
             'purchase_type' => 'purchase_type',
             'id' => 'id',
         ];
         $this->applySorting($query, $allowedSorts, ['grn_number' => 'desc', 'id' => 'desc']);
 
         $purchaseInvoices = $query->paginate(20)->withQueryString();
+        if ($searchTerm !== '') {
+            foreach ($purchaseInvoices as $pi) {
+                $matched = $pi->items
+                    ->map(fn ($line) => $line->item)
+                    ->filter(fn ($item) => $item && $this->itemMatchesSearch($item, $searchTerm, $searchTokens))
+                    ->unique('id')
+                    ->values();
+                $pi->setAttribute('matched_items', $matched);
+            }
+        }
+
         $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
         $suppliers = Supplier::where('status', true)->orderBy('name')->pluck('name', 'id');
         $purchaseTypes = ['Local', 'Interstate'];
 
-        return view('purchase.purchase-invoices.index', compact('purchaseInvoices', 'branches', 'suppliers', 'purchaseTypes'));
+        return view('purchase.purchase-invoices.index', compact('purchaseInvoices', 'branches', 'suppliers', 'purchaseTypes', 'effectiveBranchId'));
+    }
+
+    private function itemMatchesSearch(Item $item, string $term, array $tokens): bool
+    {
+        $termLower = mb_strtolower($term);
+        foreach ([$item->item_code, $item->ean_upc_code, $item->part_number] as $codeVal) {
+            if ($codeVal !== null && $codeVal !== '' && str_starts_with(mb_strtolower((string) $codeVal), $termLower)) {
+                return true;
+            }
+        }
+
+        if ($item->alias !== null && $item->alias !== '' && str_contains(mb_strtolower((string) $item->alias), $termLower)) {
+            return true;
+        }
+
+        $nameLower = mb_strtolower((string) ($item->name ?? ''));
+        if (count($tokens) > 1) {
+            foreach ($tokens as $tok) {
+                if (! str_contains($nameLower, mb_strtolower($tok))) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return $nameLower !== '' && str_contains($nameLower, $termLower);
     }
 
     public function create(Request $request)
