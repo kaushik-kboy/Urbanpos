@@ -117,6 +117,11 @@ class SyncCustomerToFollowUpJob implements ShouldQueue
             'google_map_link' => $googleMapLink ?: null,
             'gst_no' => $customer->gst_no ?: null,
             'instagram_id' => $instagramId,
+            'payment_mode' => $customer->payment_mode ?: 'Cash Only',
+            'is_credit_allowed' => $customer->isCreditAllowed(),
+            'credit_limit' => (float) $customer->credit_limit,
+            'credit_balance' => (float) $customer->credit_balance,
+            'credit_days' => (int) $customer->credit_days,
             'addresses' => $addresses,
             'pets' => $pets,
         ];

@@ -118,4 +118,6 @@ Route::prefix('v1')->group(function () {
     Route::get('/internal/pos-sync/daily-bills', [\App\Http\Controllers\Api\V1\Internal\DailyBillsExportController::class, 'dailyBills']);
     Route::get('/internal/pos-sync/daily-returns', [\App\Http\Controllers\Api\V1\Internal\DailyBillsExportController::class, 'dailyReturns']);
     Route::get('/internal/pos-sync/customer-favorites', [\App\Http\Controllers\Api\V1\Internal\CustomerFavoritesExportController::class, 'favorites']);
+    Route::get('/internal/pos-sync/customers', [\App\Http\Controllers\Api\V1\Internal\CustomerExportController::class, 'search']);
+    Route::post('/internal/pos-sync/customers/upsert', [\App\Http\Controllers\Api\V1\Internal\CustomerExportController::class, 'upsert']);
 });
