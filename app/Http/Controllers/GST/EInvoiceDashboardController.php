@@ -84,15 +84,16 @@ class EInvoiceDashboardController extends Controller
         // 2. E-INVOICE HUB METRICS & DATA
         // -------------------------------------------------------------
         // Cancelled invoices must never be offered for IRN generation.
+        // E-Invoice (IRN) is strictly for B2B (customers with GSTIN), regardless of invoice amount.
         $baseQuery = SalesBill::with(['customer', 'branch', 'items.item'])
             ->where('status', '!=', 'Cancelled')
-            ->where(function ($q) use ($settings) {
-                $threshold = (float) ($settings->auto_upload_threshold ?: 50000.00);
-                $q->where('total', '>=', $threshold)
-                    ->orWhereNotNull('irn')
+            ->where(function ($q) {
+                $q->whereNotNull('irn')
                     ->orWhereNotNull('einvoice_error')
                     ->orWhere('einvoice_status', 'Failed')
-                    ->orWhereNotNull('customer_gstin')
+                    ->orWhere(function ($gq) {
+                        $gq->whereNotNull('customer_gstin')->where('customer_gstin', '!=', '');
+                    })
                     ->orWhereHas('customer', function ($cq) {
                         $cq->whereNotNull('gst_no')->where('gst_no', '!=', '');
                     });
@@ -1117,12 +1118,28 @@ class EInvoiceDashboardController extends Controller
             return redirect()->back()->with('error', 'Please select at least one invoice to generate IRN.');
         }
 
-        $bills = SalesBill::whereIn('id', $billIds)->get();
+        $bills = SalesBill::with('customer')->whereIn('id', $billIds)->get();
+        $settings = GstSetting::current();
+
+        $skippedB2c = 0;
+        if ($settings->gsp_provider !== 'mock') {
+            $b2bBills = $bills->filter(fn ($b) => ! empty(trim((string) ($b->customer_gstin ?: $b->customer?->gst_no))));
+            $skippedB2c = $bills->count() - $b2bBills->count();
+            $bills = $b2bBills;
+
+            if ($bills->isEmpty()) {
+                return redirect()->back()->with('error', 'E-Invoice (IRN) is only applicable for B2B invoices with a valid customer GSTIN. B2C (URP) bills were skipped.');
+            }
+        }
+
         $result = $service->uploadBatch($bills);
 
         $msg = "Batch IRN Processed: {$result['completed']} Generated successfully.";
         if ($result['failed'] > 0) {
             $msg .= " ({$result['failed']} Failed. Check Failed tab for details.)";
+        }
+        if ($skippedB2c > 0) {
+            $msg .= " ({$skippedB2c} B2C/URP skipped — E-Invoice applies to B2B only.)";
         }
 
         return redirect()->back()->with('status', $msg);

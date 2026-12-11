@@ -41,7 +41,7 @@ class GstSetting extends Model
             'gsp_provider' => 'mock',
             'auto_upload_threshold' => 50000.00,
             'auto_upload_enabled' => true,
-            'auto_upload_scope' => 'both',
+            'auto_upload_scope' => 'b2b_only',
             'is_sandbox' => true,
         ]);
     }

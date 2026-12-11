@@ -32,15 +32,17 @@ class EInvoiceService
             return false;
         }
 
-        $isB2B = !empty($bill->customer_gstin) || !empty($bill->customer?->gst_no);
+        $isB2B = !empty(trim((string) ($bill->customer_gstin ?: $bill->customer?->gst_no)));
+        if (!$isB2B) {
+            return false;
+        }
+
         $threshold = (float) ($settings->auto_upload_threshold ?: 50000.00);
-        $scope = $settings->auto_upload_scope ?: 'both';
+        $scope = $settings->auto_upload_scope ?: 'b2b_only';
 
         return match ($scope) {
-            'b2b_only' => $isB2B,
             'threshold_only' => (float) $bill->total >= $threshold,
-            'all' => true,
-            default => $isB2B || ((float) $bill->total >= $threshold), // 'both'
+            default => true, // 'b2b_only', 'both', 'all' — all B2B invoices require E-Invoice regardless of amount
         };
     }
 
@@ -110,7 +112,7 @@ class EInvoiceService
                 $itemList[] = [
                     'SlNo' => (string) $itemCounter++,
                     'PrdDesc' => mb_substr($product?->name ?? 'Goods', 0, 100),
-                    'IsServc' => 'N',
+                    'IsServc' => str_starts_with($hsn, '99') ? 'Y' : 'N',
                     'HsnCd' => $hsn,
                     'Qty' => $qty,
                     'Unit' => $this->ewayService->normalizeUom($product?->uom?->name ?? 'NOS'),
@@ -186,6 +188,16 @@ class EInvoiceService
         $totInv = (float) $bill->total;
         $rndOff = round($totInv - $netCalculated, 2);
 
+        $sellerAddr = trim((string) ($branch?->address_line1 ?? '')) ?: 'Main Market Road';
+        $sellerLoc = trim((string) ($branch?->city ?? '')) ?: 'Ahmedabad';
+        $sellerPinDigits = preg_replace('/\D/', '', (string) ($branch?->postal_code ?? ''));
+        $sellerPin = strlen($sellerPinDigits) === 6 ? (int) $sellerPinDigits : 380015;
+
+        $buyerAddr = trim((string) ($customer?->address1 ?? '')) ?: $sellerAddr;
+        $buyerLoc = trim((string) ($customer?->city ?? '')) ?: $sellerLoc;
+        $buyerPinDigits = preg_replace('/\D/', '', (string) ($customer?->postal_code ?? ''));
+        $buyerPin = strlen($buyerPinDigits) === 6 ? (int) $buyerPinDigits : $sellerPin;
+
         return [
             'Version' => '1.1',
             'TranDtls' => [
@@ -202,21 +214,21 @@ class EInvoiceService
             ],
             'SellerDtls' => [
                 'Gstin' => $sellerGstin,
-                'LglNm' => mb_substr($settings->company_name ?: ($branch?->name ?? 'URBANPETS SERVICES PRIVATE LIMITED'), 0, 100),
-                'TrdNm' => mb_substr($branch?->name ?? 'Urban Pets', 0, 100),
-                'Addr1' => mb_substr($branch?->address_line1 ?? 'Main Market Road', 0, 100),
-                'Loc' => mb_substr($branch?->city ?? 'Ahmedabad', 0, 50),
-                'Pin' => (int) preg_replace('/\D/', '', $branch?->postal_code ?? '380015'),
+                'LglNm' => mb_substr(trim((string) ($settings->company_name ?: ($branch?->name ?? ''))) ?: 'URBANPETS SERVICES PRIVATE LIMITED', 0, 100),
+                'TrdNm' => mb_substr(trim((string) ($branch?->name ?? '')) ?: 'Urban Pets', 0, 100),
+                'Addr1' => mb_substr($sellerAddr, 0, 100),
+                'Loc' => mb_substr($sellerLoc, 0, 50),
+                'Pin' => $sellerPin,
                 'Stcd' => $fromStateCode,
             ],
             'BuyerDtls' => [
                 'Gstin' => $buyerGstin,
-                'LglNm' => mb_substr($customer?->name ?? 'Walk-in Customer', 0, 100),
-                'TrdNm' => mb_substr($customer?->name ?? 'Customer', 0, 100),
+                'LglNm' => mb_substr(trim((string) ($customer?->name ?? '')) ?: 'Walk-in Customer', 0, 100),
+                'TrdNm' => mb_substr(trim((string) ($customer?->name ?? '')) ?: 'Customer', 0, 100),
                 'Pos' => $toStateCode,
-                'Addr1' => mb_substr($customer?->address1 ?? $branch?->address_line1 ?? 'Counter Delivery', 0, 100),
-                'Loc' => mb_substr($customer?->city ?? $branch?->city ?? 'Ahmedabad', 0, 50),
-                'Pin' => (int) preg_replace('/\D/', '', $customer?->postal_code ?? $branch?->postal_code ?? '380015'),
+                'Addr1' => mb_substr($buyerAddr, 0, 100),
+                'Loc' => mb_substr($buyerLoc, 0, 50),
+                'Pin' => $buyerPin,
                 'Stcd' => $toStateCode,
             ],
             'ItemList' => $itemList,
@@ -247,6 +259,9 @@ class EInvoiceService
             // Validation checks before sending
             if (empty($payload['SellerDtls']['Gstin'])) {
                 throw new \Exception('Seller GSTIN is missing. Please configure Company GSTIN in settings.');
+            }
+            if (strlen((string) ($payload['DocDtls']['No'] ?? '')) > 16) {
+                throw new \Exception("Invoice number '{$payload['DocDtls']['No']}' exceeds Government IRP 16-character limit.");
             }
 
             // If GSP Provider is configured with active live API credentials

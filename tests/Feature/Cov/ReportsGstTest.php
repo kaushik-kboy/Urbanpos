@@ -197,6 +197,7 @@ class ReportsGstTest extends TestCase
         $this->assertSame('Mumbai', $p['BuyerDtls']['Loc']);
         $li = $p['ItemList'][0];
         $this->assertSame('23091000', $li['HsnCd']);
+        $this->assertSame('N', $li['IsServc']);
         $this->assertSame(200.0, $li['TotAmt']);   // 2 x 100
         $this->assertSame(4.0, $li['Discount']);
         $this->assertSame(200.0, $li['AssAmt']);   // net 236 - gst 36
@@ -206,6 +207,37 @@ class ReportsGstTest extends TestCase
         $this->assertSame('NOS', $li['Unit']);
         $v = $p['ValDtls'];
         $this->assertSame([200.0, 36.0, 0.0, 0.0, 4.0, 0.3, 236.0], [$v['AssVal'], $v['IgstVal'], $v['CgstVal'], $v['SgstVal'], $v['Discount'], $v['RndOffAmt'], $v['TotInvVal']]);
+    }
+
+    public function test_einvoice_sac_service_code_and_b2b_only_auto_upload(): void
+    {
+        $svc = app(EInvoiceService::class);
+        $serviceItem = $this->dogFood();
+        $serviceItem->update(['hsn_code' => '999721', 'name' => 'Pet Grooming']);
+
+        $b2bSmall = $this->bill('INV-SAC-1', '2026-09-15', $this->b2b, 100, 15.25);
+        $this->line($b2bSmall, $serviceItem, ['net_amount' => 100, 'gst_tax_amount' => 15.25]);
+
+        $payload = $svc->buildPayload($b2bSmall->fresh());
+        $this->assertSame('999721', $payload['ItemList'][0]['HsnCd']);
+        $this->assertSame('Y', $payload['ItemList'][0]['IsServc']);
+
+        $b2cLarge = $this->bill('INV-B2C-BIG', '2026-09-15', $this->b2c, 98400, 15010.17);
+        $this->assertTrue($svc->isEligibleForAutoUpload($b2bSmall->fresh()));
+        $this->assertFalse($svc->isEligibleForAutoUpload($b2cLarge->fresh()));
+
+        // Empty string address/city/pincode on B2B customer must fall back to branch/defaults (never Pin=0)
+        $this->b2b->update(['address1' => '', 'city' => '', 'postal_code' => '']);
+        $fallbackPayload = $svc->buildPayload($b2bSmall->fresh());
+        $this->assertNotSame('', $fallbackPayload['BuyerDtls']['Addr1']);
+        $this->assertNotSame('', $fallbackPayload['BuyerDtls']['Loc']);
+        $this->assertSame(6, strlen((string) $fallbackPayload['BuyerDtls']['Pin']));
+
+        // Invoice number > 16 characters must fail validation before hitting Govt IRP
+        $longBill = $this->bill('SI02/2627/002721-EXTRA', '2026-09-15', $this->b2b, 118, 18);
+        $longRes = $svc->uploadToGovernment($longBill);
+        $this->assertFalse($longRes['success']);
+        $this->assertStringContainsString('16-character limit', $longRes['error']);
     }
 
     public function test_einvoice_payload_b2c_intrastate_and_fallback_line(): void
@@ -387,10 +419,10 @@ class ReportsGstTest extends TestCase
         $this->assertEquals(1000.0, $r->viewData('gstr2Taxable'));
         $this->assertEquals(5930.0, $r->viewData('gstr3bTaxPayable'));
 
-        // tab counts cover the eligible set (>= threshold, GST customer, failed, IRN) and never the cancelled bill
-        $this->assertSame([2, 1, 1], [$r->viewData('pendingCount'), $r->viewData('failedCount'), $r->viewData('completedCount')]);
+        // tab counts cover B2B (GST customer), failed, IRN bills — never B2C > 50k and never cancelled bills
+        $this->assertSame([1, 1, 1], [$r->viewData('pendingCount'), $r->viewData('failedCount'), $r->viewData('completedCount')]);
         $this->assertSame('pending', $r->viewData('tab'));
-        $this->assertSame(['H-BIG', 'H-GSTN'], $r->viewData('bills')->pluck('bill_number')->sort()->values()->all());
+        $this->assertSame(['H-GSTN'], $r->viewData('bills')->pluck('bill_number')->sort()->values()->all());
     }
 
     public function test_hub_tabs_and_search_filters(): void
@@ -405,12 +437,12 @@ class ReportsGstTest extends TestCase
         $names = fn ($r) => $r->viewData('bills')->pluck('bill_number')->sort()->values()->all();
 
         $r = $this->get(route('tools.integrations-gst', $q))->assertOk();
-        $this->assertSame(['T-BIG', 'T-GSTN'], $names($r));
-        $this->assertSame([2, 1, 1], [$r->viewData('pendingCount'), $r->viewData('failedCount'), $r->viewData('completedCount')]);
+        $this->assertSame(['T-GSTN'], $names($r));
+        $this->assertSame([1, 1, 1], [$r->viewData('pendingCount'), $r->viewData('failedCount'), $r->viewData('completedCount')]);
 
         $this->assertSame(['T-FAIL'], $names($this->get(route('tools.integrations-gst', $q + ['tab' => 'failed']))));
         $this->assertSame(['T-DONE'], $names($this->get(route('tools.integrations-gst', $q + ['tab' => 'completed']))));
-        $this->assertSame(['T-BIG'], $names($this->get(route('tools.integrations-gst', $q + ['search' => 'BIG']))));
+        $this->assertSame(['T-GSTN'], $names($this->get(route('tools.integrations-gst', $q + ['search' => 'GSTN']))));
         $this->assertSame(['T-GSTN'], $names($this->get(route('tools.integrations-gst', $q + ['customer' => '27AAAAA']))));
         $this->assertSame([], $names($this->get(route('tools.integrations-gst', ['from_date' => '2026-01-01', 'to_date' => '2026-01-31']))));
         $this->assertSame('pending', $this->get(route('tools.integrations-gst', $q + ['tab' => 'bogus']))->viewData('tab'));
@@ -631,7 +663,7 @@ class ReportsGstTest extends TestCase
     {
         $a = $this->bill('IRN-A', '2026-09-15', $this->b2c, 118, 18);
         $b = $this->bill('IRN-B', '2026-09-15', $this->b2b, 236, 36);
-        $untouched = $this->bill('IRN-C', '2026-09-15', $this->b2c, 118, 18);
+        $untouched = $this->bill('IRN-C', '2026-09-15', $this->b2b, 118, 18);
 
         $this->from('/hub')->post(route('tools.einvoice.generate-irn'), ['bill_ids' => [$a->id, $b->id]])
             ->assertRedirect('/hub')

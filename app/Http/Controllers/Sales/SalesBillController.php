@@ -2390,7 +2390,7 @@ class SalesBillController extends Controller
 
         $now = now()->setTimezone('Asia/Kolkata')->addMinutes(5)->format('Y-m-d H:i:s');
         $headerRules = [
-            'bill_number' => ['nullable', 'string', 'max:100'],
+            'bill_number' => ['nullable', 'string', 'max:16'],
             'bill_date' => ['required', 'date', 'after_or_equal:2020-01-01 00:00:00', "before_or_equal:{$now}"],
             'customer_id' => ['required', 'exists:customers,id'],
             'customer_address_id' => ['nullable', 'exists:customer_addresses,id'],

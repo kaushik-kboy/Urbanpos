@@ -8,7 +8,7 @@
             <h1 class="m-0 text-dark font-weight-bold">
                 <i class="fas fa-file-invoice-dollar text-primary mr-2"></i>GST E-Filing &amp; E-Invoice Integration Hub
             </h1>
-            <p class="text-muted small mb-0">Government GST Returns (GSTR-1, 3B, 2, 2A, 2B, 9) &amp; Automated E-Invoice Upload (&gt; ₹{{ number_format($settings->auto_upload_threshold, 0) }})</p>
+            <p class="text-muted small mb-0">Government GST Returns (GSTR-1, 3B, 2, 2A, 2B, 9) &amp; Automated B2B E-Invoice Upload (GSTIN Invoices)</p>
         </div>
         <div class="mt-2 mt-md-0 d-flex align-items-center flex-wrap">
             <button type="button" class="btn btn-outline-success btn-sm shadow-sm mr-2 mb-1" data-toggle="modal" data-target="#importGovtResponseModal">
@@ -56,7 +56,7 @@
                 </a>
                 <a class="nav-link font-weight-bold px-4 py-2 {{ $viewMode === 'einvoice' ? 'active shadow-sm' : 'text-dark bg-light' }}" 
                    href="{{ route('tools.integrations-gst', array_merge(request()->query(), ['view' => 'einvoice'])) }}">
-                    <i class="fas fa-bolt mr-2 text-warning"></i> E-Invoice Hub (&gt; ₹50k Auto-Upload)
+                    <i class="fas fa-bolt mr-2 text-warning"></i> E-Invoice Hub (B2B Auto-Upload)
                     <span class="badge badge-light ml-2 text-dark">{{ $pendingCount + $failedCount + $completedCount }}</span>
                 </a>
             </div>
@@ -421,8 +421,8 @@
                                     </td>
                                     <td>
                                         <span class="font-weight-bold text-primary">{{ $bill->bill_number }}</span>
-                                        @if ($bill->total >= $settings->auto_upload_threshold)
-                                            <span class="badge badge-warning small ml-1">&gt;₹50k</span>
+                                        @if ($bill->customer_gstin || $bill->customer?->gst_no)
+                                            <span class="badge badge-success small ml-1">B2B</span>
                                         @endif
                                     </td>
                                     <td class="text-right font-weight-bold">
@@ -911,10 +911,10 @@
                                 <div class="col-md-6 form-group mb-2">
                                     <label class="small font-weight-bold">Auto-Upload Scope / Rule</label>
                                     <select name="auto_upload_scope" class="form-control form-control-sm font-weight-bold">
-                                        <option value="both" {{ ($settings->auto_upload_scope ?? 'both') === 'both' ? 'selected' : '' }}>All B2B (with GSTIN) + B2C &ge; Threshold (Recommended)</option>
-                                        <option value="b2b_only" {{ ($settings->auto_upload_scope ?? '') === 'b2b_only' ? 'selected' : '' }}>All B2B Invoices Only (with Buyer GSTIN)</option>
-                                        <option value="threshold_only" {{ ($settings->auto_upload_scope ?? '') === 'threshold_only' ? 'selected' : '' }}>Only Invoices Exceeding Threshold Amount</option>
-                                        <option value="all" {{ ($settings->auto_upload_scope ?? '') === 'all' ? 'selected' : '' }}>All Invoices (Taxable Bills)</option>
+                                        <option value="b2b_only" {{ ($settings->auto_upload_scope ?? 'b2b_only') === 'b2b_only' ? 'selected' : '' }}>All B2B Invoices Only (with Buyer GSTIN) (Recommended)</option>
+                                        <option value="both" {{ ($settings->auto_upload_scope ?? '') === 'both' ? 'selected' : '' }}>All B2B Invoices (Legacy Setting)</option>
+                                        <option value="threshold_only" {{ ($settings->auto_upload_scope ?? '') === 'threshold_only' ? 'selected' : '' }}>B2B Invoices Exceeding Threshold Amount</option>
+                                        <option value="all" {{ ($settings->auto_upload_scope ?? '') === 'all' ? 'selected' : '' }}>All B2B Invoices (Taxable Bills)</option>
                                     </select>
                                     <small class="text-muted">Determines which sales bills trigger automatic background IRP generation.</small>
                                 </div>
