@@ -409,7 +409,7 @@ class ItemController extends Controller
             'sell_price.gte' => 'Sell Price must be greater than or equal to Landing Cost and Cost Price.',
             'sell_price.lte' => 'Sell Price cannot exceed MRP. MRP must be greater than or equal to Sell Price.',
             'mrp.gte' => 'MRP must be greater than or equal to Sell Price, Landing Cost and Cost Price.',
-            'hsn_code.regex' => 'HSN Code must be between 4 and 8 digits (numeric).',
+            'hsn_code.regex' => 'HSN Code must be 4, 6, or 8 digits (and SAC starting with 99 must be 6 digits).',
         ];
 
         app(\App\Services\DynamicValidationService::class)->applyTo('items', $rules, $messages, $item?->id);
