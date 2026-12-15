@@ -68,7 +68,7 @@ class Item extends Model
             $item->store_pickup = $item->store_pickup ?? false;
             $item->tax_inclusive = $item->tax_inclusive ?? true;
             $item->batch_expiry_details = $item->batch_expiry_details ?: 'Not Required';
-            $item->allow_negative_stock = $item->allow_negative_stock ?? false;
+            $item->allow_negative_stock = $item->isService() ? true : ($item->allow_negative_stock ?? false);
 
             // Nullable integer, foreign key, and string fields: convert empty strings to null
             $nullableAttributes = [

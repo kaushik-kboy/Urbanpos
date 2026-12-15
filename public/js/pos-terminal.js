@@ -67,7 +67,7 @@
     }
 
     function isItemStockExceeded(item, requestedQty, excludeRowIdx = -1) {
-        if (!item) return false;
+        if (!item || item.is_service || ['Service', 'Service Component', 'Service Item', 'Non-Inventory'].includes(item.product_type)) return false;
         const stock = getItemStock(item);
         if (stock === null || isNaN(stock)) return false;
         const reqQty = parseFloat(requestedQty) || 0;

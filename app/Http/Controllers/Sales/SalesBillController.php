@@ -1228,7 +1228,7 @@ class SalesBillController extends Controller
 
         foreach ($totalQtyByItem as $itemId => $totalRequested) {
             $item = Item::find($itemId);
-            if (! $item || $item->allow_negative_stock) {
+            if (! $item || $item->allow_negative_stock || $item->isService()) {
                 continue;
             }
 
@@ -1275,7 +1275,7 @@ class SalesBillController extends Controller
 
         foreach ($totalQtyByItem as $itemId => $totalRequested) {
             $item = Item::find($itemId);
-            if (! $item || $item->allow_negative_stock) {
+            if (! $item || $item->allow_negative_stock || $item->isService()) {
                 continue;
             }
 
