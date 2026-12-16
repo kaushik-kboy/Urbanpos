@@ -55,43 +55,63 @@ class HomeController extends Controller
         $startOfPrevMonth = now()->subMonth()->startOfMonth()->format('Y-m-d');
         $endOfPrevMonthSameDay = now()->subMonth()->format('Y-m-d');
 
-        // 1. KPI Cards
+        // 1. KPI Cards (Net Sales = Gross Sales - Sales Returns)
         $todayQuery = SalesBill::whereDate('bill_date', $today)
             ->where('status', '!=', 'Cancelled')
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
-        $todaySales = (float) ($todayQuery->sum('total') ?? 0);
+        $todayGrossSales = (float) ($todayQuery->sum('total') ?? 0);
         $todayBillsCount = (int) $todayQuery->count();
+        $todayReturns = (float) (SalesReturn::whereDate('return_date', $today)
+            ->where('status', '!=', 'Cancelled')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('total') ?? 0);
+        $todaySales = $todayGrossSales - $todayReturns;
 
         $monthQuery = SalesBill::whereDate('bill_date', '>=', $monthStart)
             ->where('status', '!=', 'Cancelled')
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
-        $monthSales = (float) ($monthQuery->sum('total') ?? 0);
+        $monthGrossSales = (float) ($monthQuery->sum('total') ?? 0);
         $monthBillsCount = (int) $monthQuery->count();
 
+        $monthReturns = (float) (SalesReturn::whereDate('return_date', '>=', $monthStart)
+            ->where('status', '!=', 'Cancelled')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('total') ?? 0);
+        $monthSales = $monthGrossSales - $monthReturns;
+
         // Prev month sales for growth %
-        $prevMonthSales = (float) (SalesBill::whereDate('bill_date', '>=', $startOfPrevMonth)
+        $prevMonthGrossSales = (float) (SalesBill::whereDate('bill_date', '>=', $startOfPrevMonth)
             ->whereDate('bill_date', '<=', $endOfPrevMonthSameDay)
             ->where('status', '!=', 'Cancelled')
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->sum('total') ?? 0);
+        $prevMonthReturns = (float) (SalesReturn::whereDate('return_date', '>=', $startOfPrevMonth)
+            ->whereDate('return_date', '<=', $endOfPrevMonthSameDay)
+            ->where('status', '!=', 'Cancelled')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('total') ?? 0);
+        $prevMonthSales = $prevMonthGrossSales - $prevMonthReturns;
         $salesGrowthPct = $prevMonthSales > 0
             ? round((($monthSales - $prevMonthSales) / $prevMonthSales) * 100, 1)
             : 0.0;
 
-        // Month Gross Profit Margin
-        $monthProfit = (float) (SalesBillItem::join('sales_bills', 'sales_bill_items.sales_bill_id', '=', 'sales_bills.id')
+        // Month Gross Profit Margin (net of sales returns)
+        $monthGrossProfit = (float) (SalesBillItem::join('sales_bills', 'sales_bill_items.sales_bill_id', '=', 'sales_bills.id')
             ->where('sales_bills.status', '!=', 'Cancelled')
             ->whereDate('sales_bills.bill_date', '>=', $monthStart)
             ->when($branchId, fn ($q) => $q->where('sales_bills.branch_id', $branchId))
             ->selectRaw('SUM(sales_bill_items.net_amount - (COALESCE(sales_bill_items.cost_at_sale, 0) * sales_bill_items.qty)) as profit')
             ->value('profit') ?? 0);
+        $monthReturnProfit = (float) (DB::table('sales_return_items')
+            ->join('sales_returns', 'sales_return_items.sales_return_id', '=', 'sales_returns.id')
+            ->where('sales_returns.status', '!=', 'Cancelled')
+            ->whereDate('sales_returns.return_date', '>=', $monthStart)
+            ->when($branchId, fn ($q) => $q->where('sales_returns.branch_id', $branchId))
+            ->selectRaw('SUM(sales_return_items.net_amount - (COALESCE(sales_return_items.cost_at_sale, 0) * sales_return_items.qty)) as profit')
+            ->value('profit') ?? 0);
+        $monthProfit = $monthGrossProfit - $monthReturnProfit;
 
         $monthPurchase = (float) (PurchaseInvoice::whereDate('invoice_date', '>=', $monthStart)
-            ->where('status', '!=', 'Cancelled')
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-            ->sum('total') ?? 0);
-
-        $monthReturns = (float) (SalesReturn::whereDate('return_date', '>=', $monthStart)
             ->where('status', '!=', 'Cancelled')
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->sum('total') ?? 0);
@@ -116,7 +136,7 @@ class HomeController extends Controller
         $totalCustomers = (int) Customer::count();
         $totalItems = (int) Item::where('status', true)->count();
 
-        // 2. 30-Day Revenue Trend
+        // 2. 30-Day Revenue Trend (Net of Sales Returns)
         $thirtyDaysAgo = now()->subDays(29)->format('Y-m-d');
         $rawTrend = SalesBill::selectRaw('DATE(bill_date) as d, SUM(total) as revenue, COUNT(*) as bills')
             ->where('status', '!=', 'Cancelled')
@@ -124,6 +144,14 @@ class HomeController extends Controller
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->groupBy('d')
             ->orderBy('d')
+            ->get()
+            ->keyBy('d');
+
+        $rawReturnTrend = SalesReturn::selectRaw('DATE(return_date) as d, SUM(total) as ret_revenue')
+            ->where('status', '!=', 'Cancelled')
+            ->whereDate('return_date', '>=', $thirtyDaysAgo)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->groupBy('d')
             ->get()
             ->keyBy('d');
 
@@ -135,7 +163,10 @@ class HomeController extends Controller
             $dateKey = $dt->format('Y-m-d');
             $trendLabels[] = $dt->format('d M');
             $row = $rawTrend->get($dateKey);
-            $trendRevenue[] = $row ? round((float) $row->revenue, 2) : 0;
+            $retRow = $rawReturnTrend->get($dateKey);
+            $grossRev = $row ? (float) $row->revenue : 0.0;
+            $retRev = $retRow ? (float) $retRow->ret_revenue : 0.0;
+            $trendRevenue[] = round($grossRev - $retRev, 2);
             $trendBills[] = $row ? (int) $row->bills : 0;
         }
 
@@ -183,13 +214,24 @@ class HomeController extends Controller
             ->get()
             ->keyBy('hr');
 
+        $rawHourlyReturns = SalesReturn::where('status', '!=', 'Cancelled')
+            ->whereDate('return_date', $today)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->selectRaw("{$hourExpr} as hr, SUM(total) as ret_revenue")
+            ->groupBy('hr')
+            ->get()
+            ->keyBy('hr');
+
         $hourlyLabels = [];
         $hourlyRevenue = [];
         $hourlyBills = [];
         for ($h = 8; $h <= 22; $h++) {
             $hourlyLabels[] = Carbon::createFromTime($h)->format('g A');
             $hRow = $rawHourly->get($h);
-            $hourlyRevenue[] = $hRow ? round((float) $hRow->revenue, 2) : 0;
+            $retRow = $rawHourlyReturns->get($h);
+            $grossHr = $hRow ? (float) $hRow->revenue : 0.0;
+            $retHr = $retRow ? (float) $retRow->ret_revenue : 0.0;
+            $hourlyRevenue[] = round($grossHr - $retHr, 2);
             $hourlyBills[] = $hRow ? (int) $hRow->bills : 0;
         }
 

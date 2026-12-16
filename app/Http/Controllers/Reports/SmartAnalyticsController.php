@@ -174,7 +174,13 @@ class SmartAnalyticsController extends Controller
         }
 
         $totalBills = (int) (clone $billsQuery)->count();
-        $totalSpend = (float) (clone $billsQuery)->sum('total');
+        $grossSpend = (float) (clone $billsQuery)->sum('total');
+        $returnsSpend = (float) \App\Models\SalesReturn::where('customer_id', $customerId)
+            ->where('status', '!=', 'Cancelled')
+            ->whereBetween('return_date', [$fromDate, $toDate])
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->sum('total');
+        $totalSpend = max(0.0, $grossSpend - $returnsSpend);
         $avgBillValue = $totalBills > 0 ? round($totalSpend / $totalBills, 2) : 0.0;
         $lastVisit = (clone $billsQuery)->max('bill_date');
 

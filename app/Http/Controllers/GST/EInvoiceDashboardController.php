@@ -60,6 +60,14 @@ class EInvoiceDashboardController extends Controller
                 ->sum('sales_bill_items.gst_tax_amount');
             $gstr1TaxCollected = (float) $itemGst > 0 ? (float) $itemGst : round($gstr1Total * 18 / 118, 2);
         }
+
+        $returnsSummaryQuery = \App\Models\SalesReturn::whereDate('return_date', '>=', $fromDate)
+            ->whereDate('return_date', '<=', $toDate)
+            ->where('status', '!=', 'Cancelled');
+        $gstr1ReturnTotal = (float) (clone $returnsSummaryQuery)->sum('total');
+        $gstr1ReturnTax = (float) (clone $returnsSummaryQuery)->sum('total_gst');
+        $gstr1Total = max(0.0, $gstr1Total - $gstr1ReturnTotal);
+        $gstr1TaxCollected = max(0.0, $gstr1TaxCollected - $gstr1ReturnTax);
         $gstr1Taxable = round(max(0, $gstr1Total - $gstr1TaxCollected), 2);
 
         // Purchases / Inward (GSTR-2)

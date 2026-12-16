@@ -138,6 +138,17 @@ class ReportController extends Controller
             return Carbon::parse($b->bill_date)->format('Y-m-d').'_'.($b->branch_id ?? '0');
         });
 
+        $returnsQuery = SalesReturn::with(['branch', 'items.item'])
+            ->where('status', '!=', 'Cancelled')
+            ->whereDate('return_date', '>=', $from)
+            ->whereDate('return_date', '<=', $to)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->get();
+
+        $returnGroups = $returnsQuery->groupBy(function ($r) {
+            return Carbon::parse($r->return_date)->format('Y-m-d').'_'.($r->branch_id ?? '0');
+        });
+
         foreach ($liveGroups as $key => $group) {
             if (in_array($key, $existingDateBranchKeys, true)) {
                 continue;
@@ -240,6 +251,37 @@ class ReportController extends Controller
             }
 
             $billDiscount = max(0.0, $discAmount - $itemDiscount);
+
+            // Subtract Sales Returns for this date & branch so Sales Summary reflects Net Sales
+            if ($returnGroups->has($key)) {
+                foreach ($returnGroups->get($key) as $ret) {
+                    $retAmt = (float) ($ret->total ?? 0);
+                    $retTax = (float) ($ret->total_gst ?? 0);
+                    $billAmount -= $retAmt;
+                    $tax -= $retTax;
+                    $cgst -= (float) ($ret->total_cgst ?? 0);
+                    $sgst -= (float) ($ret->total_sgst ?? 0);
+                    $igst -= (float) ($ret->total_igst ?? 0);
+
+                    $rMode = strtolower((string) ($ret->return_mode ?? ''));
+                    if (str_contains($rMode, 'cash')) {
+                        $cash -= $retAmt;
+                    } elseif (str_contains($rMode, 'card')) {
+                        $card -= $retAmt;
+                    } elseif (str_contains($rMode, 'credit')) {
+                        $credit -= $retAmt;
+                    }
+
+                    if ($ret->items && $ret->items->isNotEmpty()) {
+                        foreach ($ret->items as $rit) {
+                            $rCost = (float) ($rit->cost_at_sale ?? $rit->item?->cost_price ?? 0);
+                            $rQty = (float) ($rit->qty ?? 1);
+                            $rNet = (float) ($rit->net_amount ?? (($rit->sell_price ?? 0) * $rQty));
+                            $profit -= ($rNet - ($rCost * $rQty));
+                        }
+                    }
+                }
+            }
 
             $rows->push((object) [
                 'store' => $storeName,
