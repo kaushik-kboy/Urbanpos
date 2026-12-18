@@ -180,6 +180,14 @@ class SalesReturnController extends Controller
             $salesReturn = $existing;
         }
 
+        if (config('services.followup_sync.enabled', false) && $salesReturn->customer_id) {
+            try {
+                \App\Jobs\SyncCustomerToFollowUpJob::dispatch($salesReturn->customer_id, 'update');
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("FollowUp sync failed on sales return {$salesReturn->return_number}: " . $e->getMessage());
+            }
+        }
+
         return redirect()->route('sales.sales-returns.index')->with('status', "Sales Return {$salesReturn->return_number} created successfully.");
     }
 
@@ -241,6 +249,14 @@ class SalesReturnController extends Controller
             $this->assertNoNegativeStockForReturn($salesReturn, $oldItemIds);
         });
 
+        if (config('services.followup_sync.enabled', false) && $salesReturn->customer_id) {
+            try {
+                \App\Jobs\SyncCustomerToFollowUpJob::dispatch($salesReturn->customer_id, 'update');
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("FollowUp sync failed on sales return {$salesReturn->return_number}: " . $e->getMessage());
+            }
+        }
+
         return redirect()->route('sales.sales-returns.index')->with('status', "Sales Return {$salesReturn->return_number} updated successfully.");
     }
 
@@ -255,6 +271,14 @@ class SalesReturnController extends Controller
             $this->auditLogger->log('cancel', $salesReturn, $oldValues, null);
             $salesReturn->delete();
         });
+
+        if (config('services.followup_sync.enabled', false) && $salesReturn->customer_id) {
+            try {
+                \App\Jobs\SyncCustomerToFollowUpJob::dispatch($salesReturn->customer_id, 'update');
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("FollowUp sync failed on sales return {$salesReturn->return_number}: " . $e->getMessage());
+            }
+        }
 
         return redirect()->route('sales.sales-returns.index')->with('status', 'Sales Return deleted and stock reversed.');
     }

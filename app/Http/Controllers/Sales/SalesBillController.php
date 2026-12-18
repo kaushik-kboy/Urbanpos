@@ -851,6 +851,14 @@ class SalesBillController extends Controller
             $salesBill->delete();
         });
 
+        if (config('services.followup_sync.enabled', false) && $salesBill->customer_id) {
+            try {
+                \App\Jobs\SyncCustomerToFollowUpJob::dispatch($salesBill->customer_id, 'update');
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("FollowUp sync failed on bill delete {$salesBill->bill_number}: " . $e->getMessage());
+            }
+        }
+
         return redirect()->route('sales.sales-bills.index')->with('status', 'Sales Bill deleted and journal reversed.');
     }
 
