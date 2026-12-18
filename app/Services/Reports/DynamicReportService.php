@@ -575,6 +575,45 @@ class DynamicReportService
                     'hasBranchFilter' => true,
                 ];
 
+            case 'supplierwise-purchase-details':
+                $query = PurchaseInvoice::with(['supplier', 'branch'])
+                    ->whereDate('invoice_date', '>=', $from)
+                    ->whereDate('invoice_date', '<=', $to)
+                    ->when($branchId, fn ($q) => $q->where('branch_id', (int) $branchId))
+                    ->when($search, function ($q) use ($search) {
+                        $q->where(function ($g) use ($search) {
+                            $g->where('supplier_inv_no', 'like', "%{$search}%")
+                                ->orWhereHas('supplier', fn ($sq) => $sq->where('name', 'like', "%{$search}%"));
+                        });
+                    })
+                    ->orderBy('invoice_date', 'asc')
+                    ->orderBy('supplier_inv_no', 'asc')
+                    ->orderBy('id', 'asc');
+                $paginator = $query->paginate($this->perPage)->withQueryString();
+                $rows = $paginator->through(fn ($item) => [
+                    'cells' => [
+                        '<strong>' . e($item->supplier_inv_no ?: '-') . '</strong>',
+                        $item->invoice_date ? date('d M Y', strtotime($item->invoice_date)) : '-',
+                        e($item->supplier?->name ?: '-'),
+                        e($item->branch?->name ?: '-'),
+                        number_format($item->total_qty),
+                        '₹ ' . number_format($item->total, 2),
+                        '<span class="badge badge-success">' . e($item->status ?: 'Completed') . '</span>'
+                    ]
+                ]);
+                return [
+                    'title' => 'Supplierwise Purchase Details Report',
+                    'subtitle' => 'Supplier invoice-wise procurement details sorted in ascending order',
+                    'columns' => ['#', 'Supplier Invoice No', 'Date', 'Supplier', 'Branch', 'Total Qty', 'Total Amount', 'Status'],
+                    'column_alignments' => ['text-center', 'text-left', 'text-center', 'text-left', 'text-left', 'text-right', 'text-right', 'text-center'],
+                    'rows' => $rows,
+                    'kpis' => [
+                        ['label' => 'Total Transactions', 'value' => $paginator->total(), 'icon' => 'fas fa-shopping-bag', 'color' => 'primary'],
+                    ],
+                    'hasDateFilter' => true,
+                    'hasBranchFilter' => true,
+                ];
+
             default:
                 // General fallback for remaining purchase reports
                 $query = PurchaseInvoice::with(['supplier', 'branch'])

@@ -1529,7 +1529,7 @@ class SalesBillController extends Controller
                 if ($itemBatches->isNotEmpty()) {
                     $posBatches = $itemBatches->filter(fn ($b) => (float) ($b['remaining_qty'] ?? 0) > 0);
                     // Prioritize unexpired batch with positive stock; fallback to positive batch, then unexpired batch, then first batch
-                    $unexpiredBatches = $posBatches->filter(fn ($b) => empty($b['exp_date']) || $b['exp_date'] >= $todayDateStr);
+                    $unexpiredBatches = $posBatches->filter(fn ($b) => empty($b['exp_date']) || $b['exp_date'] >= $todayDateStr)->sortBy(fn ($b) => empty($b['exp_date']) ? '9999-12-31' : (string) $b['exp_date']);
                     $activeBatch = $unexpiredBatches->first() ?: ($posBatches->first() ?: $itemBatches->filter(fn ($b) => empty($b['exp_date']) || $b['exp_date'] >= $todayDateStr)->first() ?: $itemBatches->first());
                     if ($activeBatch) {
                         $ei[$mId] = (object) [

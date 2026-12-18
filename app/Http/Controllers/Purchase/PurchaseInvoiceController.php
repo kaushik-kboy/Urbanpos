@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Purchase;
 
+use App\Exports\GenericReportExport;
 use App\Helpers\DateHelper;
 use App\Http\Controllers\Concerns\HasSorting;
 use App\Http\Controllers\Controller;
@@ -70,6 +71,48 @@ class PurchaseInvoiceController extends Controller
             ? array_values(array_slice(array_filter(preg_split('/\s+/', $searchTerm) ?: [], fn ($t) => $t !== ''), 0, 5))
             : [];
 
+        [$query, $effectiveBranchId] = $this->buildFilteredIndexQuery($request, $searchTerm, $searchTokens);
+
+        if (strtolower((string) $request->query('export', '')) === 'xlsx') {
+            return $this->downloadIndexExcel($query);
+        }
+
+        $purchaseInvoices = $query->paginate(20)->withQueryString();
+        if ($searchTerm !== '') {
+            foreach ($purchaseInvoices as $pi) {
+                $matched = $pi->items
+                    ->map(fn ($line) => $line->item)
+                    ->filter(fn ($item) => $item && $this->itemMatchesSearch($item, $searchTerm, $searchTokens))
+                    ->unique('id')
+                    ->values();
+                $pi->setAttribute('matched_items', $matched);
+            }
+        }
+
+        $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
+        $suppliers = Supplier::where('status', true)->orderBy('name')->pluck('name', 'id');
+        $purchaseTypes = ['Local', 'Interstate'];
+
+        return view('purchase.purchase-invoices.index', compact('purchaseInvoices', 'branches', 'suppliers', 'purchaseTypes', 'effectiveBranchId'));
+    }
+
+    /**
+     * Export filtered (or all) purchase invoices to Excel (.xlsx).
+     */
+    public function export(Request $request)
+    {
+        $searchTerm = trim((string) $request->input('search', ''));
+        $searchTokens = $searchTerm !== ''
+            ? array_values(array_slice(array_filter(preg_split('/\s+/', $searchTerm) ?: [], fn ($t) => $t !== ''), 0, 5))
+            : [];
+
+        [$query] = $this->buildFilteredIndexQuery($request, $searchTerm, $searchTokens);
+
+        return $this->downloadIndexExcel($query);
+    }
+
+    private function buildFilteredIndexQuery(Request $request, string $searchTerm, array $searchTokens): array
+    {
         $relations = ['supplier', 'branch', 'purchaseOrder'];
         if ($searchTerm !== '') {
             $relations[] = 'items.item:id,item_code,ean_upc_code,name,part_number,alias';
@@ -125,14 +168,15 @@ class PurchaseInvoiceController extends Controller
 
         $rawBranch = $request->input('branch_id');
         $effectiveBranchId = 'all';
-        if ($request->has('branch_id') && ($rawBranch === 'all' || $rawBranch === '' || $rawBranch === '0')) {
-            // User explicitly selected All Branches: do not filter by branch (both branches shown)
+        if ($request->user()->branch_id && ! $request->user()->hasRole('Owner')) {
+            $effectiveBranchId = $request->user()->branch_id;
+            $query->where('branch_id', $effectiveBranchId);
+        } elseif ($request->has('branch_id') && ($rawBranch === 'all' || $rawBranch === '' || $rawBranch === '0')) {
             $effectiveBranchId = 'all';
         } elseif ($request->filled('branch_id') && is_numeric($rawBranch) && (int) $rawBranch > 0) {
             $effectiveBranchId = (int) $rawBranch;
             $query->where('branch_id', $effectiveBranchId);
         } elseif ($request->session()->get('active_branch_id') === 'all') {
-            // Global active branch is All Branches: do not filter
             $effectiveBranchId = 'all';
         } elseif ($request->session()->has('active_branch_id') && is_numeric($request->session()->get('active_branch_id')) && (int) $request->session()->get('active_branch_id') > 0) {
             $effectiveBranchId = (int) $request->session()->get('active_branch_id');
@@ -163,23 +207,55 @@ class PurchaseInvoiceController extends Controller
         ];
         $this->applySorting($query, $allowedSorts, ['grn_number' => 'desc', 'id' => 'desc']);
 
-        $purchaseInvoices = $query->paginate(20)->withQueryString();
-        if ($searchTerm !== '') {
-            foreach ($purchaseInvoices as $pi) {
-                $matched = $pi->items
-                    ->map(fn ($line) => $line->item)
-                    ->filter(fn ($item) => $item && $this->itemMatchesSearch($item, $searchTerm, $searchTokens))
-                    ->unique('id')
-                    ->values();
-                $pi->setAttribute('matched_items', $matched);
-            }
+        return [$query, $effectiveBranchId];
+    }
+
+    private function downloadIndexExcel($query)
+    {
+        @ini_set('memory_limit', '512M');
+        @ini_set('max_execution_time', '300');
+
+        $rows = [];
+        foreach ($query->cursor() as $pi) {
+            $rows[] = [
+                $pi->supplier_inv_no ?: '-',
+                $pi->invoice_number ?: '-',
+                $pi->grn_number ?: '-',
+                optional($pi->invoice_date)->format('d-m-Y') ?: '-',
+                $pi->supplier?->name ?: '-',
+                $pi->branch?->name ?: '-',
+                $pi->purchaseOrder?->po_number ?: '-',
+                $pi->purchase_type ?: '-',
+                (float) ($pi->total_qty ?? 0),
+                round((float) ($pi->total ?? 0) - (float) ($pi->total_gst ?? 0), 2),
+                round((float) ($pi->total_gst ?? 0), 2),
+                round((float) ($pi->total ?? 0), 2),
+                $pi->status ?: 'Completed',
+            ];
         }
 
-        $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
-        $suppliers = Supplier::where('status', true)->orderBy('name')->pluck('name', 'id');
-        $purchaseTypes = ['Local', 'Interstate'];
+        $headings = [
+            'Supplier Inv No.',
+            'Invoice No.',
+            'GRN No.',
+            'Invoice Date',
+            'Supplier',
+            'Branch',
+            'PO No.',
+            'Purchase Type',
+            'Total Qty',
+            'Taxable Amount',
+            'GST Tax',
+            'Total Amount',
+            'Status',
+        ];
 
-        return view('purchase.purchase-invoices.index', compact('purchaseInvoices', 'branches', 'suppliers', 'purchaseTypes', 'effectiveBranchId'));
+        $filename = 'Purchase_Invoices_' . now()->format('Y-m-d_His') . '.xlsx';
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new GenericReportExport($rows, $headings),
+            $filename
+        );
     }
 
     private function itemMatchesSearch(Item $item, string $term, array $tokens): bool
@@ -221,6 +297,7 @@ class PurchaseInvoiceController extends Controller
             $convertedItems = $sourceReceiptNote->items->map(function ($rnItem) {
                 return [
                     'item_id' => $rnItem->item_id,
+                    'batch_no' => $rnItem->batch_no,
                     'exp_date' => $rnItem->exp_date ? $rnItem->exp_date->format('Y-m-d') : null,
                     'qty' => (float) $rnItem->accepted_qty,
                     'free_qty' => 0,
@@ -313,6 +390,7 @@ class PurchaseInvoiceController extends Controller
     {
         return DB::transaction(function () use ($data) {
             $lines = $this->computeLines($data['items'], $data['header']);
+            \App\Services\Inventory\InvoiceSourceGuard::check($data['header'], $lines, false);
             $totals = $this->computeTotals($lines, $data);
 
             $this->assertSupplierInvAmountMatchesTotal($data['header'], $totals);
@@ -473,6 +551,12 @@ class PurchaseInvoiceController extends Controller
         $oldItemIds = $purchaseInvoice->items()->pluck('item_id')->filter()->unique()->toArray();
 
         DB::transaction(function () use ($data, $purchaseInvoice, $oldSupplierId, $oldTotal, $oldItemIds) {
+            $purchaseInvoice = PurchaseInvoice::lockForUpdate()->findOrFail($purchaseInvoice->id);
+            $this->financialYearGuard->assertOpenForPosting((string) $purchaseInvoice->invoice_date);
+            $purchaseInvoice->assertEditable();
+            if ($purchaseInvoice->purchase_receipt_note_id || ! empty($data['header']['purchase_receipt_note_id'])) {
+                throw ValidationException::withMessages(['purchase_receipt_note_id' => 'Cancel and reissue an invoice linked to a stock note.']);
+            }
             // Reverse the previous version's stock/ledger effect (allow temporary intermediate state while updating)
             $this->stockLedger->reverseByReference(PurchaseInvoice::class, $purchaseInvoice->id, allowTemporaryNegative: true);
 
@@ -512,6 +596,15 @@ class PurchaseInvoiceController extends Controller
         $oldValues = $purchaseInvoice->only(['invoice_number', 'invoice_date', 'supplier_id', 'branch_id', 'total', 'status']);
 
         DB::transaction(function () use ($purchaseInvoice, $oldValues) {
+            $purchaseInvoice = PurchaseInvoice::lockForUpdate()->findOrFail($purchaseInvoice->id);
+            $this->financialYearGuard->assertOpenForPosting((string) $purchaseInvoice->invoice_date);
+            if ($purchaseInvoice->purchase_receipt_note_id) {
+                $note = PurchaseReceiptNote::lockForUpdate()->findOrFail($purchaseInvoice->purchase_receipt_note_id);
+                if ((int) $note->purchase_invoice_id !== (int) $purchaseInvoice->id) {
+                    throw ValidationException::withMessages(['purchase_receipt_note_id' => 'Check the receipt link before cancellation.']);
+                }
+                $note->update(['status' => 'Received', 'purchase_invoice_id' => null]);
+            }
             $this->stockLedger->reverseByReference(PurchaseInvoice::class, $purchaseInvoice->id);
             $this->ledgerPosting->reverse(PurchaseInvoice::class, $purchaseInvoice->id);
             $this->auditLogger->log('cancel', $purchaseInvoice, $oldValues, null);
@@ -681,8 +774,7 @@ class PurchaseInvoiceController extends Controller
 
     public function itemList(Request $request)
     {
-        $defaultBranchId = session('active_branch_id') ?: (auth()->user()?->branch_id ?: (Branch::value('id') ?: 0));
-        $branchId = (int) ($request->input('branch_id') ?: $defaultBranchId);
+        $branchId = (int) $this->resolveActiveBranchId($request);
         $search = trim((string) $request->input('search', ''));
         $expiry = trim((string) $request->input('expiry', ''));
         $code = trim((string) $request->input('code', ''));
@@ -855,7 +947,8 @@ class PurchaseInvoiceController extends Controller
         // Cross-branch fallback for exp_date/pricing if not found in branch
         $noExpIds = collect($rows)->filter(fn ($r) => empty($r->exp_date))->pluck('id')->all();
         $expiryFallback = [];
-        if (! empty($noExpIds)) {
+        $canViewAllBranches = auth()->user()->branch_id === null || auth()->user()->hasRole('Owner');
+        if ($canViewAllBranches && ! empty($noExpIds)) {
             $ph = implode(',', array_fill(0, count($noExpIds), '?'));
             $isSqlite = DB::connection()->getDriverName() === 'sqlite';
             $fbCostSub = $isSqlite ? 'MAX(pi2.cost_price) AS cost_price' : "SUBSTRING_INDEX(GROUP_CONCAT(pi2.cost_price ORDER BY pi2.id DESC SEPARATOR ','), ',', 1) AS cost_price";
@@ -934,8 +1027,7 @@ class PurchaseInvoiceController extends Controller
     {
         $itemId = $request->input('item_id');
         $query = trim((string) $request->input('query', ''));
-        $defaultBranchId = session('active_branch_id') ?: (auth()->user()?->branch_id ?: (Branch::value('id') ?: 0));
-        $branchId = (int) ($request->input('branch_id') ?: $defaultBranchId);
+        $branchId = (int) $this->resolveActiveBranchId($request);
 
         $exactMatchOnly = $request->boolean('exact_match_only');
 

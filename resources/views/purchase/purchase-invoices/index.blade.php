@@ -80,6 +80,9 @@
         <div class="card-header d-flex justify-content-between align-items-center">
             <h3 class="card-title font-weight-bold mb-0"><i class="fas fa-list mr-1"></i> Purchase Invoices</h3>
             <div class="card-tools d-flex align-items-center ml-auto">
+                <a href="{{ route('purchase.purchase-invoices.export', request()->query()) }}" class="btn btn-success btn-sm mr-2" title="Download Filtered / All Purchase Invoices as Excel (.xlsx)">
+                    <i class="fas fa-file-excel mr-1"></i> Export Excel (.xlsx)
+                </a>
                 <a href="{{ route('purchase.purchase-invoices.create') }}" class="btn btn-primary btn-sm mr-2">
                     <i class="fas fa-plus"></i> Add Purchase Invoice
                 </a>

@@ -52,6 +52,21 @@
         return val === true || val === 1 || val === '1' || val === 'true';
     }
 
+    function getNearExpiryBadgeHtml(expDate) {
+        if (!expDate) return '';
+        const expStr = String(expDate).substring(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(expStr)) return '';
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const parts = expStr.split('-');
+        const exp = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        const diffDays = Math.round((exp.getTime() - today.getTime()) / 86400000);
+        if (diffDays >= 0 && diffDays <= 60) {
+            return `<span class="badge badge-warning text-dark ml-1 small font-weight-bold" title="Expires in ${diffDays} day(s) — Recommend selling first (FEFO)"><i class="fas fa-clock mr-1"></i>NEAR EXPIRY (${diffDays}d)</span>`;
+        }
+        return '';
+    }
+
     function getItemStock(item) {
         if (!item) return null;
         if (item.batch_stock !== undefined && item.batch_stock !== null && item.batch_stock !== '') {
@@ -1435,7 +1450,7 @@
                     <td class="align-middle text-center font-weight-bold text-muted">${idx + 1}</td>
                     <td class="align-middle font-weight-bold text-dark">
                         ${escapeHtml(pName)}
-                        ${isBatchExpired ? '<span class="badge badge-danger ml-1 small">EXPIRED</span>' : (isBatchOOS ? '<span class="badge badge-secondary ml-1 small">No Stock</span>' : '')}
+                        ${isBatchExpired ? '<span class="badge badge-danger ml-1 small">EXPIRED</span>' : (isBatchOOS ? '<span class="badge badge-secondary ml-1 small">No Stock</span>' : ((!isBatchExpired && !isBatchOOS) ? getNearExpiryBadgeHtml(bExpStr) : ''))}
                     </td>
                     <td class="align-middle text-center"><span class="badge badge-info px-2 py-1">${escapeHtml(bNo)}</span></td>
                     <td class="align-middle text-center font-weight-bold ${isBatchExpired ? 'text-danger' : 'text-primary'}"><i class="far fa-calendar-alt mr-1"></i> ${expDisplay}</td>
@@ -2664,7 +2679,8 @@
                         </div>
                     </td>
                     <td class="text-center small text-nowrap ${item.exp_date ? 'font-weight-bold text-dark' : 'text-muted'}" style="width: 105px; white-space: nowrap;">
-                        ${expDisplay}
+                        <div>${expDisplay}</div>
+                        ${getNearExpiryBadgeHtml(item.exp_date)}
                     </td>
                     <td class="text-center font-weight-bold text-dark pos-row-qty" data-idx="${idx}" tabindex="0" style="width: 70px; cursor: pointer;" title="Click or Tab to edit quantity">
                         ${qtyDisp}
@@ -5059,7 +5075,7 @@
                             ${it.part_number ? `<span class="badge badge-warning text-dark ml-1 font-weight-normal"><i class="fas fa-cog mr-1"></i>${escapeHtml(it.part_number)}</span>` : ''}
                             ${it.car_compatibility ? `<span class="badge badge-secondary ml-1 font-weight-normal"><i class="fas fa-car mr-1"></i>${escapeHtml(it.car_compatibility)}</span>` : ''}
                             ${it.warranty_months ? `<span class="badge badge-info ml-1 font-weight-normal"><i class="fas fa-shield-alt mr-1"></i>${it.warranty_months}M</span>` : ''}
-                            ${isExpired ? '<span class="badge badge-danger ml-1 small">EXPIRED</span>' : (isOutOfStock ? '<span class="badge badge-secondary ml-1 small">Out of Stock</span>' : '')}
+                            ${isExpired ? '<span class="badge badge-danger ml-1 small">EXPIRED</span>' : (isOutOfStock ? '<span class="badge badge-secondary ml-1 small">Out of Stock</span>' : getNearExpiryBadgeHtml(itExpStr))}
                             ${otherAvailNotice}
                         </td>
                         <td data-col-key="qty" class="align-middle text-right">${qtyBadge}${otherStocksBadges}</td>

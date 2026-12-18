@@ -222,6 +222,7 @@ Route::middleware('auth')->prefix('purchase')->name('purchase.')->group(function
     $gatedResource('purchase-orders', PurchaseOrderController::class, 'purchase-orders');
     Route::get('purchase-receipt-notes/{purchaseReceiptNote}/print', [PurchaseReceiptNoteController::class, 'print'])->name('purchase-receipt-notes.print');
     $gatedResource('purchase-receipt-notes', PurchaseReceiptNoteController::class, 'purchase-receipt-notes');
+    Route::get('purchase-invoices/export', [PurchaseInvoiceController::class, 'export'])->name('purchase-invoices.export');
     Route::get('purchase-invoices/{purchase_invoice}/print', [PurchaseInvoiceController::class, 'print'])->name('purchase-invoices.print');
     $gatedResource('purchase-invoices', PurchaseInvoiceController::class, 'purchase-invoices');
     Route::get('purchase-returns/item-list', [PurchaseReturnController::class, 'itemList'])->name('purchase-returns.item-list');
