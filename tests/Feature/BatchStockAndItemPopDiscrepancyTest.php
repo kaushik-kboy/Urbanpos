@@ -546,4 +546,146 @@ class BatchStockAndItemPopDiscrepancyTest extends TestCase
         $apiBatches = collect($response->json('batches'))->filter(fn ($b) => (float) $b['qty'] > 0);
         $this->assertGreaterThanOrEqual(2, $apiBatches->count(), 'At least 2 batches with stock > 0 must be returned to POS');
     }
+
+    public function test_timezone_shifted_exp_date_ledger_entries_match_date_batch_and_preserve_newer_purchase_stock(): void
+    {
+        $item = Item::create([
+            'name' => 'Sava Strongbeat Advance Test',
+            'item_code' => '11321-TEST',
+            'cost_price' => 535.71,
+            'sell_price' => 703.13,
+            'mrp' => 703.13,
+            'status' => true,
+        ]);
+
+        // Purchase 1: 30 units expiring 2028-07-30 @ MRP 750
+        $pi1 = PurchaseInvoice::create([
+            'invoice_number' => 'PI01/2627/009001',
+            'branch_id' => $this->branch2->id,
+            'supplier_id' => $this->supplier->id,
+            'invoice_date' => now()->subDays(60)->toDateString(),
+            'status' => 'Received',
+            'subtotal' => 15000,
+            'total' => 15000,
+        ]);
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $pi1->id,
+            'item_id' => $item->id,
+            'qty' => 30,
+            'cost_price' => 514.29,
+            'sell_price' => 750,
+            'mrp' => 750,
+            'exp_date' => '2028-07-30',
+        ]);
+
+        // Purchase 2: 12 units (10 + 2 free) expiring 2028-05-30 @ MRP 703.13
+        $pi2 = PurchaseInvoice::create([
+            'invoice_number' => 'PI01/2627/009002',
+            'branch_id' => $this->branch2->id,
+            'supplier_id' => $this->supplier->id,
+            'invoice_date' => now()->toDateString(),
+            'status' => 'Received',
+            'subtotal' => 5357.10,
+            'total' => 5624.96,
+        ]);
+        PurchaseInvoiceItem::create([
+            'purchase_invoice_id' => $pi2->id,
+            'item_id' => $item->id,
+            'qty' => 10,
+            'free_qty' => 2,
+            'cost_price' => 535.71,
+            'sell_price' => 703.13,
+            'mrp' => 703.13,
+            'exp_date' => '2028-05-30',
+        ]);
+
+        $stockLedger = app(StockLedgerService::class);
+
+        $stockLedger->post(
+            itemId: $item->id,
+            branchId: $this->branch2->id,
+            movementType: 'PURCHASE_RECEIPT',
+            qtyDelta: 30,
+            unitCost: 514.29,
+            referenceType: PurchaseInvoice::class,
+            referenceId: $pi1->id,
+            documentDate: now()->subDays(60)->toDateString(),
+            expDate: '2028-07-30',
+            batchNo: '',
+            mrp: 750,
+        );
+
+        // 16 units sold/transferred on exact 2028-07-30
+        $stockLedger->post(
+            itemId: $item->id,
+            branchId: $this->branch2->id,
+            movementType: 'SALE',
+            qtyDelta: -16,
+            unitCost: 514.29,
+            referenceType: \App\Models\SalesBill::class,
+            referenceId: 9001,
+            documentDate: now()->subDays(10)->toDateString(),
+            expDate: '2028-07-30',
+            batchNo: '30/07/2028',
+            mrp: 750,
+        );
+
+        // 10 units shifted -1 day (2028-07-29) and 4 units shifted -2 days (2028-07-28) from edited bills
+        $stockLedger->post(
+            itemId: $item->id,
+            branchId: $this->branch2->id,
+            movementType: 'SALE',
+            qtyDelta: -10,
+            unitCost: 514.29,
+            referenceType: \App\Models\SalesBill::class,
+            referenceId: 9002,
+            documentDate: now()->subDays(5)->toDateString(),
+            expDate: '2028-07-29',
+            batchNo: '30/07/2028',
+            mrp: 750,
+        );
+        $stockLedger->post(
+            itemId: $item->id,
+            branchId: $this->branch2->id,
+            movementType: 'SALE',
+            qtyDelta: -4,
+            unitCost: 514.29,
+            referenceType: \App\Models\SalesBill::class,
+            referenceId: 9003,
+            documentDate: now()->subDays(3)->toDateString(),
+            expDate: '2028-07-28',
+            batchNo: '30/07/2028',
+            mrp: 750,
+        );
+
+        // Purchase 2 receipt: +12 units for 2028-05-30
+        $stockLedger->post(
+            itemId: $item->id,
+            branchId: $this->branch2->id,
+            movementType: 'PURCHASE_RECEIPT',
+            qtyDelta: 12,
+            unitCost: 535.71,
+            referenceType: PurchaseInvoice::class,
+            referenceId: $pi2->id,
+            documentDate: now()->toDateString(),
+            expDate: '2028-05-30',
+            batchNo: '',
+            mrp: 703.13,
+        );
+
+        $batchService = app(BatchStockService::class);
+        $batches = $batchService->getItemBatches($item->id, $this->branch2->id);
+
+        $batch0730 = $batches->firstWhere('batch_no', '30/07/2028');
+        $batch0530 = $batches->firstWhere('batch_no', '30/05/2028');
+
+        $this->assertNotNull($batch0730);
+        $this->assertNotNull($batch0530);
+        $this->assertEquals(0.0, (float) $batch0730['remaining_qty'], '30/07/2028 batch must be 0 after matching shifted ledger dates');
+        $this->assertEquals(12.0, (float) $batch0530['remaining_qty'], '30/05/2028 batch must retain full 12 units');
+
+        // Verify SalesBillItem exp_date serializes as Y-m-d without UTC -1 day shift
+        $billItem = new \App\Models\SalesBillItem(['exp_date' => '2028-07-30']);
+        $this->assertSame('2028-07-30', $billItem->toArray()['exp_date']);
+    }
 }

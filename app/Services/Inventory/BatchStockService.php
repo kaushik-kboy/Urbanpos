@@ -72,15 +72,32 @@ class BatchStockService
             $expStr = $lr->exp_date_val ? trim((string) $lr->exp_date_val) : '';
             $mrpVal = isset($lr->mrp_val) ? (float) $lr->mrp_val : 0.0;
 
-            // If bNo is just a formatted date matching expStr (e.g. '30/05/2031' or '2031-05-30' or 'DEFAULT'), treat as unbatched expiry movement
-            if ($bNo !== '' && $expStr !== '') {
-                $expDmy = '';
-                try {
-                    $expDmy = Carbon::parse($expStr)->format('d/m/Y');
-                } catch (\Throwable) {
-                }
-                if ($bNo === $expStr || $bNo === $expDmy || strcasecmp($bNo, 'DEFAULT') === 0) {
+            // If bNo is just a formatted date matching expStr (e.g. '30/05/2031' or '2031-05-30' or 'DEFAULT'), treat as unbatched expiry movement.
+            // Also normalize 1-2 day UTC timezone drift on exp_date when bNo itself is a dd/mm/yyyy or yyyy-mm-dd expiry label.
+            if ($bNo !== '') {
+                if (strcasecmp($bNo, 'DEFAULT') === 0) {
                     $bNo = '';
+                } elseif ($expStr !== '') {
+                    try {
+                        $expCarbon = Carbon::parse($expStr)->startOfDay();
+                        $expDmy = $expCarbon->format('d/m/Y');
+                        if ($bNo === $expStr || $bNo === $expDmy) {
+                            $bNo = '';
+                        } elseif (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $bNo)) {
+                            $bNoCarbon = Carbon::createFromFormat('d/m/Y', $bNo)->startOfDay();
+                            if (abs($bNoCarbon->diffInDays($expCarbon)) <= 2) {
+                                $expStr = $bNoCarbon->format('Y-m-d');
+                                $bNo = '';
+                            }
+                        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $bNo)) {
+                            $bNoCarbon = Carbon::createFromFormat('Y-m-d', $bNo)->startOfDay();
+                            if (abs($bNoCarbon->diffInDays($expCarbon)) <= 2) {
+                                $expStr = $bNoCarbon->format('Y-m-d');
+                                $bNo = '';
+                            }
+                        }
+                    } catch (\Throwable) {
+                    }
                 }
             }
 

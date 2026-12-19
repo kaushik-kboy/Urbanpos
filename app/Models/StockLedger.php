@@ -19,7 +19,7 @@ class StockLedger extends Model
     ];
 
     protected $casts = [
-        'exp_date' => 'date',
+        'exp_date' => 'date:Y-m-d',
         'mrp' => 'decimal:2',
         'qty_in' => 'decimal:3',
         'qty_out' => 'decimal:3',
