@@ -51,6 +51,7 @@ use App\Http\Controllers\Sales\SalesOrderController;
 use App\Http\Controllers\Sales\SalesQuotationController;
 use App\Http\Controllers\Sales\SalesDeliveryNoteController;
 use App\Http\Controllers\Sales\SalesReturnController;
+use App\Http\Controllers\Reports\NonMovingStockReportController;
 use App\Http\Controllers\Reports\ReportController;
 use App\Http\Controllers\Finance\BillSettlementController;
 use App\Http\Controllers\Finance\LedgerController;
@@ -523,6 +524,7 @@ Route::middleware('auth')->prefix('reports')->name('reports.')->group(function (
     Route::get('purchase-detail', [ReportController::class, 'purchaseDetail'])->name('purchase-detail');
     Route::get('purchase-detail/export', [ReportController::class, 'exportPurchaseDetail'])->name('purchase-detail.export');
     Route::get('current-stock', [ReportController::class, 'currentStock'])->name('current-stock');
+    Route::get('non-moving-stock', [NonMovingStockReportController::class, 'index'])->name('non-moving-stock');
     Route::get('sales-return-summary', [ReportController::class, 'salesReturnSummary'])->name('sales-return-summary');
     Route::get('customer-master', [ReportController::class, 'customerMaster'])->name('customer-master');
     Route::get('customer-pet-details', [ReportController::class, 'customerPetDetails'])->name('customer-pet-details');

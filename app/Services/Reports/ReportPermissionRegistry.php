@@ -893,6 +893,14 @@ class ReportPermissionRegistry
                 'url' => 'reports/current-stock',
                 'has_export' => true,
             ],
+            'non-moving-stock' => [
+                'label' => 'Non-Moving Stock Report',
+                'perm_key' => 'reports-non-moving-stock',
+                'parent_perm' => 'reports-inventory',
+                'category' => 'Inventory',
+                'url' => 'reports/non-moving-stock',
+                'has_export' => true,
+            ],
             'categorywise-datewise-stock' => [
                 'label' => 'Categorywise Datewise Stock Report',
                 'perm_key' => 'reports-categorywise-datewise-stock',
@@ -1663,6 +1671,10 @@ class ReportPermissionRegistry
                 ],
                 'reports-current-stock' => [
                     'label' => 'Current Stock Branchwise',
+                    'actions' => ['view' => 'View', 'export' => 'Export']
+                ],
+                'reports-non-moving-stock' => [
+                    'label' => 'Non-Moving Stock Report',
                     'actions' => ['view' => 'View', 'export' => 'Export']
                 ],
                 'reports-categorywise-datewise-stock' => [

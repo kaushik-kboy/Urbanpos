@@ -168,6 +168,10 @@
                                 <span class="badge badge-info badge-pill"><i class="fas fa-arrow-right"></i></span>
                             </li>
                             <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <a href="{{ route('reports.non-moving-stock') }}" class="font-weight-bold text-dark"><i class="fas fa-hourglass-half text-warning mr-1"></i> Non-Moving Stock Report</a>
+                                <span class="badge badge-info badge-pill"><i class="fas fa-arrow-right"></i></span>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
                                 <a href="{{ route('reports.stock-transfer-summary') }}" class="font-weight-bold text-dark">Stock Transfer Summary</a>
                                 <span class="badge badge-info badge-pill"><i class="fas fa-arrow-right"></i></span>
                             </li>
