@@ -61,7 +61,7 @@
             "@php vendor/bin/phpunit tests/Feature/QaSystemCertificationTest.php"
         ],
         "test-pos": [
-            "@php vendor/bin/phpunit tests/Feature/CorePosRegressionTest.php tests/Feature/PurchaseOrderSaveRegressionTest.php tests/Feature/SupplierDynamicValidationRegressionTest.php tests/Feature/PurchaseReturnItemFilterTest.php tests/Feature/FormValidationsSmokeTest.php tests/Feature/StrictNegativeStockPreventionTest.php tests/Feature/StockUpdateApprovalAndFormValidationsLevelTest.php tests/Feature/FormLayoutCustomizerTest.php tests/Feature/SmartAnalyticsReportTest.php tests/Feature/AnalyticsBuilderReportTest.php tests/Feature/SalesBillNegativeStockAndRetentionTest.php tests/Feature/GlobalActiveBranchEnforcementTest.php"
+            "@php vendor/bin/phpunit tests/Feature/CorePosRegressionTest.php tests/Feature/PurchaseOrderSaveRegressionTest.php tests/Feature/SupplierDynamicValidationRegressionTest.php tests/Feature/PurchaseReturnItemFilterTest.php tests/Feature/FormValidationsSmokeTest.php tests/Feature/StrictNegativeStockPreventionTest.php tests/Feature/StockUpdateApprovalAndFormValidationsLevelTest.php tests/Feature/FormLayoutCustomizerTest.php tests/Feature/SmartAnalyticsReportTest.php tests/Feature/AnalyticsBuilderReportTest.php tests/Feature/SalesBillNegativeStockAndRetentionTest.php tests/Feature/GlobalActiveBranchEnforcementTest.php tests/Feature/ModelDateCastGuardTest.php"
         ],
         "setup-hooks": [
             "git config core.hooksPath .githooks"
