@@ -16,7 +16,7 @@ class StockUpdateItem extends Model
     ];
 
     protected $casts = [
-        'exp_date' => 'date',
+        'exp_date' => 'date:Y-m-d',
     ];
 
     public function stockUpdate(): BelongsTo

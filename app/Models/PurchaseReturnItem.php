@@ -29,7 +29,7 @@ class PurchaseReturnItem extends Model
     ];
 
     protected $casts = [
-        'exp_date' => 'date',
+        'exp_date' => 'date:Y-m-d',
         'qty' => 'float',
         'cost_price' => 'float',
         'disc_percent' => 'float',

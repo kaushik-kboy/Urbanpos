@@ -25,7 +25,7 @@ class SalesDeliveryNoteItem extends Model
     ];
 
     protected $casts = [
-        'exp_date' => 'date',
+        'exp_date' => 'date:Y-m-d',
         'ordered_qty' => 'decimal:3',
         'dispatched_qty' => 'decimal:3',
         'unit_price' => 'decimal:4',

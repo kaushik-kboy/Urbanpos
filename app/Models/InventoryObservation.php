@@ -41,7 +41,7 @@ class InventoryObservation extends Model
             'type' => 'string',
             'status' => 'string',
             'batch_correction_applied' => 'boolean',
-            'exp_date_observed' => 'date',
+            'exp_date_observed' => 'date:Y-m-d',
             'physical_qty' => 'decimal:3',
             'system_qty_snapshot' => 'decimal:3',
             'approved_qty' => 'decimal:3',

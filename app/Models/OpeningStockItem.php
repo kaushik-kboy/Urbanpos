@@ -18,7 +18,7 @@ class OpeningStockItem extends Model
     ];
 
     protected $casts = [
-        'exp_date' => 'date',
+        'exp_date' => 'date:Y-m-d',
         'qty' => 'decimal:3',
         'cost_price' => 'decimal:2',
         'sell_price' => 'decimal:2',
