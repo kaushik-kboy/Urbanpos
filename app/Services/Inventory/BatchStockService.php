@@ -85,13 +85,13 @@ class BatchStockService
                             $bNo = '';
                         } elseif (preg_match('/^\d{2}\/\d{2}\/\d{4}$/', $bNo)) {
                             $bNoCarbon = Carbon::createFromFormat('d/m/Y', $bNo)->startOfDay();
-                            if (abs($bNoCarbon->diffInDays($expCarbon)) <= 2) {
+                            if (abs($bNoCarbon->diffInDays($expCarbon)) <= 7) {
                                 $expStr = $bNoCarbon->format('Y-m-d');
                                 $bNo = '';
                             }
                         } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $bNo)) {
                             $bNoCarbon = Carbon::createFromFormat('Y-m-d', $bNo)->startOfDay();
-                            if (abs($bNoCarbon->diffInDays($expCarbon)) <= 2) {
+                            if (abs($bNoCarbon->diffInDays($expCarbon)) <= 7) {
                                 $expStr = $bNoCarbon->format('Y-m-d');
                                 $bNo = '';
                             }
