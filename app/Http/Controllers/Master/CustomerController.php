@@ -325,13 +325,7 @@ class CustomerController extends Controller
             $customer->syncCustomFields($request->input('custom_fields', []));
         }
 
-        if (config('services.followup_sync.enabled', false)) {
-            \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $customer->status ? 'update' : 'delete');
-        }
-
-        if (config('services.followup_sync.enabled', false)) {
-            \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $customer->status ? 'update' : 'delete');
-        }
+        $this->syncCustomerToFollowUpNow($customer);
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -427,9 +421,7 @@ class CustomerController extends Controller
                 ]);
         }
 
-        if (config('services.followup_sync.enabled', false)) {
-            \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $customer->status ? 'update' : 'delete');
-        }
+        $this->syncCustomerToFollowUpNow($customer);
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -455,6 +447,29 @@ class CustomerController extends Controller
     public function destroy(Customer $customer)
     {
         return redirect()->route('master.customers.index')->with('error', 'Master records cannot be deleted. You can set status to Inactive instead.');
+    }
+
+    private function syncCustomerToFollowUpNow(Customer $customer): void
+    {
+        if (! config('services.followup_sync.enabled', false)) {
+            return;
+        }
+
+        $action = $customer->status ? 'update' : 'delete';
+
+        try {
+            \App\Jobs\SyncCustomerToFollowUpJob::dispatchSync($customer->id, $action);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning(
+                "Immediate POS-to-CRM sync failed for customer #{$customer->id}; queueing retry: " . $e->getMessage()
+            );
+
+            try {
+                \App\Jobs\SyncCustomerToFollowUpJob::dispatch($customer->id, $action);
+            } catch (\Throwable) {
+                // Never block POS Customer Master save on secondary CRM sync failure.
+            }
+        }
     }
 
     /**

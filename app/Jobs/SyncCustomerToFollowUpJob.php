@@ -127,7 +127,7 @@ class SyncCustomerToFollowUpJob implements ShouldQueue
         ];
 
         try {
-            $response = Http::withToken($token)->timeout(8)->post($url, $payload);
+            $response = Http::withToken($token)->timeout(4)->post($url, $payload);
 
             if ($response->successful()) {
                 Log::info("SyncCustomerToFollowUpJob: Synced customer #{$customer->id} ({$this->action}) to Follow-up CRM.");
