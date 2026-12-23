@@ -670,6 +670,28 @@ class StockBatchPurchaseSourceTest extends TestCase
         $this->assertEquals(1.0, (float) $oldBatch['remaining_qty'], 'Older closing_stock batch absorbs the 12-unit historical excess');
     }
 
+    /**
+     * TEST 15: Blank batch_no on a purchase line with exp_date auto-generates "{d/m/Y}-{INV_PREFIX}-{INV_SEQ}".
+     */
+    public function test_blank_batch_no_with_expiry_auto_generates_date_plus_invoice_tag(): void
+    {
+        $controller = app(\App\Http\Controllers\Purchase\PurchaseInvoiceController::class);
+        $method = new \ReflectionMethod($controller, 'populateDefaultBatchNumbers');
+        $method->setAccessible(true);
+
+        $lines = [
+            ['item_id' => 1, 'batch_no' => null, 'exp_date' => '2028-01-30'],
+            ['item_id' => 2, 'batch_no' => 'SUP-99', 'exp_date' => '2028-01-30'],
+            ['item_id' => 3, 'batch_no' => null, 'exp_date' => null],
+        ];
+
+        $result = $method->invoke($controller, $lines, 'PI02/2627/000140');
+
+        $this->assertSame('30/01/2028-PI02-000140', $result[0]['batch_no']);
+        $this->assertSame('SUP-99', $result[1]['batch_no']);
+        $this->assertNull($result[2]['batch_no']);
+    }
+
     protected function postPurchaseWithPrices($item, $invNo, $batchNo, $expDate, $cost, $mrp, $sell, $qty): void
     {
         $supplier = \App\Models\Supplier::firstOrCreate(
