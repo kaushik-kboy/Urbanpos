@@ -406,9 +406,11 @@ class PurchaseInvoiceController extends Controller
             }
 
             $supplierGstin = Supplier::where('id', $data['header']['supplier_id'])->value('gst_no');
+            $invoiceNumber = $this->nextNumber($data['header']['branch_id'] ?? null, $data['header']['invoice_date'] ?? null);
+            $lines = $this->populateDefaultBatchNumbers($lines, $invoiceNumber);
 
             $purchaseInvoice = PurchaseInvoice::create(array_merge($data['header'], $totals, [
-                'invoice_number' => $this->nextNumber($data['header']['branch_id'] ?? null, $data['header']['invoice_date'] ?? null),
+                'invoice_number' => $invoiceNumber,
                 'supplier_gstin' => $supplierGstin ?: null,
             ]));
 
@@ -562,6 +564,7 @@ class PurchaseInvoiceController extends Controller
 
             $purchaseInvoice->loadMissing('items');
             $lines = $this->computeLines($data['items'], $data['header'], $purchaseInvoice);
+            $lines = $this->populateDefaultBatchNumbers($lines, (string) $purchaseInvoice->invoice_number);
             $totals = $this->computeTotals($lines, $data);
 
             $this->assertSupplierInvAmountMatchesTotal($data['header'], $totals);
@@ -1282,6 +1285,28 @@ class PurchaseInvoiceController extends Controller
                 'net_amount' => $tax['net_amount'],
             ];
         })->all();
+    }
+
+    /**
+     * When batch_no is left blank on a line with an expiry date, generate a deterministic
+     * batch label in "{dd/mm/yyyy}-{INV_PREFIX}-{INV_SEQ}" format (e.g. "30/01/2028-PI02-000140").
+     */
+    private function populateDefaultBatchNumbers(array $lines, string $invoiceNumber): array
+    {
+        $cleanInv = trim($invoiceNumber);
+        $parts = explode('/', $cleanInv);
+        $invTag = count($parts) >= 3
+            ? ($parts[0].'-'.$parts[count($parts) - 1])
+            : str_replace('/', '-', $cleanInv);
+
+        return array_map(function (array $line) use ($invTag) {
+            if (empty($line['batch_no']) && ! empty($line['exp_date'])) {
+                $expDmy = Carbon::parse($line['exp_date'])->format('d/m/Y');
+                $line['batch_no'] = "{$expDmy}-{$invTag}";
+            }
+
+            return $line;
+        }, $lines);
     }
 
     private function computeTotals(array $lines, array $data): array
