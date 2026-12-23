@@ -42,7 +42,7 @@ class BatchStockService
         if ($hasMrp) {
             $selectCols .= ', COALESCE(ROUND(mrp, 2), 0) as mrp_val';
         }
-        $selectCols .= ', SUM(qty_in) - SUM(qty_out) as remaining_qty, SUM(qty_in) as total_in';
+        $selectCols .= ", SUM(qty_in) - SUM(qty_out) as remaining_qty, SUM(qty_in) as total_in, MIN(CASE WHEN movement_type IN ('PURCHASE_RECEIPT', 'TRANSFER_IN', 'OPENING_STOCK') AND qty_in > 0 THEN id END) as min_inward_id, MIN(CASE WHEN movement_type IN ('PURCHASE_RECEIPT', 'TRANSFER_IN', 'OPENING_STOCK') AND qty_in > 0 THEN DATE(document_date) END) as min_inward_date, MAX(CASE WHEN qty_out > 0 THEN id END) as max_out_id, MAX(CASE WHEN qty_out > 0 THEN DATE(document_date) END) as max_out_date";
 
         $groupByCols = ['b_no', DB::raw('DATE(exp_date)')];
         if ($hasMrp) {
@@ -64,13 +64,42 @@ class BatchStockService
 
         $ledgerRows = $ledgerQuery->selectRaw($selectCols)
             ->groupBy($groupByCols)
-            ->get();
+            ->get()
+            ->sortByDesc(fn ($r) => (float) $r->total_in)
+            ->values();
 
         $ledgerBatchMap = [];
         foreach ($ledgerRows as $lr) {
             $bNo = $lr->b_no ? trim($lr->b_no) : ($lr->batch_no ? trim($lr->batch_no) : '');
             $expStr = $lr->exp_date_val ? trim((string) $lr->exp_date_val) : '';
             $mrpVal = isset($lr->mrp_val) ? (float) $lr->mrp_val : 0.0;
+            $lrRemaining = (float) $lr->remaining_qty;
+            $lrTotalIn = (float) $lr->total_in;
+
+            // Exclude pre-inward orphan outward ledger entries (e.g. legacy sales posted before the first PURCHASE_RECEIPT
+            // of this batch/expiry) so historical debt does not eat into a newly purchased batch's remaining_qty.
+            if (! empty($lr->min_inward_id) && ! empty($lr->min_inward_date) && $lrRemaining < $lrTotalIn) {
+                $preOutQ = StockLedger::where('item_id', $itemId)
+                    ->where('branch_id', $branchId)
+                    ->where('id', '<', (int) $lr->min_inward_id)
+                    ->whereDate('document_date', '<', (string) $lr->min_inward_date)
+                    ->where('qty_out', '>', 0)
+                    ->whereRaw("COALESCE(NULLIF(TRIM(batch_no), ''), '') = ?", [$lr->b_no ?? '']);
+
+                if ($lr->exp_date_val) {
+                    $preOutQ->whereDate('exp_date', (string) $lr->exp_date_val);
+                } else {
+                    $preOutQ->whereNull('exp_date');
+                }
+                if ($hasMrp) {
+                    $preOutQ->whereRaw('COALESCE(ROUND(mrp, 2), 0) = ?', [round($mrpVal, 2)]);
+                }
+
+                $orphanOut = (float) $preOutQ->sum('qty_out');
+                if ($orphanOut > 0) {
+                    $lrRemaining += $orphanOut;
+                }
+            }
 
             // If bNo is just a formatted date matching expStr (e.g. '30/05/2031' or '2031-05-30' or 'DEFAULT'), treat as unbatched expiry movement.
             // Also normalize 1-2 day UTC timezone drift on exp_date when bNo itself is a dd/mm/yyyy or yyyy-mm-dd expiry label.
@@ -104,34 +133,53 @@ class BatchStockService
             $baseKey = $bNo !== '' ? $bNo : ($expStr !== '' ? $expStr : 'DEFAULT');
             $exactKey = $mrpVal > 0 ? ($baseKey.'|'.round($mrpVal, 2)) : null;
 
+            $isPreInwardOrphan = function (?array $bucket) use ($lr): bool {
+                if (! $bucket || ! empty($lr->min_inward_id)) {
+                    return false;
+                }
+                if (empty($bucket['min_inward_id']) || empty($bucket['min_inward_date'])) {
+                    return false;
+                }
+                if (empty($lr->max_out_id) || empty($lr->max_out_date)) {
+                    return false;
+                }
+
+                return (int) $lr->max_out_id < (int) $bucket['min_inward_id']
+                    && (string) $lr->max_out_date < (string) $bucket['min_inward_date'];
+            };
+
             if ($exactKey !== null) {
                 if (! isset($ledgerBatchMap[$exactKey])) {
                     $ledgerBatchMap[$exactKey] = [
-                        'remaining' => (float) $lr->remaining_qty,
-                        'total_in' => (float) $lr->total_in,
+                        'remaining' => $lrRemaining,
+                        'total_in' => $lrTotalIn,
                         'exp_date' => $expStr,
                         'batch_no' => $bNo,
                         'mrp' => $mrpVal,
                         'assigned' => 0.0,
+                        'min_inward_id' => $lr->min_inward_id ? (int) $lr->min_inward_id : null,
+                        'min_inward_date' => $lr->min_inward_date ? (string) $lr->min_inward_date : null,
                     ];
-                } else {
-                    $ledgerBatchMap[$exactKey]['remaining'] += (float) $lr->remaining_qty;
-                    $ledgerBatchMap[$exactKey]['total_in'] += (float) $lr->total_in;
+                } elseif (! $isPreInwardOrphan($ledgerBatchMap[$exactKey])) {
+                    $ledgerBatchMap[$exactKey]['remaining'] += $lrRemaining;
+                    $ledgerBatchMap[$exactKey]['total_in'] += $lrTotalIn;
                 }
             }
 
             if (! isset($ledgerBatchMap[$baseKey])) {
                 $ledgerBatchMap[$baseKey] = [
-                    'remaining' => (float) $lr->remaining_qty,
-                    'total_in' => (float) $lr->total_in,
+                    'remaining' => $lrRemaining,
+                    'total_in' => $lrTotalIn,
                     'exp_date' => $expStr,
                     'batch_no' => $bNo,
                     'mrp' => 0.0,
                     'assigned' => 0.0,
+                    'min_inward_id' => $lr->min_inward_id ? (int) $lr->min_inward_id : null,
+                    'min_inward_date' => $lr->min_inward_date ? (string) $lr->min_inward_date : null,
                 ];
-            } else {
-                $ledgerBatchMap[$baseKey]['remaining'] += (float) $lr->remaining_qty;
-                $ledgerBatchMap[$baseKey]['total_in'] += (float) $lr->total_in;
+            } elseif (! $isPreInwardOrphan($ledgerBatchMap[$baseKey])) {
+                $ledgerBatchMap[$baseKey]['remaining'] += $lrRemaining;
+                $ledgerBatchMap[$baseKey]['total_in'] += $lrTotalIn;
             }
         }
 
@@ -527,18 +575,32 @@ class BatchStockService
             $exactExp = ($raw === '' && $exp !== '' && $mrp > 0) ? ($exp.'|'.round($mrp, 2)) : null;
             $exactBNo = ($bNo !== '' && $mrp > 0) ? ($bNo.'|'.round($mrp, 2)) : null;
 
+            $isValidMatch = function (string $candKey) use ($ledgerBatchMap, $bData): bool {
+                if (! isset($ledgerBatchMap[$candKey])) {
+                    return false;
+                }
+                if (($bData['source'] ?? '') !== 'closing_stock' && ($ledgerBatchMap[$candKey]['total_in'] ?? 0) <= 0.0001) {
+                    $base = $ledgerBatchMap[$candKey]['batch_no'] ?: ($ledgerBatchMap[$candKey]['exp_date'] ?: 'DEFAULT');
+                    if ($base !== $candKey && isset($ledgerBatchMap[$base]) && ($ledgerBatchMap[$base]['total_in'] ?? 0) > 0.0001) {
+                        return false;
+                    }
+                }
+
+                return true;
+            };
+
             $matchedKey = null;
-            if ($exactRaw !== null && isset($ledgerBatchMap[$exactRaw])) {
+            if ($exactRaw !== null && $isValidMatch($exactRaw)) {
                 $matchedKey = $exactRaw;
-            } elseif ($exactExp !== null && isset($ledgerBatchMap[$exactExp])) {
+            } elseif ($exactExp !== null && $isValidMatch($exactExp)) {
                 $matchedKey = $exactExp;
-            } elseif ($exactBNo !== null && isset($ledgerBatchMap[$exactBNo])) {
+            } elseif ($exactBNo !== null && $isValidMatch($exactBNo)) {
                 $matchedKey = $exactBNo;
-            } elseif ($raw !== '' && isset($ledgerBatchMap[$raw])) {
+            } elseif ($raw !== '' && $isValidMatch($raw)) {
                 $matchedKey = $raw;
-            } elseif ($bNo !== '' && isset($ledgerBatchMap[$bNo])) {
+            } elseif ($bNo !== '' && $isValidMatch($bNo)) {
                 $matchedKey = $bNo;
-            } elseif ($raw === '' && $exp !== '' && isset($ledgerBatchMap[$exp])) {
+            } elseif ($raw === '' && $exp !== '' && $isValidMatch($exp)) {
                 $matchedKey = $exp;
             }
 

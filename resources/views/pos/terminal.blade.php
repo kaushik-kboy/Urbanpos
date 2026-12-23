@@ -1282,7 +1282,7 @@
 
 <!-- POS Multiple Batches Selection Modal -->
 <div class="modal fade" id="pos-batch-modal" tabindex="-1" role="dialog" aria-labelledby="posBatchModalLabel" aria-hidden="true" data-backdrop="static">
-    <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-dialog modal-lg" role="document" style="max-width: 920px;">
         <div class="modal-content shadow-lg border-0" style="border-radius: 12px; overflow: hidden;">
             <div class="modal-header bg-primary text-white py-2 px-3 align-items-center">
                 <h5 class="modal-title font-weight-bold mb-0" id="posBatchModalLabel" style="font-size: 1.1rem;">

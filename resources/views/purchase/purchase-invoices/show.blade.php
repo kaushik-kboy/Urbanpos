@@ -87,6 +87,7 @@
                             <th class="text-center" style="width: 40px;">#</th>
                             <th>Code</th>
                             <th>Description</th>
+                            <th class="text-center">Batch No</th>
                             <th class="text-center">Exp Date</th>
                             <th class="text-right">Qty</th>
                             <th class="text-right">Free</th>
@@ -114,6 +115,7 @@
                                 <td class="font-weight-bold">
                                     {{ $line->item?->name }}
                                 </td>
+                                <td class="text-center">{{ $line->batch_no ?: '—' }}</td>
                                 <td class="text-center">{{ optional($line->exp_date)->format('d-m-Y') ?: '—' }}</td>
                                 <td class="text-right font-weight-bold text-primary">{{ number_format($line->qty, 0) }}</td>
                                 <td class="text-right">{{ $line->free_qty > 0 ? number_format($line->free_qty, 0) : '—' }}</td>
@@ -135,6 +137,7 @@
                                     <div class="text-muted small font-weight-normal mt-1"><i class="fas fa-check-circle text-success mr-1"></i>Ledger &amp; supplier balance reconciled.</div>
                                 </td>
                                 <td class="text-center">—</td>
+                                <td class="text-center">—</td>
                                 <td class="text-right font-weight-bold text-primary">{{ number_format($purchaseInvoice->total_qty ?: 1, 0) }}</td>
                                 <td class="text-right">—</td>
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total_taxable ?: ($purchaseInvoice->total - $purchaseInvoice->total_gst), 2) }}</td>
@@ -149,11 +152,15 @@
                         @endforelse
                     </tbody>
                     <tfoot class="bg-light font-weight-bold">
+                        @php
+                            $totalUnitsSum = (float) ($purchaseInvoice->items->sum(fn($i) => (float)$i->qty + (float)$i->free_qty) ?: ($purchaseInvoice->total_qty ?? 0));
+                            $totalDiscSum = (float) ($purchaseInvoice->items->sum('disc_amount') ?: ($purchaseInvoice->disc_amount ?? 0));
+                        @endphp
                         <tr>
-                            <td colspan="4" class="text-right">Totals:</td>
-                            <td class="text-right text-primary">{{ number_format($purchaseInvoice->items->sum(fn($i) => (float)$i->qty + (float)$i->free_qty) ?: ($purchaseInvoice->total_qty ?? 0), 3) }}</td>
+                            <td colspan="5" class="text-right">Totals:</td>
+                            <td class="text-right text-primary">{{ fmod($totalUnitsSum, 1) == 0.0 ? number_format($totalUnitsSum, 0) : rtrim(rtrim(number_format($totalUnitsSum, 3), '0'), '.') }}</td>
                             <td colspan="5"></td>
-                            <td class="text-right text-danger">₹{{ number_format($purchaseInvoice->items->sum('disc_amount') ?: ($purchaseInvoice->disc_amount ?? 0), 2) }}</td>
+                            <td class="text-right {{ $totalDiscSum > 0 ? 'text-danger' : 'text-muted' }}">{{ $totalDiscSum > 0 ? '₹' . number_format($totalDiscSum, 2) : '—' }}</td>
                             <td></td>
                             <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst, 2) }}</td>
                             <td class="text-right text-success">₹{{ number_format($purchaseInvoice->items->sum('net_amount') ?: ($purchaseInvoice->total ?? 0), 2) }}</td>

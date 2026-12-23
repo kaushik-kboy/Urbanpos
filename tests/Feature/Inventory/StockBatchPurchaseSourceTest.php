@@ -215,6 +215,7 @@ class StockBatchPurchaseSourceTest extends TestCase
 
         // Sell 3 units from B001
         $res = $this->post(route('sales.sales-bills.store'), [
+            'posting_key' => (string) \Illuminate\Support\Str::uuid(),
             'branch_id' => $this->branch->id,
             'customer_id' => $this->customer->id,
             'bill_date' => now()->format('Y-m-d H:i:s'),
@@ -296,6 +297,7 @@ class StockBatchPurchaseSourceTest extends TestCase
 
         // Sell 5 units of B001
         $resBill = $this->post(route('sales.sales-bills.store'), [
+            'posting_key' => (string) \Illuminate\Support\Str::uuid(),
             'branch_id' => $this->branch->id,
             'customer_id' => $this->customer->id,
             'bill_date' => now()->format('Y-m-d H:i:s'),
@@ -502,6 +504,7 @@ class StockBatchPurchaseSourceTest extends TestCase
 
         // Sell 10 units from BATCH-1 (so BATCH-1 stock becomes 0)
         $this->post(route('sales.sales-bills.store'), [
+            'posting_key' => (string) \Illuminate\Support\Str::uuid(),
             'branch_id' => $this->branch->id,
             'customer_id' => $this->customer->id,
             'bill_date' => now()->format('Y-m-d H:i:s'),
@@ -578,6 +581,95 @@ class StockBatchPurchaseSourceTest extends TestCase
         $this->assertEquals(6.0, (float) $batch1300['remaining_qty']);
     }
 
+    /**
+     * TEST 14: Pre-purchase orphan outward ledger entries (e.g. legacy sales recorded before
+     * any PURCHASE_RECEIPT existed for an expiry date) must NOT subtract from a newly purchased
+     * batch of that expiry date.
+     */
+    public function test_pre_purchase_orphan_outward_ledger_does_not_eat_newer_purchase_batch(): void
+    {
+        $item = Item::create([
+            'name' => 'Dog Bone 3 inch',
+            'item_code' => '11088',
+            'status' => 1,
+            'cost_price' => 46.61,
+            'sell_price' => 110.0,
+            'mrp' => 110.0,
+        ]);
+
+        // Legacy closing stock: 25 units on S11088-7371 (2027-12-12)
+        \Illuminate\Support\Facades\DB::table('closing_stocks')->insert([
+            'branch_id' => $this->branch->id,
+            'item_id' => $item->id,
+            'item_code' => '11088',
+            'item_name' => $item->name,
+            'batch_no' => 'S11088-7371',
+            'expiry_date' => '2027-12-12',
+            'net_cost' => 46.61,
+            'mrp' => 110.0,
+            'closing_stock' => 25.0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // 12 units sold from S11088-7371 and 12 orphan units sold with exp_date 2028-01-30 before any purchase
+        \App\Models\StockLedger::create([
+            'item_id' => $item->id,
+            'branch_id' => $this->branch->id,
+            'movement_type' => 'SALE',
+            'document_date' => '2026-10-16',
+            'posted_at' => '2026-10-16 10:00:00',
+            'batch_no' => 'S11088-7371',
+            'exp_date' => '2027-12-12',
+            'qty_in' => 0,
+            'qty_out' => 12,
+            'unit_cost' => 46.61,
+            'mrp' => 110.0,
+            'running_balance_qty' => 13,
+            'reference_type' => 'SalesBill',
+            'reference_id' => 23504,
+        ]);
+
+        \App\Models\StockLedger::create([
+            'item_id' => $item->id,
+            'branch_id' => $this->branch->id,
+            'movement_type' => 'SALE',
+            'document_date' => '2026-10-30',
+            'posted_at' => '2026-10-30 13:45:00',
+            'batch_no' => '2028-01-30',
+            'exp_date' => '2028-01-30',
+            'qty_in' => 0,
+            'qty_out' => 12,
+            'unit_cost' => 46.61,
+            'mrp' => 110.0,
+            'running_balance_qty' => 1,
+            'reference_type' => 'SalesBill',
+            'reference_id' => 24776,
+        ]);
+
+        \App\Models\ItemStock::create([
+            'item_id' => $item->id,
+            'branch_id' => $this->branch->id,
+            'quantity' => 1.0,
+            'cost_price' => 46.61,
+            'sell_price' => 110.0,
+            'mrp' => 110.0,
+        ]);
+
+        // Today: new purchase of 50 units with exp_date 2028-01-30 and blank batch_no
+        $this->postPurchaseWithPrices($item, 'PI02/2627/000140', null, '2028-01-30', 46.61, 110.0, 110.0, 50.0);
+
+        $batches = $this->batchService->getItemBatches($item->id, $this->branch->id);
+
+        $oldBatch = $batches->first(fn ($b) => $b['batch_no'] === 'S11088-7371');
+        $newBatch = $batches->first(fn ($b) => ($b['exp_date'] ?? '') === '2028-01-30');
+
+        $this->assertNotNull($oldBatch);
+        $this->assertNotNull($newBatch);
+        $this->assertEquals(50.0, (float) $newBatch['remaining_qty'], 'New 50-unit purchase must not be reduced by pre-purchase orphan sales');
+        $this->assertEquals(1.0, (float) $oldBatch['remaining_qty'], 'Older closing_stock batch absorbs the 12-unit historical excess');
+    }
+
     protected function postPurchaseWithPrices($item, $invNo, $batchNo, $expDate, $cost, $mrp, $sell, $qty): void
     {
         $supplier = \App\Models\Supplier::firstOrCreate(
@@ -625,6 +717,7 @@ class StockBatchPurchaseSourceTest extends TestCase
             'qty_in' => $qty,
             'qty_out' => 0,
             'unit_cost' => $cost,
+            'mrp' => $mrp,
             'value_in' => $cost * $qty,
             'running_balance_qty' => $itemStock->quantity,
             'reference_type' => 'PurchaseInvoice',

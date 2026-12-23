@@ -1433,7 +1433,7 @@
             const isBatchOOS = qtyNum <= 0 && !allowNeg;
             const isBlocked = isBatchExpired || isBatchOOS;
 
-            const qtyDisplay = parseInt(qtyNum, 10) || 0;
+            const qtyDisplay = Number.isInteger(qtyNum) ? qtyNum : parseFloat(qtyNum.toFixed(3));
             const sellDisplay = b.sell_price ? '₹ ' + parseFloat(b.sell_price).toFixed(2) : '—';
             const mrpDisplay = b.mrp ? '₹ ' + parseFloat(b.mrp).toFixed(2) : '—';
             const bRowClass = isBlocked ? 'pos-batch-row batch-disabled text-muted bg-light' : 'pos-batch-row batch-nav-row';
