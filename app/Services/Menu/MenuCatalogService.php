@@ -312,7 +312,7 @@ class MenuCatalogService
                     // Reports
                     'report.dashboard', 'report.sales-summary', 'report.billwise-sales', 'report.gst-sales-summary',
                     'report.sales-return-summary', 'report.tender-summary', 'report.eod', 'report.sales-margin-itemwise',
-                    'report.purchase-detail', 'report.gst-purchase-summary', 'report.purchase-order-summary',
+                    'report.purchase-detail', 'report.gst-purchase-summary', 'report.purchase-order-summary', 'report.purchase-margin-analysis',
                     'report.current-stock', 'report.stock-transfer-summary', 'report.damage-stock-summary', 'report.reorder-report',
                     'report.gst-summary-report', 'report.gst-hsn-sales-summary',
                 ],

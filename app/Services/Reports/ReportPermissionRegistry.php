@@ -173,6 +173,14 @@ class ReportPermissionRegistry
                 'url' => 'reports/purchase-order-summary',
                 'has_export' => true,
             ],
+            'purchase-margin-analysis' => [
+                'label' => 'Purchase Margin Analysis (Last 6)',
+                'perm_key' => 'reports-purchase-margin-analysis',
+                'parent_perm' => 'reports-purchase',
+                'category' => 'Purchase',
+                'url' => 'reports/purchase-margin-analysis',
+                'has_export' => true,
+            ],
             'purchase-transit' => [
                 'label' => 'Purchase Transit',
                 'perm_key' => 'reports-purchase-transit',

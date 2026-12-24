@@ -176,6 +176,12 @@
                                 <span class="badge badge-success badge-pill"><i class="fas fa-arrow-right"></i></span>
                             </li>
                             @endif
+                            @if (\App\Services\Menu\MenuCatalogService::isReportVisible('purchase-margin-analysis'))
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <a href="{{ route('reports.purchase-margin-analysis') }}" class="font-weight-bold text-dark"><i class="fas fa-chart-line text-success mr-1"></i> Purchase Margin Analysis (Last 6)</a>
+                                <span class="badge badge-success badge-pill"><i class="fas fa-arrow-right"></i></span>
+                            </li>
+                            @endif
                         </ul>
                     </div>
                 </div>

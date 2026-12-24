@@ -547,6 +547,7 @@ Route::middleware('auth')->prefix('reports')->name('reports.')->group(function (
     // Phase 5 — new reports
     Route::get('sales-margin-itemwise', [ReportController::class, 'salesMarginItemwise'])->name('sales-margin-itemwise');
     Route::get('sales-margin-category', [ReportController::class, 'salesMarginCategorywise'])->name('sales-margin-category');
+    Route::get('purchase-margin-analysis', [ReportController::class, 'purchaseMarginAnalysis'])->name('purchase-margin-analysis');
     Route::get('quotation-order-summary', [ReportController::class, 'quotationOrderSummary'])->name('quotation-order-summary');
     Route::get('reorder-report', [ReportController::class, 'reorderReport'])->name('reorder-report');
     Route::get('stock-statement/drilldown', [ReportController::class, 'stockStatementDrilldown'])->name('stock-statement.drilldown');

@@ -1616,6 +1616,231 @@ class ReportController extends Controller
     }
 
     /**
+     * Purchase Margin Analysis — Last 6 purchases per item with right-to-left trend comparison.
+     */
+    public function purchaseMarginAnalysis(Request $request)
+    {
+        $asOfDate = $request->input('as_of_date') ?: Carbon::now('Asia/Kolkata')->toDateString();
+        $branches = $this->getBranchesForUser();
+        $branchId = $request->input('branch_id');
+        if (count($branches) <= 1 && empty($branchId)) {
+            $branchId = array_key_first($branches instanceof \Illuminate\Support\Collection ? $branches->toArray() : (array) $branches);
+        }
+        $supplierId = $request->input('supplier_id');
+        $brandId = $request->input('brand_id');
+        $categoryValueId = $request->input('category_value_id');
+        $trendFilter = $request->input('trend', 'all');
+        $search = trim((string) $request->input('search', ''));
+
+        $where = ['pi.invoice_date <= ?', "(pi.status IS NULL OR pi.status NOT IN ('Cancelled', 'Draft'))"];
+        $params = [$asOfDate];
+
+        if ($branchId && $branchId !== 'all') {
+            $where[] = 'pi.branch_id = ?';
+            $params[] = (int) $branchId;
+        } elseif (! empty($branches) && count($branches) > 0 && ! auth()->user()?->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator'])) {
+            $branchIds = array_map('intval', array_keys($branches instanceof \Illuminate\Support\Collection ? $branches->toArray() : (array) $branches));
+            $ph = implode(',', array_fill(0, count($branchIds), '?'));
+            $where[] = "pi.branch_id IN ({$ph})";
+            $params = array_merge($params, $branchIds);
+        }
+
+        if ($supplierId) {
+            $where[] = 'pi.supplier_id = ?';
+            $params[] = (int) $supplierId;
+        }
+        if ($brandId) {
+            $where[] = 'i.brand_id = ?';
+            $params[] = (int) $brandId;
+        }
+        if ($categoryValueId) {
+            $where[] = 'i.category_value_id = ?';
+            $params[] = (int) $categoryValueId;
+        }
+        if ($search !== '') {
+            $sWild = "%{$search}%";
+            $sPrefix = "{$search}%";
+            $where[] = '(i.item_code LIKE ? OR i.ean_upc_code LIKE ? OR i.name LIKE ?)';
+            $params = array_merge($params, [$sPrefix, $sPrefix, $sWild]);
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $sql = "
+            SELECT * FROM (
+                SELECT
+                    pii.item_id,
+                    i.item_code,
+                    i.ean_upc_code,
+                    i.name AS item_name,
+                    i.mrp AS item_mrp,
+                    pi.id AS invoice_id,
+                    pi.invoice_number,
+                    pi.invoice_date,
+                    COALESCE(sup.name, '') AS supplier_name,
+                    COALESCE(b.name, '') AS branch_name,
+                    pii.qty,
+                    pii.free_qty,
+                    pii.cost_price,
+                    pii.effective_cost,
+                    pii.disc_amount,
+                    pii.sell_price,
+                    pii.mrp,
+                    pii.gst_percent,
+                    ROW_NUMBER() OVER (PARTITION BY pii.item_id ORDER BY pi.invoice_date DESC, pi.id DESC, pii.id DESC) AS rn
+                FROM purchase_invoice_items pii
+                INNER JOIN purchase_invoices pi ON pi.id = pii.purchase_invoice_id
+                INNER JOIN items i ON i.id = pii.item_id
+                LEFT JOIN suppliers sup ON sup.id = pi.supplier_id
+                LEFT JOIN branches b ON b.id = pi.branch_id
+                WHERE {$whereSql}
+            ) ranked
+            WHERE rn <= 6
+            ORDER BY item_name ASC, rn ASC
+        ";
+
+        $rawRows = DB::select($sql, $params);
+
+        $groupedByItem = [];
+        foreach ($rawRows as $r) {
+            $itemId = (int) $r->item_id;
+            if (! isset($groupedByItem[$itemId])) {
+                $groupedByItem[$itemId] = [
+                    'item_id' => $itemId,
+                    'item_code' => $r->item_code ?: ($r->ean_upc_code ?: ('#' . $itemId)),
+                    'item_name' => $r->item_name,
+                    'latest_mrp' => (float) ($r->mrp > 0 ? $r->mrp : $r->item_mrp),
+                    'latest_date' => $r->invoice_date,
+                    'slots' => array_fill(0, 6, null),
+                ];
+            }
+
+            $slotIdx = (int) $r->rn - 1;
+            if ($slotIdx < 0 || $slotIdx >= 6) {
+                continue;
+            }
+
+            $totalUnits = (float) $r->qty + (float) $r->free_qty;
+            $landingCost = (float) $r->effective_cost > 0
+                ? (float) $r->effective_cost
+                : ($totalUnits > 0 ? max(0, ((float) $r->qty * (float) $r->cost_price) - (float) $r->disc_amount) / $totalUnits : (float) $r->cost_price);
+            $baseSell = (float) $r->sell_price > 0 ? (float) $r->sell_price : (float) $r->mrp;
+            $gstPct = (float) ($r->gst_percent ?? 0);
+            $sellExclGst = $baseSell > 0 ? ($baseSell / (1 + ($gstPct / 100))) : 0;
+            $marginPct = ($sellExclGst > 0 && $landingCost > 0)
+                ? round((($sellExclGst - $landingCost) / $sellExclGst) * 100, 1)
+                : null;
+
+            $groupedByItem[$itemId]['slots'][$slotIdx] = (object) [
+                'margin' => $marginPct,
+                'trend' => 'oldest',
+                'date_short' => $r->invoice_date ? Carbon::parse($r->invoice_date)->format('d M') : '—',
+                'date_full' => $r->invoice_date ? Carbon::parse($r->invoice_date)->format('d-m-Y') : '—',
+                'invoice_id' => (int) $r->invoice_id,
+                'invoice_number' => $r->invoice_number,
+                'supplier_name' => $r->supplier_name,
+                'branch_name' => $r->branch_name,
+                'landing_cost' => round($landingCost, 2),
+                'sell_price' => round((float) $r->sell_price, 2),
+                'mrp' => round((float) $r->mrp, 2),
+            ];
+        }
+
+        // Compute right-to-left comparison trend for each slot
+        $rows = collect();
+        foreach ($groupedByItem as $itemData) {
+            $slots = $itemData['slots'];
+            for ($k = 0; $k < 6; $k++) {
+                if ($slots[$k] === null) {
+                    continue;
+                }
+                $curr = $slots[$k]->margin;
+                $prev = ($k + 1 < 6 && $slots[$k + 1] !== null) ? $slots[$k + 1]->margin : null;
+
+                if ($prev === null || $curr === null) {
+                    $slots[$k]->trend = ($k + 1 < 6 && $slots[$k + 1] !== null) ? 'none' : 'oldest';
+                } elseif ($curr > $prev) {
+                    $slots[$k]->trend = 'up';
+                } elseif ($curr < $prev) {
+                    $slots[$k]->trend = 'down';
+                } else {
+                    $slots[$k]->trend = 'same';
+                }
+            }
+
+            $latestTrend = $slots[0]?->trend ?? 'none';
+            if ($trendFilter === 'dropped' && $latestTrend !== 'down') {
+                continue;
+            }
+            if ($trendFilter === 'increased' && $latestTrend !== 'up') {
+                continue;
+            }
+
+            $itemData['slots'] = $slots;
+            $rows->push((object) $itemData);
+        }
+
+        // Sort by Latest invoice date DESC, then Item Name ASC
+        $rows = $rows->sortBy([
+            ['latest_date', 'desc'],
+            ['item_name', 'asc'],
+        ])->values();
+
+        if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
+            $formatSlot = function ($slot) {
+                if (! $slot || $slot->margin === null) {
+                    return '—';
+                }
+                $arrow = $slot->trend === 'up' ? ' ↑' : ($slot->trend === 'down' ? ' ↓' : ($slot->trend === 'same' ? ' =' : ''));
+
+                return number_format($slot->margin, 1) . '%' . $arrow . ' (' . $slot->date_short . ')';
+            };
+
+            return $this->exportQueryOrData(
+                $rows,
+                [
+                    'Item Code' => 'item_code',
+                    'Item Name' => 'item_name',
+                    'Latest MRP' => fn ($r) => number_format((float) $r->latest_mrp, 2, '.', ''),
+                    'Latest' => fn ($r) => $formatSlot($r->slots[0] ?? null),
+                    '2nd Last' => fn ($r) => $formatSlot($r->slots[1] ?? null),
+                    '3rd Last' => fn ($r) => $formatSlot($r->slots[2] ?? null),
+                    '4th Last' => fn ($r) => $formatSlot($r->slots[3] ?? null),
+                    '5th Last' => fn ($r) => $formatSlot($r->slots[4] ?? null),
+                    '6th Last' => fn ($r) => $formatSlot($r->slots[5] ?? null),
+                ],
+                'purchase-margin-analysis_as_of_' . $asOfDate . '.xlsx',
+                null,
+                $request->query('export') === 'csv' ? 'csv' : 'excel'
+            );
+        }
+
+        $perPage = (int) $request->input('per_page', 50);
+        if (! in_array($perPage, [25, 50, 100], true)) {
+            $perPage = 50;
+        }
+        $currentPage = \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPage();
+        $pagedItems = $rows->slice(($currentPage - 1) * $perPage, $perPage)->values();
+        $items = new \Illuminate\Pagination\LengthAwarePaginator(
+            $pagedItems,
+            $rows->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        $suppliers = Supplier::where('status', true)->orderBy('name')->pluck('name', 'id');
+        $brands = Brand::orderBy('name')->pluck('name', 'id');
+        $categories = ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id');
+
+        return view('reports.purchase-margin-analysis', compact(
+            'items', 'asOfDate', 'branchId', 'supplierId', 'brandId',
+            'categoryValueId', 'trendFilter', 'search', 'perPage',
+            'branches', 'suppliers', 'brands', 'categories'
+        ));
+    }
+
+    /**
      * Combined Quotation + Order summary report with status tracking.
      */
     public function quotationOrderSummary(Request $request)
