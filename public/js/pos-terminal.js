@@ -3672,9 +3672,10 @@
                 }
             } else if (customer.address1 || customer.address || customer.formatted_address) {
                 $addrBox.show();
-                $addrSelect.hide();
+                $addrSelect.show();
                 state.customer_address_id = null;
                 const singleAddr = customer.formatted_address || [customer.address1, customer.city || 'Ahmedabad', customer.state || 'Gujarat'].filter(Boolean).join(', ');
+                $addrSelect.html(`<option value="" selected>[Home] ${escapeHtml(singleAddr)}</option>`);
                 $addrBadge.text('Home');
                 $addrPreview.html(`<i class="fas fa-map-marker-alt text-danger mr-1"></i> ${escapeHtml(singleAddr)}`);
                 updateMapButton(customer.google_map_link);
