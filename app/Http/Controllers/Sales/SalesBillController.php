@@ -2443,7 +2443,7 @@ class SalesBillController extends Controller
             'delivery_type' => ['nullable', 'string', 'max:255'],
             'fulfillment' => ['nullable', 'string', 'max:50'],
             'delivery_time' => ['nullable', 'date_format:H:i'],
-            'sales_type' => ['required', 'string', 'max:100'],
+            'sales_type' => ['nullable', 'string', 'max:100'],
             'purchase_type' => ['nullable', 'string', 'max:50'],
             'payment_type' => ['nullable', 'string', 'max:255'],
             'till_session_id' => ['nullable', 'exists:till_sessions,id'],

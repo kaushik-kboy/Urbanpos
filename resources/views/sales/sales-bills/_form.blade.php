@@ -601,21 +601,8 @@
         </div>
     </div>
 
-    {{-- Sales Bill Type --}}
-    <div class="field-wrapper col-lg-3 col-md-3 col-sm-6" data-field="sales_type" data-default-order="8">
-        <div class="form-group mb-1">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-                <label class="font-weight-bold mb-0" for="sales_type">
-                    <i class="fas fa-tag text-primary mr-1"></i> Sales Bill Type <span class="text-danger">*</span>
-                </label>
-            </div>
-            <select name="sales_type" id="sales_type" class="form-control select2" required>
-                @foreach (($salesTypes ?? ['Retail' => 'Retail', 'Home' => 'Home']) as $val => $txt)
-                    <option value="{{ $val }}" @selected(old('sales_type', $selectedSalesType ?? 'Retail') == $val)>{{ $txt }}</option>
-                @endforeach
-            </select>
-        </div>
-    </div>
+    {{-- Sales Bill Type (Hidden - not required on Ramdev Sales Bill form) --}}
+    <input type="hidden" name="sales_type" id="sales_type" value="{{ old('sales_type', $selectedSalesType ?? 'Retail') ?: 'Retail' }}">
 
     {{-- Purchase Type (Local / Interstate - Locked to Customer Master) --}}
     <div class="field-wrapper col-lg-3 col-md-3 col-sm-6" data-field="purchase_type" data-default-order="8.5">
@@ -4254,7 +4241,7 @@
             $form.find('input[name="payment_type"]').remove();
             $form.append(`<input type="hidden" name="payment_type" value="${finalPaymentMode}">`);
 
-            let curSalesType = $('select[name="sales_type"]').val() || $('#hidden-sales-type').val() || 'Local';
+            let curSalesType = $('select[name="sales_type"]').val() || $('input[name="sales_type"]').val() || $('#hidden-sales-type').val() || 'Retail';
             $form.find('input[name="sales_type"]').remove();
             $form.append(`<input type="hidden" name="sales_type" value="${curSalesType}">`);
 
