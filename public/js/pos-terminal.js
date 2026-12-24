@@ -3238,6 +3238,48 @@
             setCustomerDetailsCollapsed(true);
         }
 
+        // Collapsible POS Remarks Toggle (collapsed by default unless remarks exist)
+        const REMARKS_COLLAPSE_KEY = 'pos_remarks_collapsed';
+        function syncRemarksPreviewBadge() {
+            const val = ($('#posRemarks').val() || '').trim();
+            $('#posRemarksPreviewBadge').toggle(val.length > 0);
+        }
+        function setRemarksCollapsed(collapsed) {
+            const $card = $('#posRemarksCard');
+            const $icon = $('#posToggleRemarksIcon');
+            const $txt = $('#posToggleRemarksText');
+            if (!$card.length) return;
+            if (collapsed) {
+                $card.addClass('pos-remarks-collapsed');
+                $icon.removeClass('fa-chevron-up').addClass('fa-chevron-down');
+                $txt.text('Details');
+            } else {
+                $card.removeClass('pos-remarks-collapsed');
+                $icon.removeClass('fa-chevron-down').addClass('fa-chevron-up');
+                $txt.text('Hide');
+            }
+            syncRemarksPreviewBadge();
+            try { localStorage.setItem(REMARKS_COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (_) {}
+        }
+
+        $('#posRemarksHeader').on('click', function (e) {
+            const isCurrentlyCollapsed = $('#posRemarksCard').hasClass('pos-remarks-collapsed');
+            setRemarksCollapsed(!isCurrentlyCollapsed);
+            if (isCurrentlyCollapsed) {
+                setTimeout(() => $('#posRemarks').trigger('focus'), 30);
+            }
+        });
+
+        $('#posRemarks').on('input change', syncRemarksPreviewBadge);
+
+        try {
+            const hasRemarks = ($('#posRemarks').val() || '').trim().length > 0;
+            const savedRemarksCollapse = localStorage.getItem(REMARKS_COLLAPSE_KEY);
+            setRemarksCollapsed(hasRemarks ? false : (savedRemarksCollapse !== '0'));
+        } catch (_) {
+            setRemarksCollapsed(true);
+        }
+
         const custCardEl = document.getElementById('posCustomerCard');
         if (custCardEl && window.MutationObserver) {
             let summaryTimer = null;
