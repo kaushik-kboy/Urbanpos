@@ -159,7 +159,9 @@
 
 <hr>
 @php
-    $pinvBranchGst = \App\Models\Branch::find(old('branch_id', $invoice->branch_id ?? session('active_branch_id')))?->isGstBillingEnabled() ?? true;
+    $rawPinvBranch = old('branch_id', $invoice->branch_id ?? session('active_branch_id'));
+    $resolvedPinvBranchId = is_numeric($rawPinvBranch) ? (int) $rawPinvBranch : (auth()->user()?->branch_id ?: 1);
+    $pinvBranchGst = \App\Models\Branch::find($resolvedPinvBranchId)?->isGstBillingEnabled() ?? true;
     $pinvItemColumns = [
         'seq'          => ['label' => '#', 'default' => true],
         'code'         => ['label' => 'Code / Barcode', 'default' => true],
@@ -289,7 +291,7 @@
                 <td class="text-right align-middle" data-col-key="code" style="white-space:nowrap;">Totals:</td>
                 <td class="align-middle" data-col-key="item"></td>
                 <td class="align-middle" data-col-key="batch"></td>
-                <td class="align-middle" data-col-key="expiry"></td>
+                <td class="align-middle d-none" data-col-key="expiry"></td>
                 <td class="text-right align-middle text-primary font-weight-bold" id="footer-total-qty" data-col-key="qty"></td>
                 <td class="align-middle" data-col-key="free"></td>
                 <td class="text-right align-middle font-weight-bold" id="footer-total-cost" data-col-key="cost_price"></td>
@@ -300,8 +302,8 @@
                 <td class="text-right align-middle small text-muted" data-col-key="profit" style="white-space:nowrap;">Total Disc:</td>
                 <td class="align-middle" data-col-key="disc_percent"></td>
                 <td class="text-right align-middle text-danger font-weight-bold" id="footer-total-disc" data-col-key="disc_amt"></td>
-                <td class="align-middle" data-col-key="gst_percent"></td>
-                <td class="text-right align-middle font-weight-bold text-dark" id="footer-total-gst" data-col-key="gst_amt"></td>
+                <td class="align-middle {{ !($pinvBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent"></td>
+                <td class="text-right align-middle font-weight-bold text-dark {{ !($pinvBranchGst ?? true) ? 'd-none' : '' }}" id="footer-total-gst" data-col-key="gst_amt"></td>
                 <td class="text-right align-middle text-success font-weight-bold" id="footer-grand-net" data-col-key="net_amt"></td>
                 <td data-col-key="actions"></td>
             </tr>

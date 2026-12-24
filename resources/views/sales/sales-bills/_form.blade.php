@@ -657,7 +657,9 @@
 @endif
 
 @php
-    $formBranchGst = \App\Models\Branch::find($selectedBranch ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+    $rawSbBranch = $selectedBranch ?? session('active_branch_id');
+    $resolvedSbBranchId = is_numeric($rawSbBranch) ? (int) $rawSbBranch : (auth()->user()?->branch_id ?: 1);
+    $formBranchGst = \App\Models\Branch::find($resolvedSbBranchId)?->isGstBillingEnabled() ?? true;
     $sbItemColumns = [
         'seq'          => ['label' => '#', 'default' => true],
         'code'         => ['label' => 'Code / Barcode', 'default' => true],
@@ -718,12 +720,13 @@
         </tbody>
         <tfoot class="bg-light font-weight-bold">
             <tr>
-                <td colspan="4" class="text-right align-middle">Totals:</td>
+                <td colspan="3" class="text-right align-middle">Totals:</td>
+                <td class="align-middle d-none" data-col-key="expiry"></td>
                 <td class="text-right align-middle text-primary font-weight-bold" id="footer-sb-qty"></td>
                 <td colspan="2" class="align-middle"></td>
                 <td colspan="2" class="text-right align-middle text-danger font-weight-bold" id="footer-sb-disc"></td>
-                <td class="align-middle"></td>
-                <td class="text-right align-middle text-info font-weight-bold" id="footer-sb-tax"></td>
+                <td class="align-middle {{ !($formBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent"></td>
+                <td class="text-right align-middle text-info font-weight-bold {{ !($formBranchGst ?? true) ? 'd-none' : '' }}" id="footer-sb-tax" data-col-key="gst_amt"></td>
                 <td class="text-right align-middle text-success font-weight-bold" id="footer-sb-net"></td>
                 <td></td>
             </tr>

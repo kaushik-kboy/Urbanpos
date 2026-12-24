@@ -96,7 +96,9 @@
                 <x-field name="sales_formula" label="Sales Formula" :value="$c->sales_formula ?? ''" />
             </div>
             @php
-                $custBranchGst = \App\Models\Branch::find($c?->branch_id ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+                $rawCustBranch = $c?->branch_id ?? session('active_branch_id');
+                $resolvedCustBranchId = is_numeric($rawCustBranch) ? (int) $rawCustBranch : (auth()->user()?->branch_id ?: 1);
+                $custBranchGst = \App\Models\Branch::find($resolvedCustBranchId)?->isGstBillingEnabled() ?? true;
             @endphp
             <div class="field-wrapper col-md-6 {{ !$custBranchGst ? 'd-none' : '' }}" data-field="gst_type" data-label="GST Type" data-default-order="16">
                 @php

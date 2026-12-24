@@ -41,7 +41,9 @@
                 <x-field name="credit_days" label="Credit Days" type="number" :value="$s->credit_days ?? 0" />
             </div>
             @php
-                $supBranchGst = \App\Models\Branch::find($s?->branch_id ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+                $rawSupBranch = $s?->branch_id ?? session('active_branch_id');
+                $resolvedSupBranchId = is_numeric($rawSupBranch) ? (int) $rawSupBranch : (auth()->user()?->branch_id ?: 1);
+                $supBranchGst = \App\Models\Branch::find($resolvedSupBranchId)?->isGstBillingEnabled() ?? true;
             @endphp
             <div class="field-wrapper col-md-6 {{ !$supBranchGst ? 'd-none' : '' }}" data-field="gst_type" data-label="GST Type" data-default-order="8">
                 @php

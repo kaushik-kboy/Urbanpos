@@ -1,6 +1,8 @@
 @php
     $i = $item ?? null;
-    $itemBranchGst = \App\Models\Branch::find($i?->branch_id ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+    $rawItemBranch = $i?->branch_id ?? session('active_branch_id');
+    $resolvedItemBranchId = is_numeric($rawItemBranch) ? (int) $rawItemBranch : (auth()->user()?->branch_id ?: 1);
+    $itemBranchGst = \App\Models\Branch::find($resolvedItemBranchId)?->isGstBillingEnabled() ?? true;
 @endphp
 
 <ul class="nav nav-tabs" role="tablist">
