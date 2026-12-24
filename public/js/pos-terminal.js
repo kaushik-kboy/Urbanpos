@@ -4335,7 +4335,10 @@
         state.delivery_type = state.fulfillment;
 
         // Validate Sales Bill Type is compulsory (Point 4: sales bill type compulsory form validation)
-        const currentSalesType = state.sales_type || $('#posSalesTypeSelect').val();
+        let currentSalesType = state.sales_type || $('#posSalesTypeSelect').val();
+        if ((!currentSalesType || !String(currentSalesType).trim()) && !$('#posSalesTypeSelect').is(':visible')) {
+            currentSalesType = $('#posSalesTypeSelect option').filter(function () { return $(this).val() !== ''; }).first().val() || 'Retail';
+        }
         if (!currentSalesType || !String(currentSalesType).trim()) {
             const stMsg = 'Sales Bill Type is required. Please select a Sales Bill Type.';
             showNotification(stMsg, 'warning');

@@ -494,9 +494,9 @@
                             <i class="fas fa-tag text-info mr-1"></i> Sales Type <span class="text-danger ml-1">*</span>
                         </label>
                         <select id="posSalesTypeSelect" class="form-control form-control-sm font-weight-bold text-dark" style="height: 30px; font-size: 0.80rem; border-radius: 6px;" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} title="Sales Bill Type (Branch-wise)">
-                            <option value="" @selected(!isset($editBill) || empty($editBill->sales_type))>-- Select Sales Type --</option>
+                            <option value="">-- Select Sales Type --</option>
                             @foreach($salesTypes as $stKey => $stName)
-                                <option value="{{ $stName }}" @selected(isset($editBill) && ($editBill->sales_type === $stName))>{{ $stName }}</option>
+                                <option value="{{ $stName }}" @selected((isset($editBill) && ($editBill->sales_type === $stName)) || ((!isset($editBill) || empty($editBill->sales_type)) && $loop->first))>{{ $stName }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -1698,6 +1698,8 @@
 
         if (currentVal && filtered.some(st => st.name === currentVal)) {
             stSelect.value = currentVal;
+        } else if (filtered.length > 0 && stSelect.closest('.d-none')) {
+            stSelect.value = filtered[0].name;
         } else {
             stSelect.value = '';
         }
