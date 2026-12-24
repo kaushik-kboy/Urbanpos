@@ -57,7 +57,7 @@
     <td style="width: 100px;" data-col-key="disc_amt">
         <input type="number" step="0.01" min="0" name="items[{{ $index }}][disc_amount]" value="{{ $discAmountVal }}" class="form-control form-control-sm so-disc-amount text-right" autocomplete="off" placeholder="0.00">
     </td>
-    <td style="width: 85px;" data-col-key="gst_percent">
+    <td style="width: 85px;" class="{{ !($soBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent">
         <input type="number" step="0.01" name="items[{{ $index }}][gst_percent]" value="{{ $gstPercentVal }}" readonly tabindex="-1" class="form-control form-control-sm so-gst-percent text-right bg-light" autocomplete="off" placeholder="0%" title="GST % (Read-only)">
     </td>
     <td style="width: 120px;" class="text-right align-middle font-weight-bold text-success so-row-net" data-col-key="net_amt">{{ $netAmtVal }}</td>

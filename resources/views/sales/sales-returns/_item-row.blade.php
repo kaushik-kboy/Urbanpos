@@ -64,7 +64,7 @@
                value="{{ $rowId === '__INDEX__' ? '' : data_get($line, 'batch_no') }}">
     </td>
     {{-- Exp Date --}}
-    <td style="width: 135px;" data-col-key="expiry" title="Expiry date (Read-only)">
+    <td style="width: 135px;" class="d-none" data-col-key="expiry" title="Expiry date (Read-only)">
         <input type="date" name="items[{{ $rowId }}][exp_date]"
                value="{{ $rowId === '__INDEX__' ? '' : $expDate }}"
                data-original-exp="{{ $rowId === '__INDEX__' ? '' : $expDate }}"
@@ -121,7 +121,7 @@
                placeholder="0.00" autocomplete="off">
     </td>
     {{-- GST % --}}
-    <td style="width: 75px;" data-col-key="gst_percent">
+    <td style="width: 75px;" class="{{ !($srBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent">
         <input type="number" step="0.01" min="0"
                name="items[{{ $rowId }}][gst_percent]"
                value="{{ $rowId === '__INDEX__' ? '' : $gstPercent }}"

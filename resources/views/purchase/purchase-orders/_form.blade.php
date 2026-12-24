@@ -120,6 +120,11 @@
     }
 </style>
 
+@php
+    $rawPoBranch = old('branch_id', $order->branch_id ?? session('active_branch_id'));
+    $resolvedPoBranchId = is_numeric($rawPoBranch) ? (int) $rawPoBranch : (auth()->user()?->branch_id ?: 1);
+    $poBranchGst = \App\Models\Branch::find($resolvedPoBranchId)?->isGstBillingEnabled() ?? true;
+@endphp
 <div class="table-responsive tx-items-scroll-container">
     <table class="table table-sm table-bordered table-items-dense mb-0" id="po-items-table">
         <thead class="bg-light">
@@ -138,7 +143,7 @@
                 <th style="width:50px" class="text-right" data-col-key="profit" title="Profit %">Profit %</th>
                 <th style="width:48px" class="text-right" data-col-key="disc_pct">Disc %</th>
                 <th style="width:85px" class="text-right" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width:45px" class="text-right" data-col-key="gst">GST%</th>
+                <th style="width:45px" class="text-right {{ !$poBranchGst ? 'd-none' : '' }}" data-col-key="gst">GST%</th>
                 <th style="width:105px" class="text-right font-weight-bold text-success" data-col-key="net" data-can-hide="false">Net Amount</th>
                 <th style="width:35px" data-col-key="action" data-can-hide="false"></th>
             </tr>
@@ -157,9 +162,9 @@
                 <td class="text-right align-middle text-muted" id="po-footer-free" data-col-key="free">0</td>
                 <td colspan="7"></td>
                 <td class="text-right align-middle text-danger" id="po-footer-disc" data-col-key="disc_amt">0.00</td>
-                <td></td>
+                <td class="{{ !$poBranchGst ? 'd-none' : '' }}"></td>
                 <td class="text-right align-middle text-success h6 mb-0" id="po-footer-net" data-col-key="net">0.00</td>
-                <td></td>
+                <td class="{{ !$poBranchGst ? 'd-none' : '' }}"></td>
             </tr>
         </tfoot>
     </table>

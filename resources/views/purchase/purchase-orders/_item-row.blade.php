@@ -101,7 +101,7 @@
     <td data-col-key="profit"><input type="text" readonly tabindex="-1" class="form-control form-control-sm po-profit bg-light text-right font-weight-bold" value="{{ $profitVal !== null && $profitVal != 0 ? number_format($profitVal, 1).'%' : '' }}" placeholder="0.0%" autocomplete="off" title="Profit %"></td>
     <td data-col-key="disc_pct"><input type="number" step="0.01" min="0" max="100" name="items[{{ $rowId }}][disc_percent]" value="{{ $discPercent }}" class="form-control form-control-sm po-disc-percent text-right" placeholder="0" autocomplete="off"></td>
     <td data-col-key="disc_amt"><input type="number" step="0.01" min="0" name="items[{{ $rowId }}][disc_amount]" value="{{ $discAmount }}" class="form-control form-control-sm po-disc-amount text-right" placeholder="0.00" autocomplete="off"></td>
-    <td data-col-key="gst"><input type="number" step="0.01" min="0" max="100" name="items[{{ $rowId }}][gst_percent]" value="{{ $gstPercent }}" readonly tabindex="-1" class="form-control form-control-sm po-gst text-right bg-light" placeholder="0" autocomplete="off" title="GST % (Read-only)"></td>
+    <td class="{{ !($poBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst"><input type="number" step="0.01" min="0" max="100" name="items[{{ $rowId }}][gst_percent]" value="{{ $gstPercent }}" readonly tabindex="-1" class="form-control form-control-sm po-gst text-right bg-light" placeholder="0" autocomplete="off" title="GST % (Read-only)"></td>
     <td class="text-right align-middle font-weight-bold text-success" style="width:115px;" data-col-key="net">
         ₹<span class="po-row-net">0.00</span>
     </td>

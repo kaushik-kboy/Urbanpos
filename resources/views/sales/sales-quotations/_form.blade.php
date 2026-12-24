@@ -74,6 +74,9 @@
         'net_amt'      => ['label' => 'Net Amount', 'default' => true],
         'actions'      => ['label' => 'Actions', 'default' => true],
     ];
+    $rawSqBranch = old('branch_id', $quotation->branch_id ?? session('active_branch_id'));
+    $resolvedSqBranchId = is_numeric($rawSqBranch) ? (int) $rawSqBranch : (auth()->user()?->branch_id ?: 1);
+    $sqBranchGst = \App\Models\Branch::find($resolvedSqBranchId)?->isGstBillingEnabled() ?? true;
 @endphp
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h5 class="mb-0 text-primary font-weight-bold"><i class="fas fa-boxes mr-1"></i> Line Items</h5>
@@ -82,7 +85,7 @@
             <i class="fas fa-undo mr-1"></i> Reset Table
         </button>
         <x-table-column-customizer
-            table-key="sales.sales-quotations.items"
+            table-key="{{ $sqBranchGst ? 'sales.sales-quotations.items.gst' : 'sales.sales-quotations.items.nongst' }}"
             table-id="sq-items-table"
             :columns="$sqItemColumns"
         />
@@ -104,7 +107,7 @@
                 <th style="width: 110px;" class="text-right" data-col-key="mrp">MRP</th>
                 <th style="width: 48px;" class="text-right" data-col-key="disc_percent">Disc %</th>
                 <th style="width: 100px;" class="text-right" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width: 45px;" class="text-right" data-col-key="gst_percent">GST %</th>
+                <th style="width: 45px;" class="text-right {{ !$sqBranchGst ? 'd-none' : '' }}" data-col-key="gst_percent">GST %</th>
                 <th style="width: 120px;" class="text-right" data-col-key="net_amt">Net Amount</th>
                 <th style="width: 35px;" class="text-center" data-col-key="actions"></th>
             </tr>

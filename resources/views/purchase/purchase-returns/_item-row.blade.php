@@ -34,7 +34,7 @@
     <td style="width: 180px; min-width: 160px;" data-col-key="item">
         <input type="text" class="form-control form-control-sm pr-item-desc bg-light font-weight-bold text-truncate" value="{{ $itemName }}" placeholder="Product Description (auto-filled)" readonly tabindex="-1">
     </td>
-    <td style="width: 155px; min-width: 150px;" data-col-key="expiry">
+    <td style="width: 155px; min-width: 150px;" class="d-none" data-col-key="expiry">
         <input type="date" name="items[{{ $rowId }}][exp_date]" value="{{ $expDate }}" class="form-control form-control-sm pr-exp-date px-1" style="min-width: 140px;">
     </td>
     <td style="width: 100px;" data-col-key="qty">
@@ -55,7 +55,7 @@
     <td style="width: 95px;" data-col-key="disc_amt">
         <input type="number" step="0.01" min="0" name="items[{{ $rowId }}][disc_amount]" value="{{ $discAmount }}" class="form-control form-control-sm text-right pr-disc-amount" placeholder="0.00">
     </td>
-    <td style="width: 85px;" data-col-key="gst_percent">
+    <td style="width: 85px;" class="{{ !($prBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent">
         <input type="number" step="0.01" min="0" name="items[{{ $rowId }}][gst_percent]" value="{{ $gstPercent }}" readonly tabindex="-1" class="form-control form-control-sm text-right pr-gst-percent bg-light" placeholder="0" title="GST % (Read-only)">
     </td>
     <td class="text-right align-middle font-weight-bold text-dark" style="width: 110px;" data-col-key="net_amt">

@@ -96,6 +96,9 @@
         'net_amt'      => ['label' => 'Net Amount', 'default' => true],
         'actions'      => ['label' => 'Actions', 'default' => true],
     ];
+    $rawSoBranch = old('branch_id', $order->branch_id ?? session('active_branch_id'));
+    $resolvedSoBranchId = is_numeric($rawSoBranch) ? (int) $rawSoBranch : (auth()->user()?->branch_id ?: 1);
+    $soBranchGst = \App\Models\Branch::find($resolvedSoBranchId)?->isGstBillingEnabled() ?? true;
 @endphp
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h5 class="mb-0 text-primary font-weight-bold"><i class="fas fa-boxes mr-1"></i> Order Items</h5>
@@ -104,7 +107,7 @@
             <i class="fas fa-undo mr-1"></i> Reset Table
         </button>
         <x-table-column-customizer
-            table-key="sales.sales-orders.items"
+            table-key="{{ $soBranchGst ? 'sales.sales-orders.items.gst' : 'sales.sales-orders.items.nongst' }}"
             table-id="so-items-table"
             :columns="$soItemColumns"
         />
@@ -126,7 +129,7 @@
                 <th style="width: 110px;" class="text-right" data-col-key="mrp">MRP</th>
                 <th style="width: 48px;" class="text-right" data-col-key="disc_percent">Disc %</th>
                 <th style="width: 100px;" class="text-right" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width: 45px;" class="text-right" data-col-key="gst_percent">GST %</th>
+                <th style="width: 45px;" class="text-right {{ !$soBranchGst ? 'd-none' : '' }}" data-col-key="gst_percent">GST %</th>
                 <th style="width: 120px;" class="text-right" data-col-key="net_amt">Net Amount</th>
                 <th style="width: 35px;" class="text-center" data-col-key="actions"></th>
             </tr>

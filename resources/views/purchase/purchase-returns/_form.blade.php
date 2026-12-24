@@ -95,6 +95,9 @@
         'net_amt'      => ['label' => 'Net Amount', 'default' => true],
         'actions'      => ['label' => 'Actions', 'default' => true],
     ];
+    $rawPrBranch = old('branch_id', $ret->branch_id ?? session('active_branch_id'));
+    $resolvedPrBranchId = is_numeric($rawPrBranch) ? (int) $rawPrBranch : (auth()->user()?->branch_id ?: 1);
+    $prBranchGst = \App\Models\Branch::find($resolvedPrBranchId)?->isGstBillingEnabled() ?? true;
 @endphp
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h5 class="mb-0 font-weight-bold text-dark">
@@ -105,7 +108,7 @@
             <i class="fas fa-undo mr-1"></i> Reset Table
         </button>
         <x-table-column-customizer
-            table-key="purchase.purchase-returns.items"
+            table-key="{{ $prBranchGst ? 'purchase.purchase-returns.items.gst' : 'purchase.purchase-returns.items.nongst' }}"
             table-id="pr-items-table"
             :columns="$prItemColumns"
         />
@@ -121,12 +124,12 @@
             <tr>
                 <th style="width: 150px;" data-col-key="code">Code / Barcode <span class="text-danger">*</span></th>
                 <th style="width: 180px; min-width: 160px;" data-col-key="item">Item Description</th>
-                <th style="width: 155px; min-width: 150px;" data-col-key="expiry">Exp Date</th>
+                <th style="width: 155px; min-width: 150px;" class="d-none" data-col-key="expiry">Exp Date</th>
                 <th style="width: 95px;" class="text-right" data-col-key="qty">Qty <span class="text-danger">*</span></th>
                 <th style="width: 110px;" class="text-right" data-col-key="cost_price">Cost Price <span class="text-danger">*</span></th>
                 <th style="width: 48px;" class="text-right" data-col-key="disc_percent">Disc %</th>
                 <th style="width: 95px;" class="text-right" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width: 45px;" class="text-right" data-col-key="gst_percent">GST %</th>
+                <th style="width: 45px;" class="text-right {{ !$prBranchGst ? 'd-none' : '' }}" data-col-key="gst_percent">GST %</th>
                 <th style="width: 110px;" class="text-right" data-col-key="net_amt">Net Amount</th>
                 <th style="width: 40px;" class="text-center" data-col-key="actions"></th>
             </tr>

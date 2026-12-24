@@ -157,10 +157,13 @@
         'mrp'          => ['label' => 'MRP', 'default' => true],
         'disc_percent' => ['label' => 'Disc %', 'default' => true],
         'disc_amt'     => ['label' => 'Disc Amt', 'default' => true],
-        'gst_percent'  => ['label' => 'GST %', 'default' => true],
+        'gst_percent'  => ['label' => 'GST %', 'default' => ($srBranchGst ?? true)],
         'net_amt'      => ['label' => 'Net Amount', 'default' => true],
         'actions'      => ['label' => 'Actions', 'default' => true],
     ];
+    $rawSrBranch = old('branch_id', $ret->branch_id ?? session('active_branch_id'));
+    $resolvedSrBranchId = is_numeric($rawSrBranch) ? (int) $rawSrBranch : (auth()->user()?->branch_id ?: 1);
+    $srBranchGst = \App\Models\Branch::find($resolvedSrBranchId)?->isGstBillingEnabled() ?? true;
 @endphp
 <div class="d-flex justify-content-between align-items-center flex-wrap mb-1 tx-compact-section-header">
     <h6 class="mb-0 font-weight-bold text-dark my-1">
@@ -175,7 +178,7 @@
         </button>
         <div class="mb-1">
             <x-table-column-customizer
-                table-key="sales.sales-returns.items"
+                table-key="{{ $srBranchGst ? 'sales.sales-returns.items.gst' : 'sales.sales-returns.items.nongst' }}"
                 table-id="sr-items-table"
                 :columns="$srItemColumns"
             />
@@ -192,13 +195,13 @@
             <tr>
                 <th style="width: 115px;" data-col-key="code">Code / Barcode</th>
                 <th style="min-width: 220px;" data-col-key="item">Item Description <span class="text-danger">*</span></th>
-                <th style="width: 135px;" data-col-key="expiry">Exp Date</th>
+                <th style="width: 135px;" class="d-none" data-col-key="expiry">Exp Date</th>
                 <th style="width: 90px;" class="text-right" data-col-key="qty">Qty <span class="text-danger">*</span></th>
                 <th style="width: 110px;" class="text-right" data-col-key="sell_price">Sell Price <span class="text-danger">*</span></th>
                 <th style="width: 100px;" class="text-right" data-col-key="mrp">MRP</th>
                 <th style="width: 48px;" class="text-right" data-col-key="disc_percent">Disc %</th>
                 <th style="width: 100px;" class="text-right" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width: 45px;" class="text-right" data-col-key="gst_percent">GST %</th>
+                <th style="width: 45px;" class="text-right {{ !$srBranchGst ? 'd-none' : '' }}" data-col-key="gst_percent">GST %</th>
                 <th style="width: 115px;" class="text-right" data-col-key="net_amt">Net Amount</th>
                 <th style="width: 40px;" class="text-center" data-col-key="actions"></th>
             </tr>
