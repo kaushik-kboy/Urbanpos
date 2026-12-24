@@ -547,25 +547,37 @@ class PurchaseReturnController extends Controller
             ]);
         }
 
-        // Case 2: Supplier selected (No invoice) -> items belonging to this supplier (either item.supplier_id or via purchase history)
+        // Case 2: Supplier selected (No invoice) -> items belonging to this supplier (primary, alternate, or via purchase history), unless show_all_suppliers is enabled
+        $showAllSuppliers = $request->boolean('show_all_suppliers');
         $query = DB::table('items as i')
             ->leftJoin('gst_taxes as gt', 'gt.id', '=', 'i.gst_tax_id')
+            ->leftJoin('suppliers as sup', 'sup.id', '=', 'i.supplier_id')
             ->where('i.status', true)
-            ->where(function ($sq) use ($supplierId) {
-                $sq->where('i.supplier_id', $supplierId)
-                    ->orWhereExists(function ($sub) use ($supplierId) {
-                        $sub->select(DB::raw(1))
-                            ->from('purchase_invoice_items as pii')
-                            ->join('purchase_invoices as pi', 'pi.id', '=', 'pii.purchase_invoice_id')
-                            ->whereColumn('pii.item_id', 'i.id')
-                            ->where('pi.supplier_id', $supplierId);
-                    });
+            ->when(! $showAllSuppliers, function ($q) use ($supplierId) {
+                $q->where(function ($sq) use ($supplierId) {
+                    $sq->where('i.supplier_id', $supplierId)
+                        ->orWhereExists(function ($alt) use ($supplierId) {
+                            $alt->select(DB::raw(1))
+                                ->from('item_suppliers as isup')
+                                ->whereColumn('isup.item_id', 'i.id')
+                                ->where('isup.supplier_id', $supplierId);
+                        })
+                        ->orWhereExists(function ($sub) use ($supplierId) {
+                            $sub->select(DB::raw(1))
+                                ->from('purchase_invoice_items as pii')
+                                ->join('purchase_invoices as pi', 'pi.id', '=', 'pii.purchase_invoice_id')
+                                ->whereColumn('pii.item_id', 'i.id')
+                                ->where('pi.supplier_id', $supplierId);
+                        });
+                });
             })
             ->select([
                 'i.id',
                 'i.name',
                 'i.item_code',
                 'i.ean_upc_code',
+                'i.supplier_id',
+                DB::raw("COALESCE(sup.name, '') as supplier_name"),
                 'i.cost_price',
                 'i.sell_price',
                 'i.mrp',
@@ -616,6 +628,8 @@ class PurchaseReturnController extends Controller
                 'disc_amount' => (float) $row->disc_amount,
                 'gst_percent' => (float) $row->gst_percent,
                 'exp_date' => null,
+                'supplier_id' => isset($row->supplier_id) ? (int) $row->supplier_id : null,
+                'supplier_name' => $row->supplier_name ?? '',
             ];
         }
 

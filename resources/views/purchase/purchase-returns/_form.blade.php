@@ -240,6 +240,14 @@
                         </button>
                     </div>
                 </div>
+                <div class="d-flex justify-content-between align-items-center mb-2 px-1" id="pr-isl-show-all-wrap">
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="pr-isl-show-all-suppliers">
+                        <label class="custom-control-label small font-weight-bold text-muted" for="pr-isl-show-all-suppliers" style="cursor: pointer;">
+                            Show all suppliers' items <span class="font-weight-normal">(use if item is linked to another supplier)</span>
+                        </label>
+                    </div>
+                </div>
 
                 <div id="pr-isl-loading" class="text-center py-4 d-none">
                     <div class="spinner-border text-primary" role="status"></div>
@@ -750,10 +758,14 @@
             $('#pr-isl-no-results').addClass('d-none');
             $('#pr-isl-table-wrap').addClass('d-none');
 
+            let showAllSuppliers = !invoiceId && $('#pr-isl-show-all-suppliers').is(':checked');
+            $('#pr-isl-show-all-wrap').toggle(!invoiceId);
+
             $.getJSON(PR_ISL_URL, {
                 branch_id: branchId,
                 supplier_id: supplierId,
                 purchase_invoice_id: invoiceId,
+                show_all_suppliers: showAllSuppliers ? 1 : 0,
                 search: srch,
                 code: code
             }, function (res) {
@@ -765,8 +777,11 @@
                     let noMsg = invoiceId
                         ? 'No products found in the selected Purchase Invoice.'
                         : 'No products found for this Supplier.';
+                    let fallbackBtn = (!invoiceId && supplierId && !showAllSuppliers)
+                        ? '<div class="mt-2"><button type="button" id="pr-isl-btn-show-all" class="btn btn-sm btn-outline-primary font-weight-bold"><i class="fas fa-globe mr-1"></i>Search across all suppliers</button></div>'
+                        : '';
                     $('#pr-isl-no-results').removeClass('d-none').html(
-                        '<i class="fas fa-inbox fa-2x text-muted"></i><p class="mt-2 text-muted font-weight-bold">' + noMsg + '</p>'
+                        '<i class="fas fa-inbox fa-2x text-muted"></i><p class="mt-2 mb-0 text-muted font-weight-bold">' + noMsg + '</p>' + fallbackBtn
                     );
                     $('#pr-isl-count-label').text('');
                     return;
@@ -775,6 +790,9 @@
                 let html = '';
                 items.forEach(function (it, idx) {
                     let codeBadge = it.code ? `<span class="badge badge-secondary px-2 py-1">${it.code}</span>` : '—';
+                    let otherSuppBadge = (it.supplier_name && supplierId && String(it.supplier_id || '') !== String(supplierId))
+                        ? ` <span class="badge badge-light border text-muted font-weight-normal ml-1" title="Linked Supplier">${it.supplier_name}</span>`
+                        : '';
                     let costDisplay = it.cost_price > 0 ? '₹' + parseFloat(it.cost_price).toFixed(2) : '—';
                     let sellDisplay = it.sell_price > 0 ? '₹' + parseFloat(it.sell_price).toFixed(2) : '—';
                     let stockClass = it.qty <= 0 ? 'text-danger' : 'text-primary font-weight-bold';
@@ -803,7 +821,7 @@
                             data-available-stock="${it.available_stock !== undefined ? it.available_stock : (it.qty || '')}">
                             <td data-col-key="seq" class="align-middle text-center text-muted">${idx + 1}</td>
                             <td data-col-key="name" class="align-middle font-weight-bold text-dark">
-                                ${it.name}
+                                ${it.name}${otherSuppBadge}
                                 ${it.batch_no ? `<span class="badge badge-info ml-1">Batch: ${it.batch_no}</span>` : ''}
                             </td>
                             <td data-col-key="code" class="align-middle text-center">${codeBadge}</td>
@@ -833,6 +851,19 @@
                 $('#pr-isl-loading').addClass('d-none');
             });
         }
+
+        $('#pr-isl-show-all-suppliers').on('change', function () {
+            fetchPrItemList();
+        });
+
+        $(document).on('click', '#pr-isl-btn-show-all', function () {
+            $('#pr-isl-show-all-suppliers').prop('checked', true);
+            fetchPrItemList();
+        });
+
+        $('#prItemSearchModal').on('hidden.bs.modal', function () {
+            $('#pr-isl-show-all-suppliers').prop('checked', false);
+        });
 
         $(document).on('click', '.pr-isl-item-row, .pr-isl-btn-select', function (e) {
             e.stopPropagation();
@@ -947,7 +978,8 @@
             let params = {
                 branch_id: branchId,
                 supplier_id: supplierId,
-                purchase_invoice_id: invoiceId
+                purchase_invoice_id: invoiceId,
+                show_all_suppliers: $('#pr-isl-show-all-suppliers').is(':checked') ? 1 : 0
             };
             if (itemId) {
                 params.item_id = itemId;

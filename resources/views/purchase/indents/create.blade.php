@@ -383,9 +383,10 @@
 
                 $.ajax({
                     url: ISL_URL,
-                    data: { name: nameQ, code: codeQ, branch_id: branchId },
+                    data: { search: nameQ, code: codeQ, branch_id: branchId },
                     dataType: 'json',
-                    success: function (items) {
+                    success: function (res) {
+                        let items = res.items || (Array.isArray(res) ? res : []);
                         islCache[cacheKey] = items;
                         islLastKey = cacheKey;
                         $('#indent-isl-loading').addClass('d-none');
