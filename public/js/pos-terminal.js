@@ -3107,6 +3107,10 @@
                             phone: data.phone || data.mobile || '',
                             sales_type: data.sales_type || 'Local',
                             purchase_type: data.purchase_type || data.sales_type || 'Local',
+                            customer_category: data.customer_category || null,
+                            shopping_category: data.shopping_category || null,
+                            shopping_category_color: data.shopping_category_color || 'badge-secondary',
+                            shopping_days_since: (data.shopping_days_since !== undefined ? data.shopping_days_since : null),
                             payment_mode: data.payment_mode || '',
                             is_credit_allowed: data.is_credit_allowed,
                             outstanding: data.outstanding,
@@ -3529,6 +3533,9 @@
         $('#posSelectedCustMobile span').text(customer.mobile || 'No mobile');
         $('#posCustomerCategoryBadges').html(getCustomerCategoryChipsHtml(customer).join(''));
         $('#posEditCustomerBtn').attr('data-id', customer.id);
+        if (typeof syncCustomerCompactSummary === 'function') {
+            syncCustomerCompactSummary();
+        }
 
         if (customer.outstanding || typeof customer.outstanding_amount !== 'undefined') {
             updateCustomerOutstandingBadge(customer.outstanding || {
@@ -3941,6 +3948,10 @@
                     phone: data.customer_phone || data.customer_mobile || '',
                     sales_type: data.sales_type || 'Local',
                     purchase_type: data.purchase_type || data.sales_type || 'Local',
+                    customer_category: data.customer_category || null,
+                    shopping_category: data.shopping_category || null,
+                    shopping_category_color: data.shopping_category_color || 'badge-secondary',
+                    shopping_days_since: (data.shopping_days_since !== undefined ? data.shopping_days_since : null),
                     payment_mode: data.payment_mode || '',
                     is_credit_allowed: data.is_credit_allowed,
                     outstanding: data.outstanding,

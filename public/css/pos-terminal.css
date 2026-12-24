@@ -436,7 +436,6 @@ input[type="number"],
 }
 
 .pos-customer-card.pos-customer-collapsed #posCustomerOutstandingWrapper,
-.pos-customer-card.pos-customer-collapsed #posSelectedCustAddresses,
 .pos-customer-card.pos-customer-collapsed #posSelectedCustPets,
 .pos-customer-card.pos-customer-collapsed #posCustomerInvoicesSection,
 .pos-customer-card.pos-customer-collapsed #posLoyaltyBadge,
