@@ -117,8 +117,7 @@ class MenuCatalogService
                 'permission' => 'till.open',
                 'items' => [
                     'till.sessions' => ['label' => 'Till Shifts (Open / Close Cash)', 'url' => 'till/sessions', 'permission' => 'till.open'],
-                    'till.movements' => ['label' => 'Cash In / Cash Out Movements', 'url' => 'till/movements', 'permission' => 'till.open'],
-                ]
+                                    ]
             ],
             'inventory' => [
                 'label' => 'Inventory & Stock Management',
@@ -504,6 +503,13 @@ class MenuCatalogService
     public static function isReportVisible(string $slug, ?User $user = null): bool
     {
         $user = $user ?? auth()->user();
-        return MenuVisibilitySetting::isVisibleForUser('report.' . $slug, $user);
+        if (! MenuVisibilitySetting::isVisibleForUser('report.' . $slug, $user)) {
+            return false;
+        }
+        if (in_array($slug, ['day-book', 'general-ledger', 'trial-balance', 'profit-loss', 'cash-bank-book', 'outstanding-aging'], true)) {
+            return MenuVisibilitySetting::isVisibleForUser('finance.' . $slug, $user);
+        }
+
+        return true;
     }
 }

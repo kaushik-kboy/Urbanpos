@@ -426,7 +426,6 @@ return [
                     'icon' => 'fas fa-fw fa-bullhorn',
                     'can' => 'loyalty-programs.create',
                     'submenu' => [
-                        ['text' => 'Promotion Management', 'url' => 'master/aux/promotion-management', 'icon' => 'fas fa-fw fa-gift', 'can' => 'loyalty-programs.create'],
                     ],
                 ],
                 [

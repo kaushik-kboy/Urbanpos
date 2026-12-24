@@ -38,6 +38,15 @@ class MenuVisibilityFilter implements FilterInterface
                 return $item;
             }
 
+            // If this is a finance.* report key, also honor report.* visibility toggles
+            if ($key && str_starts_with($key, 'finance.') && $key !== 'finance.ledgers' && $key !== 'finance.vouchers' && $key !== 'finance.settlements' && $key !== 'finance.reports-hub') {
+                $reportAlias = 'report.' . substr($key, strlen('finance.'));
+                if (!MenuVisibilitySetting::isVisibleForUser($reportAlias, $user)) {
+                    $item['restricted'] = true;
+                    return $item;
+                }
+            }
+
             // Also check raw url with dots e.g. "sales.pos" or "tools.backups"
             $altKey = str_replace('/', '.', trim($url, '/'));
             if ($altKey !== $key && !MenuVisibilitySetting::isVisibleForUser($altKey, $user)) {
