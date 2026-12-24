@@ -270,8 +270,8 @@
         function tagBodyCells() {
             const rows = table.querySelectorAll('tbody tr, tfoot:not([data-customizer-ignore]) tr:not([data-customizer-ignore])');
             rows.forEach(tr => {
-                // If it's an empty row with colspan, skip tagging
-                if (tr.children.length === 1 && tr.children[0].hasAttribute('colspan')) return;
+                // Skip empty-state rows or colspan summary/footer rows
+                if (tr.querySelector('[colspan]')) return;
 
                 Array.from(tr.children).forEach((td, idx) => {
                     const existingKey = td.getAttribute('data-col-key');
@@ -293,9 +293,13 @@
                 // Reset to original order and show all
                 colDefinitions.forEach(c => {
                     const th = headerRow.querySelector(`th[data-col-key="${c.key}"]`);
-                    if (th) th.classList.remove('table-col-hidden');
+                    if (th) {
+                        th.classList.remove('table-col-hidden');
+                        th.style.removeProperty('display');
+                    }
                     table.querySelectorAll(`td[data-col-key="${c.key}"]`).forEach(td => {
                         td.classList.remove('table-col-hidden');
+                        td.style.removeProperty('display');
                     });
                 });
 
@@ -333,6 +337,8 @@
                 return orderA - orderB;
             });
 
+            tagBodyCells();
+
             // Reorder TH in header
             orderedCols.forEach(col => {
                 const th = headerRow.querySelector(`th[data-col-key="${col.key}"]`);
@@ -341,8 +347,10 @@
                     const isVisible = prefMap.has(col.key) ? prefMap.get(col.key).visible : true;
                     if (isVisible) {
                         th.classList.remove('table-col-hidden');
+                        th.style.removeProperty('display');
                     } else {
                         th.classList.add('table-col-hidden');
+                        th.style.setProperty('display', 'none', 'important');
                     }
                 }
             });
@@ -359,6 +367,9 @@
                     tr.children[0].setAttribute('colspan', visibleCount > 0 ? visibleCount : 1);
                     return;
                 }
+                if (tr.querySelector('[colspan]')) {
+                    return;
+                }
 
                 orderedCols.forEach(col => {
                     const td = tr.querySelector(`td[data-col-key="${col.key}"]`);
@@ -367,8 +378,10 @@
                         const isVisible = prefMap.has(col.key) ? prefMap.get(col.key).visible : true;
                         if (isVisible) {
                             td.classList.remove('table-col-hidden');
+                            td.style.removeProperty('display');
                         } else {
                             td.classList.add('table-col-hidden');
+                            td.style.setProperty('display', 'none', 'important');
                         }
                     }
                 });
