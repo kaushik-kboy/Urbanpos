@@ -421,6 +421,33 @@ input[type="number"],
     border-color: #CBD5E1;
 }
 
+/* Smart Collapsible Customer Details */
+.pos-customer-card.pos-customer-collapsed {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+}
+
+.pos-customer-card.pos-customer-collapsed #posCustomerSearchWrapper {
+    margin-bottom: 6px !important;
+}
+
+.pos-customer-card.pos-customer-collapsed .pos-selected-cust-box {
+    padding: 7px 10px;
+}
+
+.pos-customer-card.pos-customer-collapsed #posCustomerOutstandingWrapper,
+.pos-customer-card.pos-customer-collapsed #posSelectedCustAddresses,
+.pos-customer-card.pos-customer-collapsed #posSelectedCustPets,
+.pos-customer-card.pos-customer-collapsed #posCustomerInvoicesSection,
+.pos-customer-card.pos-customer-collapsed #posLoyaltyBadge,
+.pos-customer-card.pos-customer-collapsed #posCouponsBox {
+    display: none !important;
+}
+
+.pos-customer-card.pos-customer-collapsed #posCustomerCompactSummary {
+    display: flex !important;
+}
+
 .pos-selected-cust-name {
     font-size: 0.95rem;
     line-height: 1.2;

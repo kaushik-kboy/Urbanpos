@@ -3203,6 +3203,67 @@
         });
 
         // Edit Customer Button Handler (Opens Edit modal in POS terminal)
+        // Smart Collapsible Customer Details Toggle (saves right-pane height)
+        const CUST_COLLAPSE_KEY = 'pos_customer_details_collapsed';
+        function syncCustomerCompactSummary() {
+            const $summary = $('#posCustomerCompactSummary');
+            if (!$summary.length) return;
+            const chips = [];
+            const balText = $.trim($('#posCustomerOutstandingBadge').text());
+            if (balText) {
+                const isPending = $('#posCustomerOutstandingBadge').hasClass('badge-danger');
+                chips.push(`<span class="badge ${isPending ? 'badge-danger' : 'badge-light border text-success'} px-2 py-1">${escapeHtml(balText)}</span>`);
+            }
+            const petName = $.trim($('#posActiveTaggedPetName').text());
+            if (petName && petName !== 'None') {
+                chips.push(`<span class="badge badge-warning text-dark px-2 py-1"><i class="fas fa-paw mr-1"></i>${escapeHtml(petName)}</span>`);
+            }
+            const invText = $.trim($('#posCustomerTotalInvoicesCount').text());
+            if (invText && invText !== '0') {
+                chips.push(`<span class="badge badge-info px-2 py-1"><i class="fas fa-file-invoice mr-1"></i>${escapeHtml(invText)}</span>`);
+            }
+            $summary.html(chips.join(''));
+        }
+
+        function setCustomerDetailsCollapsed(collapsed) {
+            const $card = $('#posCustomerCard');
+            const $icon = $('#posToggleCustomerDetailsIcon');
+            const $txt = $('#posToggleCustomerDetailsText');
+            if (collapsed) {
+                syncCustomerCompactSummary();
+                $card.addClass('pos-customer-collapsed');
+                $icon.removeClass('fa-chevron-up').addClass('fa-chevron-down');
+                $txt.text('Details');
+            } else {
+                $card.removeClass('pos-customer-collapsed');
+                $icon.removeClass('fa-chevron-down').addClass('fa-chevron-up');
+                $txt.text('Hide');
+            }
+            try { localStorage.setItem(CUST_COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (_) {}
+        }
+
+        $('#posToggleCustomerDetailsBtn').on('click', function () {
+            const isCurrentlyCollapsed = $('#posCustomerCard').hasClass('pos-customer-collapsed');
+            setCustomerDetailsCollapsed(!isCurrentlyCollapsed);
+        });
+
+        try {
+            if (localStorage.getItem(CUST_COLLAPSE_KEY) === '1') {
+                setCustomerDetailsCollapsed(true);
+            }
+        } catch (_) {}
+
+        const custCardEl = document.getElementById('posCustomerCard');
+        if (custCardEl && window.MutationObserver) {
+            let summaryTimer = null;
+            new MutationObserver(function () {
+                if ($('#posCustomerCard').hasClass('pos-customer-collapsed')) {
+                    clearTimeout(summaryTimer);
+                    summaryTimer = setTimeout(syncCustomerCompactSummary, 50);
+                }
+            }).observe(custCardEl, { childList: true, subtree: true, characterData: true });
+        }
+
         $('#posEditCustomerBtn').on('click', function (e) {
             e.preventDefault();
             if (!state.customer_id) return;

@@ -273,12 +273,19 @@
                                 <span>{{ $defaultCustomer?->mobile ?: 'No mobile' }}</span>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center">
+                        <div class="d-flex align-items-center" style="gap: 4px;">
+                            <button type="button" id="posToggleCustomerDetailsBtn" class="btn btn-sm btn-outline-secondary px-2 py-1 shadow-none font-weight-bold" title="Collapse / Expand Customer Details" style="height: 32px; border-radius: 6px; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 4px;">
+                                <i class="fas fa-chevron-up" id="posToggleCustomerDetailsIcon"></i>
+                                <span id="posToggleCustomerDetailsText">Hide</span>
+                            </button>
                             <button type="button" id="posEditCustomerBtn" class="btn btn-sm btn-outline-primary p-1 shadow-none" title="Edit Customer Details" style="width: 32px; height: 32px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;">
                                 <i class="fas fa-edit" style="font-size: 0.95rem;"></i>
                             </button>
                         </div>
                     </div>
+
+                    {{-- Compact 1-line summary shown only when Customer Details are collapsed --}}
+                    <div id="posCustomerCompactSummary" class="mt-1 pt-1 border-top d-none flex-wrap align-items-center" style="gap: 6px; font-size: 0.74rem;"></div>
 
                     {{-- Customer Outstanding / Ledger Pending Balance Badge --}}
                     @php
