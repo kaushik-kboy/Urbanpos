@@ -2172,6 +2172,8 @@ class SalesBillController extends Controller
             'ean_upc_code' => ['nullable', 'string', 'max:100', \Illuminate\Validation\Rule::unique('items', 'ean_upc_code')->where($branchScope)],
             'part_number' => ['nullable', 'string', 'max:100'],
             'car_compatibility' => ['nullable', 'string', 'max:255'],
+            'hsn_code' => ['nullable', 'regex:/^\d{4,8}$/'],
+            'gst_tax_id' => ['nullable', 'exists:gst_taxes,id'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'sell_price' => ['required', 'numeric', 'min:0'],
             'mrp' => ['nullable', 'numeric', 'min:0'],
@@ -2188,7 +2190,9 @@ class SalesBillController extends Controller
             $code = 'RCA-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
         }
 
-        $zeroGst = \App\Models\GstTax::where('percentage', 0)->first();
+        $gstTax = ! empty($data['gst_tax_id'])
+            ? \App\Models\GstTax::find($data['gst_tax_id'])
+            : \App\Models\GstTax::where('percentage', 0)->first();
 
         $item = Item::create([
             'branch_id' => $branchId,
@@ -2197,12 +2201,13 @@ class SalesBillController extends Controller
             'ean_upc_code' => ! empty($data['ean_upc_code']) ? trim($data['ean_upc_code']) : null,
             'part_number' => ! empty($data['part_number']) ? trim($data['part_number']) : null,
             'car_compatibility' => ! empty($data['car_compatibility']) ? trim($data['car_compatibility']) : null,
+            'hsn_code' => ! empty($data['hsn_code']) ? trim($data['hsn_code']) : null,
             'product_type' => 'Standard',
             'cost_price' => $cost,
             'landing_cost' => $cost,
             'sell_price' => $sell,
             'mrp' => $mrp,
-            'gst_tax_id' => $zeroGst?->id,
+            'gst_tax_id' => $gstTax?->id,
             'tax_inclusive' => true,
             'allow_negative_stock' => true,
             'status' => true,
@@ -2229,7 +2234,7 @@ class SalesBillController extends Controller
                 'cost_price' => (float) $item->cost_price,
                 'sell_price' => (float) $item->sell_price,
                 'mrp' => (float) $item->mrp,
-                'gst_percent' => 0,
+                'gst_percent' => (float) ($gstTax?->percentage ?? 0),
                 'allow_negative_stock' => true,
             ],
         ], 201);

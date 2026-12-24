@@ -4779,6 +4779,25 @@
                             <input type="text" id="sbQi_part" class="form-control form-control-sm" placeholder="Optional">
                         </div>
                     </div>
+                    @if($formBranchGst ?? true)
+                    @php
+                        $sbQiGstTaxes = \App\Models\GstTax::where('status', true)->orderBy('percentage')->get(['id', 'description', 'percentage']);
+                    @endphp
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">GST %</label>
+                            <select id="sbQi_gst" class="form-control form-control-sm">
+                                @foreach($sbQiGstTaxes as $gt)
+                                    <option value="{{ $gt->id }}" @selected((float)$gt->percentage == 0)>{{ $gt->description }} ({{ (float)$gt->percentage }}%)</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">HSN Code</label>
+                            <input type="text" id="sbQi_hsn" class="form-control form-control-sm" placeholder="4/6/8 digits (Optional)">
+                        </div>
+                    </div>
+                    @endif
                     <small class="text-muted"><i class="fas fa-info-circle mr-1"></i> Negative stock will be enabled automatically; you can enter the Purchase Invoice later.</small>
                 </div>
                 <div class="modal-footer bg-light py-2">
@@ -4805,6 +4824,9 @@ $(function () {
         $targetRow.find('.sb-item-desc').val(item.name);
         $targetRow.find('.sb-sell-price').val(parseFloat(item.sell_price || 0).toFixed(2));
         $targetRow.find('.sb-mrp').val(parseFloat(item.mrp || item.sell_price || 0).toFixed(2));
+        if (item.gst_percent !== undefined) {
+            $targetRow.find('.sb-gst-percent').val(parseFloat(item.gst_percent || 0));
+        }
         $targetRow.attr('data-stock', item.stock ?? 0).attr('data-allow-negative-stock', item.allow_negative_stock ? '1' : '0');
         $targetRow.data('allow-negative-stock', item.allow_negative_stock ? 1 : 0);
         if (!$targetRow.find('.sb-qty').val()) {
@@ -4885,7 +4907,9 @@ $(function () {
                 sell_price: $('#sbQi_sell').val(),
                 mrp: $('#sbQi_mrp').val(),
                 cost_price: $('#sbQi_cost').val(),
-                part_number: $('#sbQi_part').val()
+                part_number: $('#sbQi_part').val(),
+                gst_tax_id: $('#sbQi_gst').val() || '',
+                hsn_code: $('#sbQi_hsn').val() || ''
             },
             success: function (res) {
                 if (res && res.item) {

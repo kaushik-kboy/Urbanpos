@@ -1853,6 +1853,25 @@
                             <input type="text" id="posQi_part" class="form-control form-control-sm" placeholder="Optional">
                         </div>
                     </div>
+                    @if($branch?->gst_billing_enabled ?? true)
+                    @php
+                        $posQiGstTaxes = \App\Models\GstTax::where('status', true)->orderBy('percentage')->get(['id', 'description', 'percentage']);
+                    @endphp
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">GST %</label>
+                            <select id="posQi_gst" class="form-control form-control-sm">
+                                @foreach($posQiGstTaxes as $gt)
+                                    <option value="{{ $gt->id }}" @selected((float)$gt->percentage == 0)>{{ $gt->description }} ({{ (float)$gt->percentage }}%)</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">HSN Code</label>
+                            <input type="text" id="posQi_hsn" class="form-control form-control-sm" placeholder="4/6/8 digits (Optional)">
+                        </div>
+                    </div>
+                    @endif
                     <small class="text-muted"><i class="fas fa-info-circle mr-1"></i> Negative stock will be enabled automatically; you can enter the Purchase Invoice later.</small>
                 </div>
                 <div class="modal-footer bg-light py-2">
@@ -1942,7 +1961,9 @@ $(document).ready(function () {
                 sell_price: $('#posQi_sell').val(),
                 mrp: $('#posQi_mrp').val(),
                 cost_price: $('#posQi_cost').val(),
-                part_number: $('#posQi_part').val()
+                part_number: $('#posQi_part').val(),
+                gst_tax_id: $('#posQi_gst').val() || '',
+                hsn_code: $('#posQi_hsn').val() || ''
             },
             success: function (res) {
                 if (res && res.item && typeof window.posAddItemToCart === 'function') {
