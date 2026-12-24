@@ -34,7 +34,7 @@ class DatabaseBackupController extends Controller
      */
     public function index(): View
     {
-        $this->checkAuthorization();
+        $this->checkAuthorization('database-backups.create');
 
         $backupDir = storage_path('app/backups');
         $backups = [];
@@ -69,7 +69,7 @@ class DatabaseBackupController extends Controller
      */
     public function create(): RedirectResponse
     {
-        $this->checkAuthorization();
+        $this->checkAuthorization('database-backups.create');
 
         try {
             Artisan::call('db:backup');
@@ -86,7 +86,7 @@ class DatabaseBackupController extends Controller
      */
     public function download(string $filename): BinaryFileResponse|RedirectResponse
     {
-        $this->checkAuthorization();
+        $this->checkAuthorization('database-backups.download');
 
         $cleanName = basename($filename);
         $filePath = storage_path('app/backups/' . $cleanName);
@@ -106,7 +106,7 @@ class DatabaseBackupController extends Controller
      */
     public function destroy(string $filename): RedirectResponse
     {
-        $this->checkAuthorization();
+        $this->checkAuthorization('database-backups.cancel');
 
         $cleanName = basename($filename);
         $filePath = storage_path('app/backups/' . $cleanName);

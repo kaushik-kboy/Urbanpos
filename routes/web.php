@@ -466,20 +466,24 @@ Route::middleware('auth')->prefix('tools')->name('tools.')->group(function () {
     Route::post('einvoice/settings', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'updateSettings'])->name('einvoice.settings');
 
     // GSTR Returns Specific Actions (GSTR-1, GSTR-3B, GSTR-2, GSTR-9, GSTR-2A, GSTR-2B)
-    Route::get('gst/gstr-1/export-json', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr1Json'])->name('gst.gstr-1.export-json');
-    Route::get('gst/gstr-1/export-all-excel', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr1AllExcel'])->name('gst.gstr-1.export-all-excel');
-    Route::get('gst/gstr-1', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr1View'])->name('gst.gstr-1.page');
-    Route::get('gst/gstr-1/{section}', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr1SectionView'])->name('gst.gstr-1.section');
-    Route::get('gst/gstr-1/{section}/export', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr1SectionExcel'])->name('gst.gstr-1.section.export');
-    Route::get('gst/gstr-1-details', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr1Details'])->name('gst.gstr-1');
-    Route::get('gst/gstr-3b', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr3bView'])->name('gst.gstr-3b.page');
-    Route::get('gst/gstr-3b-export', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr3b'])->name('gst.gstr-3b.export');
-    Route::get('gst/gstr-3b-details', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr3bDetails'])->name('gst.gstr-3b');
-    Route::get('gst/gstr-2', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr2View'])->name('gst.gstr-2.page');
-    Route::get('gst/gstr-2-export', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr2'])->name('gst.gstr-2.export');
-    Route::post('gst/gstr-9-sync', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr9Sync'])->name('gst.gstr-9-sync');
-    Route::post('gst/gstr-2-upload', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'uploadGstr2'])->name('gst.gstr-2-upload');
-    Route::get('gst/gstr-2-download', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'downloadGstr2'])->name('gst.gstr-2-download');
+    Route::middleware('permission:gst-returns.export')->group(function () {
+        Route::get('gst/gstr-1/export-json', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr1Json'])->name('gst.gstr-1.export-json');
+        Route::get('gst/gstr-1/export-all-excel', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr1AllExcel'])->name('gst.gstr-1.export-all-excel');
+        Route::get('gst/gstr-1/{section}/export', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr1SectionExcel'])->name('gst.gstr-1.section.export');
+        Route::get('gst/gstr-3b-export', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr3b'])->name('gst.gstr-3b.export');
+        Route::get('gst/gstr-2-export', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'exportGstr2'])->name('gst.gstr-2.export');
+        Route::get('gst/gstr-2-download', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'downloadGstr2'])->name('gst.gstr-2-download');
+    });
+    Route::middleware('permission:gst-returns.view')->group(function () {
+        Route::get('gst/gstr-1', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr1View'])->name('gst.gstr-1.page');
+        Route::get('gst/gstr-1/{section}', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr1SectionView'])->name('gst.gstr-1.section');
+        Route::get('gst/gstr-1-details', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr1Details'])->name('gst.gstr-1');
+        Route::get('gst/gstr-3b', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr3bView'])->name('gst.gstr-3b.page');
+        Route::get('gst/gstr-3b-details', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr3bDetails'])->name('gst.gstr-3b');
+        Route::get('gst/gstr-2', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr2View'])->name('gst.gstr-2.page');
+        Route::post('gst/gstr-9-sync', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'gstr9Sync'])->name('gst.gstr-9-sync');
+        Route::post('gst/gstr-2-upload', [\App\Http\Controllers\GST\EInvoiceDashboardController::class, 'uploadGstr2'])->name('gst.gstr-2-upload');
+    });
 
     // No-Code Custom Fields Builder
     Route::get('custom-fields', [\App\Http\Controllers\Tools\CustomFieldController::class, 'index'])->name('custom-fields.index');
