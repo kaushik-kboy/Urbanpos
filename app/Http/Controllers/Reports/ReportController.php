@@ -1620,29 +1620,26 @@ class ReportController extends Controller
      */
     public function purchaseMarginAnalysis(Request $request)
     {
-        $asOfDate = $request->input('as_of_date') ?: Carbon::now('Asia/Kolkata')->toDateString();
-        $branches = $this->getBranchesForUser();
-        $branchId = $request->input('branch_id');
-        if (count($branches) <= 1 && empty($branchId)) {
-            $branchId = array_key_first($branches instanceof \Illuminate\Support\Collection ? $branches->toArray() : (array) $branches);
-        }
+        [$from, $to, $branchId] = $this->dateAndBranchFilter($request);
         $supplierId = $request->input('supplier_id');
         $brandId = $request->input('brand_id');
         $categoryValueId = $request->input('category_value_id');
-        $trendFilter = $request->input('trend', 'all');
         $search = trim((string) $request->input('search', ''));
 
-        $where = ['pi.invoice_date <= ?', "(pi.status IS NULL OR pi.status NOT IN ('Cancelled', 'Draft'))"];
-        $params = [$asOfDate];
+        $where = ['pi.invoice_date >= ?', 'pi.invoice_date <= ?', "(pi.status IS NULL OR pi.status NOT IN ('Cancelled', 'Draft'))"];
+        $params = [$from, $to];
 
-        if ($branchId && $branchId !== 'all') {
+        if ($branchId) {
             $where[] = 'pi.branch_id = ?';
             $params[] = (int) $branchId;
-        } elseif (! empty($branches) && count($branches) > 0 && ! auth()->user()?->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator'])) {
-            $branchIds = array_map('intval', array_keys($branches instanceof \Illuminate\Support\Collection ? $branches->toArray() : (array) $branches));
-            $ph = implode(',', array_fill(0, count($branchIds), '?'));
-            $where[] = "pi.branch_id IN ({$ph})";
-            $params = array_merge($params, $branchIds);
+        } elseif (! auth()->user()?->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator'])) {
+            $branches = $this->getBranchesForUser();
+            if (! empty($branches) && count($branches) > 0) {
+                $branchIds = array_map('intval', array_keys($branches instanceof \Illuminate\Support\Collection ? $branches->toArray() : (array) $branches));
+                $ph = implode(',', array_fill(0, count($branchIds), '?'));
+                $where[] = "pi.branch_id IN ({$ph})";
+                $params = array_merge($params, $branchIds);
+            }
         }
 
         if ($supplierId) {
@@ -1768,14 +1765,6 @@ class ReportController extends Controller
                 }
             }
 
-            $latestTrend = $slots[0]?->trend ?? 'none';
-            if ($trendFilter === 'dropped' && $latestTrend !== 'down') {
-                continue;
-            }
-            if ($trendFilter === 'increased' && $latestTrend !== 'up') {
-                continue;
-            }
-
             $itemData['slots'] = $slots;
             $rows->push((object) $itemData);
         }
@@ -1786,7 +1775,7 @@ class ReportController extends Controller
             ['item_name', 'asc'],
         ])->values();
 
-        if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
+        if (in_array($request->query('export'), ['excel', 'xlsx'])) {
             $formatSlot = function ($slot) {
                 if (! $slot || $slot->margin === null) {
                     return '—';
@@ -1809,9 +1798,9 @@ class ReportController extends Controller
                     '5th Last' => fn ($r) => $formatSlot($r->slots[4] ?? null),
                     '6th Last' => fn ($r) => $formatSlot($r->slots[5] ?? null),
                 ],
-                'purchase-margin-analysis_as_of_' . $asOfDate . '.xlsx',
+                'purchase-margin-analysis_' . $from . '_to_' . $to . '.xlsx',
                 null,
-                $request->query('export') === 'csv' ? 'csv' : 'excel'
+                'excel'
             );
         }
 
@@ -1834,9 +1823,9 @@ class ReportController extends Controller
         $categories = ItemCategoryValue::whereHas('category', fn ($q) => $q->where('name', 'CATEGORY'))->orderBy('name')->pluck('name', 'id');
 
         return view('reports.purchase-margin-analysis', compact(
-            'items', 'asOfDate', 'branchId', 'supplierId', 'brandId',
-            'categoryValueId', 'trendFilter', 'search', 'perPage',
-            'branches', 'suppliers', 'brands', 'categories'
+            'items', 'from', 'to', 'branchId', 'supplierId', 'brandId',
+            'categoryValueId', 'search', 'perPage',
+            'suppliers', 'brands', 'categories'
         ));
     }
 

@@ -40,27 +40,21 @@
         <div class="card-header"><h3 class="card-title"><i class="fas fa-filter mr-1"></i> Filters</h3></div>
         <div class="card-body">
             <form method="GET" action="{{ route('reports.purchase-margin-analysis') }}" id="filterForm">
+                <input type="hidden" name="per_page" id="hiddenPerPage" value="{{ $perPage }}">
                 <div class="row">
                     <div class="col-md-2">
                         <div class="form-group mb-1">
-                            <label class="small font-weight-bold">As of Date</label>
-                            <input type="date" name="as_of_date" class="form-control form-control-sm" value="{{ $asOfDate }}">
+                            <label class="small font-weight-bold">From Date</label>
+                            <input type="date" name="from" class="form-control form-control-sm" value="{{ $from }}">
                         </div>
                     </div>
                     <div class="col-md-2">
                         <div class="form-group mb-1">
-                            <label class="small font-weight-bold">Branch</label>
-                            <select name="branch_id" class="form-control form-control-sm" {{ count($branches) <= 1 ? 'readonly style=pointer-events:none;background:#f4f6f9;' : '' }}>
-                                @if(count($branches) > 1)
-                                    <option value="all" {{ (!$branchId || $branchId === 'all') ? 'selected' : '' }}>All Branches</option>
-                                @endif
-                                @foreach ($branches as $id => $name)
-                                    <option value="{{ $id }}" {{ (string)$branchId === (string)$id ? 'selected' : '' }}>{{ $name }}</option>
-                                @endforeach
-                            </select>
+                            <label class="small font-weight-bold">To Date</label>
+                            <input type="date" name="to" class="form-control form-control-sm" value="{{ $to }}">
                         </div>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <div class="form-group mb-1">
                             <label class="small font-weight-bold">Supplier</label>
                             <select name="supplier_id" class="form-control form-control-sm">
@@ -82,7 +76,7 @@
                             </select>
                         </div>
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <div class="form-group mb-1">
                             <label class="small font-weight-bold">Category</label>
                             <select name="category_value_id" class="form-control form-control-sm">
@@ -93,33 +87,16 @@
                             </select>
                         </div>
                     </div>
-                    <div class="col-md-2">
-                        <div class="form-group mb-1">
-                            <label class="small font-weight-bold">Latest Trend</label>
-                            <select name="trend" class="form-control form-control-sm">
-                                <option value="all" {{ $trendFilter === 'all' ? 'selected' : '' }}>All Items</option>
-                                <option value="dropped" {{ $trendFilter === 'dropped' ? 'selected' : '' }}>Margin Dropped (↓)</option>
-                                <option value="increased" {{ $trendFilter === 'increased' ? 'selected' : '' }}>Margin Increased (↑)</option>
-                            </select>
-                        </div>
-                    </div>
                 </div>
                 <div class="row mt-2">
                     <div class="col-md-4">
                         <input type="text" name="search" class="form-control form-control-sm" placeholder="Search item code or name…" value="{{ $search }}">
                     </div>
-                    <div class="col-md-2">
-                        <select name="per_page" class="form-control form-control-sm" onchange="this.form.submit()">
-                            <option value="25" {{ $perPage == 25 ? 'selected' : '' }}>25 per page</option>
-                            <option value="50" {{ $perPage == 50 ? 'selected' : '' }}>50 per page</option>
-                            <option value="100" {{ $perPage == 100 ? 'selected' : '' }}>100 per page</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6 text-right">
+                    <div class="col-md-8 text-right">
                         <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-search mr-1"></i> Apply</button>
                         <a href="{{ route('reports.purchase-margin-analysis') }}" class="btn btn-sm btn-outline-secondary">Clear</a>
                         <button type="submit" name="export" value="excel" class="btn btn-sm btn-success ml-2 font-weight-bold shadow-sm">
-                            <i class="fas fa-file-excel mr-1"></i> Excel
+                            <i class="fas fa-file-excel mr-1"></i> Export Excel (.xlsx)
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-primary ml-1 font-weight-bold" onclick="window.print()">
                             <i class="fas fa-file-pdf mr-1"></i> PDF / Print
@@ -138,8 +115,7 @@
                 <span class="badge badge-secondary ml-2">{{ $items->total() }} items</span>
             </h3>
             <div class="card-tools d-flex align-items-center ml-auto no-print">
-                <a href="{{ request()->fullUrlWithQuery(['export' => 'csv', 'page' => null]) }}" class="btn btn-sm btn-outline-success mr-2"><i class="fas fa-file-csv mr-1"></i> CSV</a>
-                <a href="{{ request()->fullUrlWithQuery(['export' => 'excel', 'page' => null]) }}" class="btn btn-sm btn-success mr-2 font-weight-bold"><i class="fas fa-file-excel mr-1"></i> Excel</a>
+                <a href="{{ request()->fullUrlWithQuery(['export' => 'excel', 'page' => null]) }}" class="btn btn-sm btn-success mr-2 font-weight-bold"><i class="fas fa-file-excel mr-1"></i> Excel (.xlsx)</a>
                 <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-secondary"><i class="fas fa-print mr-1"></i> Print</button>
             </div>
         </div>
@@ -219,8 +195,18 @@
                 <span class="text-secondary font-weight-bold mr-3">= Unchanged</span>
                 <span class="text-muted">No arrow = Oldest purchase &bull; Margins use Landing Cost vs Sell Price (excl. GST)</span>
             </div>
-            <div class="no-print mt-2 mt-md-0">
-                {{ $items->links() }}
+            <div class="no-print mt-2 mt-md-0 d-flex align-items-center" style="gap: 10px;">
+                <div class="d-flex align-items-center">
+                    <label class="small font-weight-bold text-muted mb-0 mr-1">Per Page:</label>
+                    <select class="form-control form-control-sm" style="width: 75px;" onchange="document.getElementById('hiddenPerPage').value = this.value; document.getElementById('filterForm').submit();">
+                        <option value="25" {{ $perPage == 25 ? 'selected' : '' }}>25</option>
+                        <option value="50" {{ $perPage == 50 ? 'selected' : '' }}>50</option>
+                        <option value="100" {{ $perPage == 100 ? 'selected' : '' }}>100</option>
+                    </select>
+                </div>
+                <div>
+                    {{ $items->links() }}
+                </div>
             </div>
         </div>
     </div>
