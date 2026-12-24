@@ -191,7 +191,7 @@
         <button type="button" id="pinv-btn-new-item" class="btn btn-success btn-xs font-weight-bold mr-2" data-toggle="modal" data-target="#pinvQuickItemModal" title="Create a new item right here"><i class="fas fa-plus-circle mr-1"></i> New Item</button>
         <button type="button" id="pinv-add-row" class="btn btn-primary btn-xs font-weight-bold mr-2" title="Add a new row"><i class="fas fa-plus mr-1"></i> Add Row</button>
         <x-table-column-customizer
-            table-key="purchase.purchase-invoices.items"
+            table-key="{{ ($pinvBranchGst ?? true) ? 'purchase.purchase-invoices.items.gst' : 'purchase.purchase-invoices.items.nongst' }}"
             table-id="pinv-items-table"
             :columns="$pinvItemColumns"
         />

@@ -685,7 +685,7 @@
         <button type="button" id="sb-btn-quick-item" class="btn btn-success btn-xs font-weight-bold mr-2" data-toggle="modal" data-target="#sbQuickItemModal" title="Quick Create New Item & Add to Bill"><i class="fas fa-plus-circle"></i> Quick Item</button>
         <button type="button" class="btn btn-outline-danger btn-xs mr-2 btn-reset-table" id="sb-btn-reset-table" title="Clear all table items and reset to 1 empty row"><i class="fas fa-trash-alt mr-1"></i> Reset Table</button>
         <x-table-column-customizer
-            table-key="sales.sales-bills.items"
+            table-key="{{ ($formBranchGst ?? true) ? 'sales.sales-bills.items.gst' : 'sales.sales-bills.items.nongst' }}"
             table-id="sb-items-table"
             :columns="$sbItemColumns"
         />
