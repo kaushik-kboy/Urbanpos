@@ -77,7 +77,8 @@ class ImportMiracleReports extends Command
         $salesRegRows = $this->readXlsxRows($folder . DIRECTORY_SEPARATOR . '1. Sales Register (With GST & Expense).XLS');
         $purchaseRegRows = $this->readXlsxRows($folder . DIRECTORY_SEPARATOR . '1. Purchase Register (With GST & Expense).XLS');
         $cashListRows = $this->readXlsxRows($folder . DIRECTORY_SEPARATOR . '4. CashList.XLS');
-        $whatsappRows = $this->readXlsxRows($folder . DIRECTORY_SEPARATOR . 'WhatsAppLogList.XLS');
+        $whatsappPath = $folder . DIRECTORY_SEPARATOR . 'WhatsAppLogList.XLS';
+        $whatsappRows = file_exists($whatsappPath) ? $this->readXlsxRows($whatsappPath) : [];
 
         // 2. Build latest Purchase & Sale rates per product
         $purchaseRates = [];
@@ -288,18 +289,19 @@ class ImportMiracleReports extends Command
                 ['status' => true]
             );
 
-            // A. Import Items
+            // A. Import / Update Items (Branch-scoped)
             $itemMap = [];
             $itemSeq = 1;
             foreach ($products as $key => $p) {
-                $item = Item::whereRaw('LOWER(name) = ?', [$key])->first();
+                $item = Item::where('branch_id', $branch->id)->whereRaw('LOWER(name) = ?', [$key])->first();
                 if (! $item) {
                     $code = 'RCA-' . str_pad((string) $itemSeq, 4, '0', STR_PAD_LEFT);
-                    while (Item::where('item_code', $code)->exists()) {
+                    while (Item::where('branch_id', $branch->id)->where('item_code', $code)->exists()) {
                         $itemSeq++;
                         $code = 'RCA-' . str_pad((string) $itemSeq, 4, '0', STR_PAD_LEFT);
                     }
                     $item = Item::create([
+                        'branch_id' => $branch->id,
                         'item_code' => $code,
                         'name' => $p['name'],
                         'product_type' => 'Standard',
@@ -313,12 +315,31 @@ class ImportMiracleReports extends Command
                         'status' => true,
                     ]);
                     $itemSeq++;
+                } else {
+                    $updates = [];
+                    if ($p['cost_price'] > 0) {
+                        $updates['cost_price'] = $p['cost_price'];
+                        $updates['landing_cost'] = $p['cost_price'];
+                    }
+                    if ($p['sell_price'] > 0) {
+                        $updates['sell_price'] = $p['sell_price'];
+                        $updates['mrp'] = max((float) $item->mrp, $p['mrp']);
+                    }
+                    if (! empty($updates)) {
+                        $item->update($updates);
+                    }
                 }
                 $itemMap[$key] = $item;
             }
 
             // B. Import Opening Stock (Closing Qty as of Cutover Date) via StockLedgerService
-            $existingOs = OpeningStock::where('entry_number', 'OS-MIRACLE-001')->first();
+            $osNumber = 'OS-MIRACLE-B' . $branch->id . '-001';
+            $existingOs = OpeningStock::where('branch_id', $branch->id)
+                ->where(function ($q) use ($osNumber) {
+                    $q->where('entry_number', $osNumber)
+                        ->orWhere('entry_number', 'OS-MIRACLE-001');
+                })
+                ->first();
             if (! $existingOs) {
                 $totalQty = 0.0;
                 $totalVal = 0.0;
@@ -330,7 +351,7 @@ class ImportMiracleReports extends Command
                 }
 
                 $os = OpeningStock::create([
-                    'entry_number' => 'OS-MIRACLE-001',
+                    'entry_number' => $osNumber,
                     'branch_id' => $branch->id,
                     'entry_date' => $cutoverDate,
                     'total_qty' => $totalQty,
@@ -380,16 +401,16 @@ class ImportMiracleReports extends Command
                 $this->warn('OpeningStock OS-MIRACLE-001 already exists; skipping stock posting.');
             }
 
-            // C. Import Customers & Receivable Ledgers
+            // C. Import / Update Customers & Receivable Ledgers (Branch-scoped)
             $custSeq = 1;
             foreach ($partyMeta as $key => $m) {
                 if ($m['is_customer']) {
-                    $customer = Customer::whereRaw('LOWER(name) = ?', [$key])->first();
+                    $customer = Customer::where('branch_id', $branch->id)->whereRaw('LOWER(name) = ?', [$key])->first();
                     if (! $customer) {
-                        $cCode = 'CUS-' . str_pad((string) $custSeq, 4, '0', STR_PAD_LEFT);
+                        $cCode = 'CUS-B' . $branch->id . '-' . str_pad((string) $custSeq, 4, '0', STR_PAD_LEFT);
                         while (Customer::where('customer_code', $cCode)->exists()) {
                             $custSeq++;
-                            $cCode = 'CUS-' . str_pad((string) $custSeq, 4, '0', STR_PAD_LEFT);
+                            $cCode = 'CUS-B' . $branch->id . '-' . str_pad((string) $custSeq, 4, '0', STR_PAD_LEFT);
                         }
                         $customer = Customer::create([
                             'name' => $m['name'],
@@ -404,10 +425,16 @@ class ImportMiracleReports extends Command
                             'status' => true,
                         ]);
                         $custSeq++;
+                    } else {
+                        $customer->update(array_filter([
+                            'city' => $m['city'] ?: null,
+                            'mobile' => $m['mobile'] ?: null,
+                        ]) + ['credit_balance' => $m['receivable']]);
                     }
                     Ledger::updateOrCreate(
                         ['customer_id' => $customer->id],
                         [
+                            'branch_id' => $branch->id,
                             'name' => $customer->name,
                             'ledger_group' => 'Sundry Debtors',
                             'opening_balance' => $m['receivable'],
@@ -418,9 +445,10 @@ class ImportMiracleReports extends Command
                 }
 
                 if ($m['is_supplier']) {
-                    $supplier = Supplier::whereRaw('LOWER(name) = ?', [$key])->first();
+                    $supplier = Supplier::where('branch_id', $branch->id)->whereRaw('LOWER(name) = ?', [$key])->first();
                     if (! $supplier) {
                         $supplier = Supplier::create([
+                            'branch_id' => $branch->id,
                             'name' => $m['name'],
                             'city' => $m['city'] ?: null,
                             'state' => 'Gujarat',
@@ -429,10 +457,16 @@ class ImportMiracleReports extends Command
                             'gst_type' => 'Un Register',
                             'status' => true,
                         ]);
+                    } else {
+                        $supplier->update(array_filter([
+                            'city' => $m['city'] ?: null,
+                            'mobile' => $m['mobile'] ?: null,
+                        ]) + ['credit_balance' => $m['payable']]);
                     }
                     Ledger::updateOrCreate(
                         ['supplier_id' => $supplier->id],
                         [
+                            'branch_id' => $branch->id,
                             'name' => $supplier->name,
                             'ledger_group' => 'Sundry Creditors',
                             'opening_balance' => $m['payable'],
@@ -446,7 +480,7 @@ class ImportMiracleReports extends Command
             // D. Import Cash-in-Hand Ledgers
             foreach ($cashLedgers as $cl) {
                 Ledger::updateOrCreate(
-                    ['name' => $cl['name'], 'ledger_group' => 'Cash in Hand'],
+                    ['name' => $cl['name'], 'ledger_group' => 'Cash in Hand', 'branch_id' => $branch->id],
                     [
                         'opening_balance' => $cl['amount'],
                         'opening_balance_type' => $cl['type'],
