@@ -239,7 +239,7 @@
                     scanInput.placeholder = 'View-Only Mode: Reading Bill #' + (window.EDIT_BILL.bill_number || '');
                 }
                 $('#pos-btn-item-lookup, #posHoldBtn, #posRecallBtn, #posClearBtn').prop('disabled', true);
-                $('#posBillDiscount, #posRemarks, #posSalesTypeSelect, #posFulfillmentSelect, #posBillerSelect, #posBranchSelect').prop('disabled', true);
+                $('#posBillDiscount, #posRemarks, #posSalesTypeSelect, #posFulfillmentSelect, #posBillerSelect, #posBranchSelect, #posCustAddressSelect').prop('disabled', true);
                 $('.pos-tender-btn').prop('disabled', true);
             }
 
@@ -3657,9 +3657,11 @@
                 });
                 $addrSelect.html(addrOptsHtml);
 
-                const activeAddr = addresses.find(a => a.is_primary) || addresses[0];
+                const editAddrId = (window.EDIT_BILL && window.EDIT_BILL.customer_address_id) ? parseInt(window.EDIT_BILL.customer_address_id, 10) : null;
+                const activeAddr = (editAddrId ? addresses.find(a => parseInt(a.id, 10) === editAddrId) : null) || addresses.find(a => a.is_primary) || addresses[0];
                 state.customer_address_id = activeAddr ? activeAddr.id : null;
                 if (activeAddr) {
+                    $addrSelect.val(activeAddr.id);
                     $addrBadge.text(activeAddr.type || activeAddr.address_type || 'Home');
                     $addrPreview.html(`<i class="fas fa-map-marker-alt text-danger mr-1"></i> ${escapeHtml(activeAddr.formatted || activeAddr.formatted_address || activeAddr.line || activeAddr.address_line || '')}`);
                     updateMapButton(activeAddr.google_map_link || customer.google_map_link);
