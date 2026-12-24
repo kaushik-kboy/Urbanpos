@@ -1828,9 +1828,10 @@
             <form id="posQuickItemForm">
                 <div class="modal-body p-3">
                     <div id="posQuickItemErr" class="alert alert-danger py-1 px-2 small d-none"></div>
-                    <div class="form-group mb-2">
+                    <div class="form-group mb-2 position-relative">
                         <label class="small font-weight-bold mb-1">Item Name <span class="text-danger">*</span></label>
-                        <input type="text" id="posQi_name" class="form-control form-control-sm" required placeholder="e.g. Car Seat Cover / LED Bulb">
+                        <input type="text" id="posQi_name" class="form-control form-control-sm" required autocomplete="off" placeholder="Type to search existing item or enter new name...">
+                        <div id="posQi_suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 200px; overflow-y: auto; top: 100%; left: 0;"></div>
                     </div>
                     <div class="row">
                         <div class="col-6 form-group mb-2">
@@ -1872,7 +1873,48 @@ $(document).ready(function () {
 
     $('#posQuickItemModal').on('shown.bs.modal', function () {
         $('#posQuickItemErr').addClass('d-none').text('');
+        $('#posQi_suggestions').addClass('d-none').empty();
         $('#posQi_name').focus();
+    });
+
+    let posQiTimer = null;
+    $('#posQi_name').on('input', function () {
+        const q = $.trim($(this).val());
+        clearTimeout(posQiTimer);
+        const $box = $('#posQi_suggestions');
+        if (q.length < 2) {
+            $box.addClass('d-none').empty();
+            return;
+        }
+        posQiTimer = setTimeout(function () {
+            $.get('{{ route("sales.sales-bills.item-list") }}', {
+                search: q,
+                show_all: 1,
+                branch_id: $('#posBranchSelect').val() || ''
+            }, function (res) {
+                const items = res && res.items ? res.items.slice(0, 8) : [];
+                $box.empty();
+                if (!items.length) {
+                    $box.addClass('d-none');
+                    return;
+                }
+                items.forEach(function (it) {
+                    const $a = $('<button type="button" class="list-group-item list-group-item-action py-1 px-2 small d-flex justify-content-between align-items-center"></button>');
+                    $a.append($('<span class="font-weight-bold text-dark text-truncate mr-2"></span>').text(it.name));
+                    $a.append($('<span class="badge badge-light border text-nowrap"></span>').text((it.code || '') + ' | ₹' + parseFloat(it.sell_price || 0).toFixed(2) + ' | Qty: ' + parseFloat(it.stock || 0)));
+                    $a.on('click', function () {
+                        if (typeof window.posAddItemToCart === 'function') {
+                            window.posAddItemToCart(it);
+                        }
+                        $('#posQuickItemForm')[0].reset();
+                        $box.addClass('d-none').empty();
+                        $('#posQuickItemModal').modal('hide');
+                    });
+                    $box.append($a);
+                });
+                $box.removeClass('d-none');
+            });
+        }, 200);
     });
 
     $('#posQuickItemForm').on('submit', function (e) {

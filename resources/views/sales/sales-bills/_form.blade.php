@@ -4754,9 +4754,10 @@
             <form id="sbQuickItemForm">
                 <div class="modal-body p-3">
                     <div id="sbQuickItemErr" class="alert alert-danger py-1 px-2 small d-none"></div>
-                    <div class="form-group mb-2">
+                    <div class="form-group mb-2 position-relative">
                         <label class="small font-weight-bold mb-1">Item Name <span class="text-danger">*</span></label>
-                        <input type="text" id="sbQi_name" class="form-control form-control-sm" required placeholder="e.g. Car Seat Cover / LED Bulb">
+                        <input type="text" id="sbQi_name" class="form-control form-control-sm" required autocomplete="off" placeholder="Type to search existing item or enter new name...">
+                        <div id="sbQi_suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 200px; overflow-y: auto; top: 100%; left: 0;"></div>
                     </div>
                     <div class="row">
                         <div class="col-6 form-group mb-2">
@@ -4791,9 +4792,70 @@
 
 <script>
 $(function () {
+    function sbApplyQuickItemToRow(item) {
+        let $targetRow = $('#sb-items-body tr').filter(function () {
+            return !$(this).find('.sb-item-select').val();
+        }).first();
+        if (!$targetRow.length) {
+            $('#sb-add-row').trigger('click');
+            $targetRow = $('#sb-items-body tr:last');
+        }
+        $targetRow.find('.sb-item-select').val(item.id);
+        $targetRow.find('.sb-item-code').val(item.code || item.item_code || '');
+        $targetRow.find('.sb-item-desc').val(item.name);
+        $targetRow.find('.sb-sell-price').val(parseFloat(item.sell_price || 0).toFixed(2));
+        $targetRow.find('.sb-mrp').val(parseFloat(item.mrp || item.sell_price || 0).toFixed(2));
+        $targetRow.attr('data-stock', item.stock ?? 0).attr('data-allow-negative-stock', item.allow_negative_stock ? '1' : '0');
+        $targetRow.data('allow-negative-stock', item.allow_negative_stock ? 1 : 0);
+        if (!$targetRow.find('.sb-qty').val()) {
+            $targetRow.find('.sb-qty').val(1);
+        }
+        $targetRow.find('.sb-sell-price').trigger('input');
+        $('#sbQuickItemForm')[0].reset();
+        $('#sbQi_suggestions').addClass('d-none').empty();
+        $('#sbQuickItemModal').modal('hide');
+        $targetRow.find('.sb-qty').focus().select();
+    }
+
     $('#sbQuickItemModal').on('shown.bs.modal', function () {
         $('#sbQuickItemErr').addClass('d-none').text('');
+        $('#sbQi_suggestions').addClass('d-none').empty();
         $('#sbQi_name').focus();
+    });
+
+    let sbQiTimer = null;
+    $('#sbQi_name').on('input', function () {
+        const q = $.trim($(this).val());
+        clearTimeout(sbQiTimer);
+        const $box = $('#sbQi_suggestions');
+        if (q.length < 2) {
+            $box.addClass('d-none').empty();
+            return;
+        }
+        sbQiTimer = setTimeout(function () {
+            $.get('{{ route("sales.sales-bills.item-list") }}', {
+                search: q,
+                show_all: 1,
+                branch_id: $('select[name="branch_id"], input[name="branch_id"]').first().val() || ''
+            }, function (res) {
+                const items = res && res.items ? res.items.slice(0, 8) : [];
+                $box.empty();
+                if (!items.length) {
+                    $box.addClass('d-none');
+                    return;
+                }
+                items.forEach(function (it) {
+                    const $a = $('<button type="button" class="list-group-item list-group-item-action py-1 px-2 small d-flex justify-content-between align-items-center"></button>');
+                    $a.append($('<span class="font-weight-bold text-dark text-truncate mr-2"></span>').text(it.name));
+                    $a.append($('<span class="badge badge-light border text-nowrap"></span>').text((it.code || '') + ' | ₹' + parseFloat(it.sell_price || 0).toFixed(2) + ' | Qty: ' + parseFloat(it.stock || 0)));
+                    $a.on('click', function () {
+                        sbApplyQuickItemToRow(it);
+                    });
+                    $box.append($a);
+                });
+                $box.removeClass('d-none');
+            });
+        }, 200);
     });
 
     $('#sbQuickItemForm').on('submit', function (e) {
@@ -4815,27 +4877,7 @@ $(function () {
             },
             success: function (res) {
                 if (res && res.item) {
-                    let $targetRow = $('#sb-items-body tr').filter(function () {
-                        return !$(this).find('.sb-item-select').val();
-                    }).first();
-                    if (!$targetRow.length) {
-                        $('#sb-add-row').trigger('click');
-                        $targetRow = $('#sb-items-body tr:last');
-                    }
-                    $targetRow.find('.sb-item-select').val(res.item.id);
-                    $targetRow.find('.sb-item-code').val(res.item.item_code || '');
-                    $targetRow.find('.sb-item-desc').val(res.item.name);
-                    $targetRow.find('.sb-sell-price').val(parseFloat(res.item.sell_price).toFixed(2));
-                    $targetRow.find('.sb-mrp').val(parseFloat(res.item.mrp).toFixed(2));
-                    $targetRow.attr('data-stock', '0').attr('data-allow-negative-stock', '1');
-                    $targetRow.data('allow-negative-stock', 1);
-                    if (!$targetRow.find('.sb-qty').val()) {
-                        $targetRow.find('.sb-qty').val(1);
-                    }
-                    $targetRow.find('.sb-sell-price').trigger('input');
-                    $('#sbQuickItemForm')[0].reset();
-                    $('#sbQuickItemModal').modal('hide');
-                    $targetRow.find('.sb-qty').focus().select();
+                    sbApplyQuickItemToRow(res.item);
                 }
             },
             error: function (xhr) {
