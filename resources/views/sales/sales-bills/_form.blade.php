@@ -4779,7 +4779,7 @@
                             <input type="text" id="sbQi_part" class="form-control form-control-sm" placeholder="Optional">
                         </div>
                     </div>
-                    <small class="text-muted"><i class="fas fa-info-circle mr-1"></i> Negative stock automatically enabled rahega; baad mein Purchase Invoice dal sakte hain.</small>
+                    <small class="text-muted"><i class="fas fa-info-circle mr-1"></i> Negative stock will be enabled automatically; you can enter the Purchase Invoice later.</small>
                 </div>
                 <div class="modal-footer bg-light py-2">
                     <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button>
