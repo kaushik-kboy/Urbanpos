@@ -421,7 +421,7 @@ input[type="number"],
     border-color: #CBD5E1;
 }
 
-/* Smart Collapsible Customer Details */
+/* Smart Collapsible Customer Details (address stays visible) */
 .pos-customer-card.pos-customer-collapsed {
     padding: 10px 12px;
     margin-bottom: 8px;
