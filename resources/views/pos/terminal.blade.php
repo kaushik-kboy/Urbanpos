@@ -163,6 +163,12 @@
                             <th>Description</th>
                             <th class="text-center" style="width: 70px;" title="Click row cell to edit quantity">Qty</th>
                             <th class="text-right" style="width: 80px;" title="Click row cell to edit selling price">Sell</th>
+                            @if($branch?->gst_billing_enabled ?? true)
+                                <th class="text-right" style="width: 80px;">MRP</th>
+                                <th class="text-right" style="width: 60px;">Disc %</th>
+                                <th class="text-right" style="width: 80px;">Disc Amt</th>
+                                <th class="text-right" style="width: 55px;">GST %</th>
+                            @endif
                             <th class="text-right" style="width: 95px;">Net Amount</th>
                             <th class="text-center" style="width: 65px;"></th>
                         </tr>

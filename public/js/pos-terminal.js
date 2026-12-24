@@ -2649,6 +2649,13 @@
                 ? `<button type="button" class="btn btn-xs btn-outline-info ml-1 px-1 py-0 font-weight-bold text-nowrap" style="font-size: 0.72rem; line-height: 1.2;" onclick="window.posEngine.chooseBatchForRow(${idx})" title="Batch: ${escapeHtml(item.batch_no)} (Click to switch batch)"><i class="fas fa-layer-group mr-1"></i>${escapeHtml(item.batch_no)}</button>`
                 : '';
 
+            const gstColsHtml = window.BRANCH_GST_ENABLED ? `
+                    <td class="text-right text-muted" style="width: 80px;">₹ ${parseFloat(item.mrp || 0).toFixed(2)}</td>
+                    <td class="text-right text-info pos-row-disc-pct" data-idx="${idx}" style="width: 60px; cursor: pointer;" title="Click to edit discount %">${discPctDisp}</td>
+                    <td class="text-right text-info pos-row-disc-amt" data-idx="${idx}" style="width: 80px; cursor: pointer;" title="Click to edit discount amount">${discAmtDisp}</td>
+                    <td class="text-right text-muted" style="width: 55px;">${parseFloat(item.gst_percent || 0)}%</td>
+                ` : '';
+
             html += `
                 <tr>
                     <td class="text-center font-weight-bold text-muted" style="width: 35px;">${idx + 1}</td>
@@ -2667,6 +2674,7 @@
                     <td class="text-right font-weight-bold text-dark pos-row-sell-price ${window.IS_SELL_PRICE_READONLY ? 'pos-sell-price-readonly' : ''}" data-idx="${idx}" ${window.IS_SELL_PRICE_READONLY ? '' : 'tabindex="0"'} style="width: 80px; ${window.IS_SELL_PRICE_READONLY ? 'cursor: default;' : 'cursor: pointer;'}" ${window.IS_SELL_PRICE_READONLY ? 'title="Selling price is read-only"' : 'title="Click or Tab to edit selling price"'}>
                         ₹ ${item.sell_price.toFixed(2)}
                     </td>
+                    ${gstColsHtml}
                     <td class="text-right font-weight-bold text-success pos-row-net" data-idx="${idx}" style="width: 95px; font-size: 0.95rem;">
                         ₹ ${net.toFixed(2)}
                     </td>
