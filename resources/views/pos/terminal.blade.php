@@ -422,18 +422,22 @@
 
             <!-- Financial Summary Box -->
             <div class="pos-summary-card">
-                <div class="pos-summary-line pos-summary-pair">
-                    <span>Qty: <strong id="posItemsCountBadge" class="text-dark">0 units</strong></span>
-                    <span>Subtotal: <strong id="posSubtotal" class="text-dark">₹ 0.00</strong></span>
+                <div class="pos-summary-line">
+                    <span>Total Quantity</span>
+                    <span id="posItemsCountBadge" class="font-weight-bold text-dark">0 units</span>
                 </div>
-                <div class="pos-summary-line pos-summary-pair">
-                    <span>Item Disc: <span id="posDiscount" class="text-danger">- ₹ 0.00</span></span>
-                    <span>Round Off: <span id="posRoundOff" class="text-muted">+ ₹ 0.00</span></span>
+                <div class="pos-summary-line">
+                    <span>Subtotal</span>
+                    <span id="posSubtotal" class="font-weight-bold text-dark">₹ 0.00</span>
+                </div>
+                <div class="pos-summary-line">
+                    <span>Item Discount</span>
+                    <span id="posDiscount" class="text-danger">- ₹ 0.00</span>
                 </div>
                 <!-- Bill Discount Field (Point 2: Bill Discount field like sales bill) -->
-                <div class="pos-summary-line align-items-center py-0">
+                <div class="pos-summary-line align-items-center py-1">
                     <span class="text-danger font-weight-bold"><i class="fas fa-tag mr-1"></i> Bill Discount</span>
-                    <div style="width: 118px;">
+                    <div style="width: 130px;">
                         <div class="input-group input-group-sm">
                             <div class="input-group-prepend">
                                 <span class="input-group-text bg-white px-1 font-weight-bold text-danger">₹</span>
@@ -446,28 +450,23 @@
                     <span id="posTaxLabel">{{ (isset($editBill) && $editBill->sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)' }}</span>
                     <span id="posGst" class="text-muted">₹ 0.00</span>
                 </div>
+                <div class="pos-summary-line">
+                    <span>Round Off</span>
+                    <span id="posRoundOff" class="text-muted">+ ₹ 0.00</span>
+                </div>
             </div>
 
-            <!-- POS Remarks / Order Notes Field (Collapsible by default to save right-pane height) -->
-            @php $hasInitialRemarks = isset($editBill) && trim((string)($editBill->remarks ?? '')) !== ''; @endphp
-            <div id="posRemarksCard" class="pos-remarks-card {{ $hasInitialRemarks ? '' : 'pos-remarks-collapsed' }} p-2 bg-white rounded border mb-1 shadow-sm">
-                <div class="d-flex justify-content-between align-items-center" id="posRemarksHeader" style="cursor: pointer;">
-                    <span class="small font-weight-bold text-muted mb-0">
-                        <i class="fas fa-comment-alt text-info mr-1"></i> POS Remarks
-                        <span id="posRemarksPreviewBadge" class="badge badge-light border text-muted font-weight-normal ml-1" style="display: none; font-size: 0.68rem;">Added</span>
-                    </span>
-                    <button type="button" id="posToggleRemarksBtn" class="btn btn-xs btn-outline-secondary py-0 px-2 font-weight-bold" style="font-size: 0.72rem; border-radius: 5px;">
-                        <i class="fas {{ $hasInitialRemarks ? 'fa-chevron-up' : 'fa-chevron-down' }} mr-1" id="posToggleRemarksIcon"></i>
-                        <span id="posToggleRemarksText">{{ $hasInitialRemarks ? 'Hide' : 'Details' }}</span>
-                    </button>
-                </div>
-                <div id="posRemarksInputWrap" class="mt-1">
-                    <input type="text" id="posRemarks" class="form-control form-control-sm" placeholder="Enter remarks or special instructions..." value="{{ isset($editBill) ? ($editBill->remarks ?? '') : '' }}" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} maxlength="255">
-                </div>
+            <!-- POS Remarks / Order Notes Field (Point 3: pos remarks ka field) -->
+            <div class="pos-remarks-card p-2 bg-white rounded border mb-2 shadow-sm">
+                <label for="posRemarks" class="small font-weight-bold text-muted mb-1 d-flex justify-content-between align-items-center">
+                    <span><i class="fas fa-comment-alt text-info mr-1"></i> POS Remarks</span>
+                    <span class="text-muted font-weight-normal" style="font-size: 0.70rem;">Notes</span>
+                </label>
+                <input type="text" id="posRemarks" class="form-control form-control-sm" placeholder="Enter remarks or special instructions..." value="{{ isset($editBill) ? ($editBill->remarks ?? '') : '' }}" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} maxlength="255">
             </div>
 
             <!-- Fulfillment & Sales Type Selection (Compulsory / Mandatory) -->
-            <div class="pos-fulfillment-salestype-card p-2 bg-white rounded border mb-1 shadow-sm">
+            <div class="pos-fulfillment-salestype-card p-2 bg-white rounded border mb-2 shadow-sm">
                 <div class="form-row">
                     <div class="col-6 pr-1">
                         <label for="posFulfillmentSelect" class="small font-weight-bold text-muted mb-1 d-flex align-items-center" style="font-size: 0.75rem;">

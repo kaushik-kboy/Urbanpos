@@ -375,7 +375,7 @@ input[type="number"],
     background: #F8FAFC;
     height: 100%;
     overflow-y: auto;
-    padding: 10px 12px;
+    padding: 16px;
     box-sizing: border-box;
     border-left: 1px solid var(--pos-border);
 }
@@ -423,31 +423,25 @@ input[type="number"],
 
 /* Smart Collapsible Customer Details (address stays visible) */
 .pos-customer-card.pos-customer-collapsed {
-    padding: 8px 10px;
-    margin-bottom: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
 }
 
 .pos-customer-card.pos-customer-collapsed #posCustomerSearchWrapper {
-    margin-bottom: 5px !important;
+    margin-bottom: 6px !important;
 }
 
 .pos-customer-card.pos-customer-collapsed .pos-selected-cust-box {
-    padding: 6px 8px;
+    padding: 7px 10px;
 }
 
 .pos-customer-card.pos-customer-collapsed #posCustomerCategoryBadges,
 .pos-customer-card.pos-customer-collapsed #posCustomerOutstandingWrapper,
-.pos-customer-card.pos-customer-collapsed #posCustAddressPreview,
 .pos-customer-card.pos-customer-collapsed #posSelectedCustPets,
 .pos-customer-card.pos-customer-collapsed #posCustomerInvoicesSection,
 .pos-customer-card.pos-customer-collapsed #posLoyaltyBadge,
 .pos-customer-card.pos-customer-collapsed #posCouponsBox {
     display: none !important;
-}
-
-.pos-customer-card.pos-customer-collapsed #posSelectedCustAddresses {
-    margin-top: 6px !important;
-    padding-top: 6px !important;
 }
 
 .pos-customer-card.pos-customer-collapsed #posCustomerCompactSummary {
@@ -528,22 +522,18 @@ input[type="number"],
     background: #FFFFFF;
     border: 1px solid var(--pos-border);
     border-radius: 10px;
-    padding: 8px 12px;
-    margin-bottom: 6px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
     box-shadow: 0 2px 6px rgba(11, 31, 82, 0.04);
 }
 
 .pos-summary-line {
     display: flex;
     justify-content: space-between;
-    font-size: 0.82rem;
+    font-size: 0.86rem;
     color: var(--pos-text-muted);
-    margin-bottom: 3px;
+    margin-bottom: 6px;
     font-weight: 500;
-}
-
-.pos-summary-pair {
-    gap: 8px;
 }
 
 .pos-summary-line:last-child {
@@ -555,26 +545,14 @@ input[type="number"],
     font-weight: 700;
 }
 
-/* Collapsible POS Remarks Card */
-.pos-remarks-card.pos-remarks-collapsed {
-    padding: 6px 10px !important;
-}
-
-.pos-remarks-card.pos-remarks-collapsed #posRemarksInputWrap {
-    display: none;
-}
-
-/* Grand Total Display Card (Compact Horizontal Layout) */
+/* Grand Total Display Card (UI 2.0 Hero Card) */
 .pos-total-display {
     background: linear-gradient(135deg, #0B1F52 0%, #1769E8 100%);
     color: #FFFFFF;
     border-radius: var(--pos-radius-lg);
-    padding: 10px 14px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    text-align: left;
-    margin-bottom: 8px;
+    padding: 16px;
+    text-align: center;
+    margin-bottom: 12px;
     box-shadow: 0 6px 18px rgba(11, 31, 82, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -582,19 +560,19 @@ input[type="number"],
 .pos-total-label {
     font-size: 0.74rem;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
-    color: rgba(255, 255, 255, 0.88);
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, 0.85);
     font-weight: 700;
 }
 
 .pos-total-amount {
-    font-size: 1.75rem;
+    font-size: 2.35rem;
     font-weight: 800;
     letter-spacing: -0.5px;
-    margin-top: 0;
+    margin-top: 2px;
     color: #FFFFFF;
     font-family: 'Inter', -apple-system, sans-serif;
-    line-height: 1.1;
+    line-height: 1.15;
 }
 
 /* Tender Modes Pills */
@@ -602,7 +580,7 @@ input[type="number"],
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 6px;
-    margin-bottom: 8px;
+    margin-bottom: 12px;
 }
 
 .pos-tender-btn {
