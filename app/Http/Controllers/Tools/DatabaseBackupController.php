@@ -15,18 +15,18 @@ class DatabaseBackupController extends Controller
     /**
      * Ensure only management (Owner, Admin, Super Admin, Manager) or root user can manage backups.
      */
-    protected function checkAuthorization(): void
+    protected function checkAuthorization(string $permission = 'database-backups.create'): void
     {
         $user = auth()->user();
         if (! $user) {
             abort(401);
         }
 
-        if ($user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator', 'Manager'])) {
+        if ($user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $user->can($permission)) {
             return;
         }
 
-        abort(403, 'Unauthorized access. Only management can manage database backups.');
+        abort(403, 'Unauthorized access. Only authorized users can manage database backups.');
     }
 
     /**
