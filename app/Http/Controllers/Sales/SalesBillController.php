@@ -1949,15 +1949,17 @@ class SalesBillController extends Controller
         $q = trim((string) $request->input('q', ''));
         if ($q === '') {
             $customerModels = Customer::where('status', true)
-                ->with(['pets.petType', 'pets.breed', 'addresses.area', 'area'])
+                ->with(['category:id,name', 'pets.petType', 'pets.breed', 'addresses.area', 'area'])
                 ->orderBy('name')
                 ->limit(30)
                 ->get();
 
             // $balances = Customer::getBatchOutstandingBalances($customerModels->pluck('id')->all());
             $balances = [];
+            $shoppingBadges = app(\App\Services\Coupons\ShoppingCategoryService::class)->getCustomerShoppingBadges($customerModels);
 
-            $customers = $customerModels->map(function ($c) use ($balances) {
+            $customers = $customerModels->map(function ($c) use ($balances, $shoppingBadges) {
+                $sBadge = $shoppingBadges[$c->id] ?? ['shopping_category' => null, 'shopping_category_color' => 'badge-secondary', 'days_since' => null];
                 $bal = $balances[$c->id] ?? ['amount' => 0.0, 'formatted' => '₹ 0.00', 'unpaid_bills_count' => 0, 'is_pending' => false];
                 $pets = $c->pets->map(function ($p) {
                     $breedName = $p->breed?->name ?? '';
@@ -1997,6 +1999,10 @@ class SalesBillController extends Controller
                     'area_name' => $c->area?->name ?? '',
                     'formatted_address' => $formattedMainAddr,
                     'customer_type' => $c->customer_type ?? 'RETAIL INVOICE',
+                    'customer_category' => $c->category?->name ?? null,
+                    'shopping_category' => $sBadge['shopping_category'],
+                    'shopping_category_color' => $sBadge['shopping_category_color'],
+                    'shopping_days_since' => $sBadge['days_since'],
                     'sales_type' => $c->sales_type ?? 'Local',
                     'payment_mode' => $c->payment_mode ?? 'Cash Only',
                     'is_credit_allowed' => $c->isCreditAllowed(),
@@ -2027,7 +2033,7 @@ class SalesBillController extends Controller
 
         $exactHit = Customer::where('status', true)->where(fn ($e) => $e->where('mobile', $q)->orWhere('phone', $q))->exists();
         $customerModels = Customer::where('status', true)
-            ->with(['pets.petType', 'pets.breed', 'addresses.area', 'area'])
+            ->with(['category:id,name', 'pets.petType', 'pets.breed', 'addresses.area', 'area'])
             ->when($exactHit, function ($query) use ($q) {
                 // Exact mobile / phone: index lookup, strictly no customer_code matching.
                 $query->where(fn ($e) => $e->where('mobile', $q)->orWhere('phone', $q));
@@ -2042,8 +2048,10 @@ class SalesBillController extends Controller
 
         // $balances = Customer::getBatchOutstandingBalances($customerModels->pluck('id')->all());
         $balances = [];
+        $shoppingBadges = app(\App\Services\Coupons\ShoppingCategoryService::class)->getCustomerShoppingBadges($customerModels);
 
-        $customers = $customerModels->map(function ($c) use ($balances) {
+        $customers = $customerModels->map(function ($c) use ($balances, $shoppingBadges) {
+            $sBadge = $shoppingBadges[$c->id] ?? ['shopping_category' => null, 'shopping_category_color' => 'badge-secondary', 'days_since' => null];
             $bal = $balances[$c->id] ?? ['amount' => 0.0, 'formatted' => '₹ 0.00', 'unpaid_bills_count' => 0, 'is_pending' => false];
             $pets = $c->pets->map(function ($p) {
                 $breedName = $p->breed?->name ?? '';
@@ -2083,6 +2091,10 @@ class SalesBillController extends Controller
                 'area_name' => $c->area?->name ?? '',
                 'formatted_address' => $formattedMainAddr,
                 'customer_type' => $c->customer_type ?? 'RETAIL INVOICE',
+                'customer_category' => $c->category?->name ?? null,
+                'shopping_category' => $sBadge['shopping_category'],
+                'shopping_category_color' => $sBadge['shopping_category_color'],
+                'shopping_days_since' => $sBadge['days_since'],
                 'sales_type' => $c->sales_type ?? 'Local',
                 'purchase_type' => $c->sales_type ?? 'Local',
                 'payment_mode' => $c->payment_mode ?? 'Cash Only',

@@ -225,7 +225,7 @@
         <aside class="pos-right-pane">
 
             <!-- Customer Details Card -->
-            <div class="pos-customer-card" id="posCustomerCard">
+            <div class="pos-customer-card pos-customer-collapsed" id="posCustomerCard">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <label class="font-weight-bold text-muted small text-uppercase mb-0">
                         <i class="fas fa-user mr-1 text-primary"></i> Customer
@@ -272,11 +272,12 @@
                                 <i class="fas fa-phone-alt text-success mr-1"></i>
                                 <span>{{ $defaultCustomer?->mobile ?: 'No mobile' }}</span>
                             </div>
+                            <div id="posCustomerCategoryBadges" class="d-flex flex-wrap align-items-center mt-1" style="gap: 4px;"></div>
                         </div>
                         <div class="d-flex align-items-center" style="gap: 4px;">
-                            <button type="button" id="posToggleCustomerDetailsBtn" class="btn btn-sm btn-outline-secondary px-2 py-1 shadow-none font-weight-bold" title="Collapse / Expand Customer Details" style="height: 32px; border-radius: 6px; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 4px;">
-                                <i class="fas fa-chevron-up" id="posToggleCustomerDetailsIcon"></i>
-                                <span id="posToggleCustomerDetailsText">Hide</span>
+                            <button type="button" id="posToggleCustomerDetailsBtn" class="btn btn-sm btn-outline-secondary px-2 py-1 shadow-none font-weight-bold" title="Expand / Collapse Customer Details" style="height: 32px; border-radius: 6px; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 4px;">
+                                <i class="fas fa-chevron-down" id="posToggleCustomerDetailsIcon"></i>
+                                <span id="posToggleCustomerDetailsText">Details</span>
                             </button>
                             <button type="button" id="posEditCustomerBtn" class="btn btn-sm btn-outline-primary p-1 shadow-none" title="Edit Customer Details" style="width: 32px; height: 32px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;">
                                 <i class="fas fa-edit" style="font-size: 0.95rem;"></i>
@@ -1600,12 +1601,19 @@
     window.CUSTOMER_QUICK_SAVE_URL = "{{ route('sales.sales-bills.quick-customer') }}";
     window.CUSTOMER_QUICK_BASE_URL = "{{ url('sales/sales-bills/quick-customer') }}";
     window.CUSTOMER_EDIT_BASE_URL = "{{ url('sales/sales-bills/quick-customer') }}";
+    @php
+        $initCustBadge = $defaultCustomer ? (app(\App\Services\Coupons\ShoppingCategoryService::class)->getCustomerShoppingBadges(collect([$defaultCustomer]))[$defaultCustomer->id] ?? []) : [];
+    @endphp
     window.INITIAL_CUSTOMER = {!! json_encode($defaultCustomer ? [
         'id' => $defaultCustomer->id,
         'name' => $defaultCustomer->name,
         'mobile' => $defaultCustomer->mobile ?? '',
         'sales_type' => 'Retail',
         'purchase_type' => $defaultCustomer->sales_type ?? 'Local',
+        'customer_category' => $defaultCustomer->category?->name ?? null,
+        'shopping_category' => $initCustBadge['shopping_category'] ?? null,
+        'shopping_category_color' => $initCustBadge['shopping_category_color'] ?? 'badge-secondary',
+        'shopping_days_since' => $initCustBadge['days_since'] ?? null,
         'edit_url' => url("sales/sales-bills/quick-customer/{$defaultCustomer->id}"),
         'pets_summary' => $defaultPetSummary,
         'outstanding_amount' => $defaultBal['amount'] ?? 0.0,

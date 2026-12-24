@@ -448,6 +448,11 @@ input[type="number"],
     display: flex !important;
 }
 
+.badge-orange {
+    background-color: #fd7e14;
+    color: #ffffff;
+}
+
 .pos-selected-cust-name {
     font-size: 0.95rem;
     line-height: 1.2;

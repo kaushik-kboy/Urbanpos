@@ -3203,12 +3203,32 @@
         });
 
         // Edit Customer Button Handler (Opens Edit modal in POS terminal)
-        // Smart Collapsible Customer Details Toggle (saves right-pane height)
+        // Smart Collapsible Customer Details Toggle (collapsed by default; saves right-pane height)
         const CUST_COLLAPSE_KEY = 'pos_customer_details_collapsed';
+        function getCustomerCategoryChipsHtml(customer) {
+            const chips = [];
+            const custCat = customer && customer.customer_category ? String(customer.customer_category).trim() : '';
+            if (custCat) {
+                const lower = custCat.toLowerCase();
+                let cls = 'badge-secondary';
+                if (lower.includes('diamond')) cls = 'badge-info';
+                else if (lower.includes('platinum')) cls = 'badge-primary';
+                else if (lower.includes('gold')) cls = 'badge-warning text-dark';
+                chips.push(`<span class="badge ${cls} px-2 py-1" title="Customer Category"><i class="fas fa-crown mr-1"></i>${escapeHtml(custCat)}</span>`);
+            }
+            const shopCat = customer && customer.shopping_category ? String(customer.shopping_category).trim() : '';
+            if (shopCat) {
+                const colorCls = customer.shopping_category_color || 'badge-secondary';
+                const daysText = (customer.shopping_days_since !== null && customer.shopping_days_since !== undefined) ? ` (${customer.shopping_days_since}d)` : '';
+                chips.push(`<span class="badge ${escapeHtml(colorCls)} px-2 py-1" title="Shopping Category (Follow-Up)"><i class="fas fa-circle mr-1" style="font-size:0.55rem;"></i>${escapeHtml(shopCat)}${escapeHtml(daysText)}</span>`);
+            }
+            return chips;
+        }
+
         function syncCustomerCompactSummary() {
             const $summary = $('#posCustomerCompactSummary');
             if (!$summary.length) return;
-            const chips = [];
+            const chips = getCustomerCategoryChipsHtml(state.customer);
             const balText = $.trim($('#posCustomerOutstandingBadge').text());
             if (balText) {
                 const isPending = $('#posCustomerOutstandingBadge').hasClass('badge-danger');
@@ -3248,10 +3268,11 @@
         });
 
         try {
-            if (localStorage.getItem(CUST_COLLAPSE_KEY) === '1') {
-                setCustomerDetailsCollapsed(true);
-            }
-        } catch (_) {}
+            const savedCollapse = localStorage.getItem(CUST_COLLAPSE_KEY);
+            setCustomerDetailsCollapsed(savedCollapse !== '0');
+        } catch (_) {
+            setCustomerDetailsCollapsed(true);
+        }
 
         const custCardEl = document.getElementById('posCustomerCard');
         if (custCardEl && window.MutationObserver) {
@@ -3506,6 +3527,7 @@
 
         $('#posSelectedCustName').text(customer.name || 'Walk-in Customer');
         $('#posSelectedCustMobile span').text(customer.mobile || 'No mobile');
+        $('#posCustomerCategoryBadges').html(getCustomerCategoryChipsHtml(customer).join(''));
         $('#posEditCustomerBtn').attr('data-id', customer.id);
 
         if (customer.outstanding || typeof customer.outstanding_amount !== 'undefined') {
