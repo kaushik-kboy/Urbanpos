@@ -325,7 +325,7 @@
                         <select id="posCustAddressSelect" class="form-control form-control-sm" style="font-size: 0.8rem;">
                             <!-- Populated dynamically via JS -->
                         </select>
-                        <div id="posCustAddressPreview" class="small text-muted mt-1 text-truncate" style="font-size: 0.75rem;"></div>
+                        <div id="posCustAddressPreview" class="small text-muted mt-1 text-truncate d-none" style="font-size: 0.75rem;"></div>
                     </div>
 
                     <!-- Customer Pet Details (Above Invoices & Favorites) -->
