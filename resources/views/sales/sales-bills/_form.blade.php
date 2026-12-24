@@ -2015,20 +2015,8 @@
                 }
             });
 
-        // If user leaves an empty row and clicks elsewhere, automatically prune it
-        $(document).on('blur', '.sb-item-code', function () {
-            let $row = $(this).closest('tr');
-            setTimeout(function () {
-                if ($('#sb-item-search-modal').is(':visible') || $('#sb-item-search-modal').hasClass('show')) return;
-                let itemId = $row.find('.sb-item-select').val();
-                let codeVal = $.trim($row.find('.sb-item-code').val());
-                if (!itemId && !codeVal && $('#sb-items-body tr').length > 1) {
-                    $row.remove();
-                    updateRowNumbers();
-                    calculateTotals();
-                }
-            }, 250);
-        });
+        // Note: empty rows are kept on blur so clicking Add Row and moving to Description/other fields
+        // never deletes the row; empty rows are pruned on submit/tender via pruneEmptyRows().
 
         // Clicking on description also opens item search modal
         $(document).on('click', '.sb-item-desc', function () {
