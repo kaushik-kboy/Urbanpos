@@ -545,6 +545,15 @@ input[type="number"],
     font-weight: 700;
 }
 
+/* Collapsible POS Remarks Card */
+.pos-remarks-card.pos-remarks-collapsed {
+    padding: 6px 10px !important;
+}
+
+.pos-remarks-card.pos-remarks-collapsed #posRemarksInputWrap {
+    display: none;
+}
+
 /* Grand Total Display Card (UI 2.0 Hero Card) */
 .pos-total-display {
     background: linear-gradient(135deg, #0B1F52 0%, #1769E8 100%);

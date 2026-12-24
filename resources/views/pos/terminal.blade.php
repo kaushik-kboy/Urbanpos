@@ -456,13 +456,22 @@
                 </div>
             </div>
 
-            <!-- POS Remarks / Order Notes Field (Point 3: pos remarks ka field) -->
-            <div class="pos-remarks-card p-2 bg-white rounded border mb-2 shadow-sm">
-                <label for="posRemarks" class="small font-weight-bold text-muted mb-1 d-flex justify-content-between align-items-center">
-                    <span><i class="fas fa-comment-alt text-info mr-1"></i> POS Remarks</span>
-                    <span class="text-muted font-weight-normal" style="font-size: 0.70rem;">Notes</span>
-                </label>
-                <input type="text" id="posRemarks" class="form-control form-control-sm" placeholder="Enter remarks or special instructions..." value="{{ isset($editBill) ? ($editBill->remarks ?? '') : '' }}" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} maxlength="255">
+            <!-- POS Remarks / Order Notes Field (Collapsible by default; auto-open when remarks exist) -->
+            @php $hasInitialRemarks = isset($editBill) && trim((string)($editBill->remarks ?? '')) !== ''; @endphp
+            <div id="posRemarksCard" class="pos-remarks-card {{ $hasInitialRemarks ? '' : 'pos-remarks-collapsed' }} p-2 bg-white rounded border mb-2 shadow-sm">
+                <div class="d-flex justify-content-between align-items-center" id="posRemarksHeader" style="cursor: pointer;">
+                    <span class="small font-weight-bold text-muted mb-0">
+                        <i class="fas fa-comment-alt text-info mr-1"></i> POS Remarks
+                        <span id="posRemarksPreviewBadge" class="badge badge-light border text-muted font-weight-normal ml-1" style="display: none; font-size: 0.68rem;">Added</span>
+                    </span>
+                    <button type="button" id="posToggleRemarksBtn" class="btn btn-xs btn-outline-secondary py-0 px-2 font-weight-bold" style="font-size: 0.72rem; border-radius: 5px;">
+                        <i class="fas {{ $hasInitialRemarks ? 'fa-chevron-up' : 'fa-chevron-down' }} mr-1" id="posToggleRemarksIcon"></i>
+                        <span id="posToggleRemarksText">{{ $hasInitialRemarks ? 'Hide' : 'Details' }}</span>
+                    </button>
+                </div>
+                <div id="posRemarksInputWrap" class="mt-1">
+                    <input type="text" id="posRemarks" class="form-control form-control-sm" placeholder="Enter remarks or special instructions..." value="{{ isset($editBill) ? ($editBill->remarks ?? '') : '' }}" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} maxlength="255">
+                </div>
             </div>
 
             <!-- Fulfillment & Sales Type Selection (Compulsory / Mandatory) -->
