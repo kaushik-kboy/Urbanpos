@@ -435,6 +435,7 @@ input[type="number"],
     padding: 7px 10px;
 }
 
+.pos-customer-card.pos-customer-collapsed #posCustomerCategoryBadges,
 .pos-customer-card.pos-customer-collapsed #posCustomerOutstandingWrapper,
 .pos-customer-card.pos-customer-collapsed #posSelectedCustPets,
 .pos-customer-card.pos-customer-collapsed #posCustomerInvoicesSection,
