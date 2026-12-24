@@ -3708,6 +3708,18 @@
             validateSbQty($(this));
         });
 
+        $(document).off('keydown', '.sb-sell-price').on('keydown', '.sb-sell-price', function (e) {
+            if ((e.key === 'Tab' && !e.shiftKey) || e.key === 'Enter') {
+                e.preventDefault();
+                let $nextRow = $(this).closest('tr').next('tr');
+                if ($nextRow.length) {
+                    $nextRow.find('.sb-item-code').focus();
+                } else {
+                    $('#sb-add-row').trigger('click');
+                }
+            }
+        });
+
         $(document).on('keydown', '.sb-disc-percent', function (e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
