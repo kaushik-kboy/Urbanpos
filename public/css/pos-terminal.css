@@ -445,7 +445,7 @@ input[type="number"],
 }
 
 .pos-customer-card.pos-customer-collapsed #posCustomerCompactSummary {
-    display: flex !important;
+    display: none !important;
 }
 
 .badge-orange {
