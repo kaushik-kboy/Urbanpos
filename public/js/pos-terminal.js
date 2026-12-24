@@ -3218,6 +3218,8 @@
                 if (lower.includes('diamond')) cls = 'badge-info';
                 else if (lower.includes('platinum')) cls = 'badge-primary';
                 else if (lower.includes('gold')) cls = 'badge-warning text-dark';
+                else if (lower.includes('silver')) cls = 'badge-light border text-dark';
+                else if (lower.includes('bronze')) cls = 'badge-secondary';
                 chips.push(`<span class="badge ${cls} px-2 py-1" title="Customer Category"><i class="fas fa-crown mr-1"></i>${escapeHtml(custCat)}</span>`);
             }
             const shopCat = customer && customer.shopping_category ? String(customer.shopping_category).trim() : '';
@@ -4006,6 +4008,16 @@
                         formatted: data.outstanding_formatted,
                         is_pending: data.is_pending
                     });
+                }
+                if (state.customer && String(state.customer.id) === String(custId)) {
+                    if (data.customer_category !== undefined) state.customer.customer_category = data.customer_category;
+                    if (data.shopping_category !== undefined) state.customer.shopping_category = data.shopping_category;
+                    if (data.shopping_category_color !== undefined) state.customer.shopping_category_color = data.shopping_category_color;
+                    if (data.shopping_days_since !== undefined) state.customer.shopping_days_since = data.shopping_days_since;
+                    $('#posCustomerCategoryBadges').html(getCustomerCategoryChipsHtml(state.customer).join(''));
+                    if (typeof syncCustomerCompactSummary === 'function') {
+                        syncCustomerCompactSummary();
+                    }
                 }
             }
         } catch (e) {

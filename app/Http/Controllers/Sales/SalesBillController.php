@@ -942,6 +942,9 @@ class SalesBillController extends Controller
             'ledger_url' => null,
         ];
 
+        $remoteCustCat = null;
+        $remoteShopCat = null;
+        $remoteDaysSince = null;
         $rawPhone = $customer->mobile ?: $customer->phone;
         if (! empty($rawPhone)) {
             $digits = preg_replace('/\D+/', '', (string) $rawPhone);
@@ -960,6 +963,9 @@ class SalesBillController extends Controller
 
                         if ($res->successful()) {
                             $ledgerData = $res->json();
+                            $remoteCustCat = $ledgerData['customer_category'] ?? null;
+                            $remoteShopCat = $ledgerData['shopping_category'] ?? null;
+                            $remoteDaysSince = isset($ledgerData['shopping_days_since']) ? (int) $ledgerData['shopping_days_since'] : null;
                             $net = (float) ($ledgerData['net_balance'] ?? 0);
                             $pending = (float) ($ledgerData['pending_amount'] ?? max(0, $net));
                             $status = $ledgerData['status'] ?? ($net > 0.01 ? 'pending' : ($net < -0.01 ? 'advance' : 'cleared'));
@@ -981,16 +987,27 @@ class SalesBillController extends Controller
             }
         }
 
+        $shopSvc = app(\App\Services\Coupons\ShoppingCategoryService::class);
+        $sBadge = $shopSvc->getCustomerShoppingBadges(collect([$customer]))[$customer->id] ?? [];
+        $finalShopCat = $sBadge['shopping_category'] ?? null;
+        $finalDays = $sBadge['days_since'] ?? null;
+        if ($remoteShopCat && ($finalDays === null || ($remoteDaysSince !== null && $remoteDaysSince < $finalDays))) {
+            $finalShopCat = $remoteShopCat;
+            $finalDays = $remoteDaysSince;
+        }
+        $bands = $shopSvc->getBands();
+        $finalShopColor = ($finalShopCat && isset($bands[$finalShopCat]['color'])) ? $bands[$finalShopCat]['color'] : ($sBadge['shopping_category_color'] ?? 'badge-secondary');
+
         return response()->json([
             'customer_id' => $customer->id,
             'customer_name' => $customer->name,
             'customer_mobile' => $customer->mobile ?? '',
             'customer_type' => $customer->customer_type ?? 'RETAIL INVOICE',
             'sales_type' => $customer->sales_type ?? 'Local',
-            'customer_category' => $customer->category?->name ?? null,
-            'shopping_category' => ($sBadge = (app(\App\Services\Coupons\ShoppingCategoryService::class)->getCustomerShoppingBadges(collect([$customer]))[$customer->id] ?? []))['shopping_category'] ?? null,
-            'shopping_category_color' => $sBadge['shopping_category_color'] ?? 'badge-secondary',
-            'shopping_days_since' => $sBadge['days_since'] ?? null,
+            'customer_category' => $remoteCustCat ?: ($customer->category?->name ?? null),
+            'shopping_category' => $finalShopCat,
+            'shopping_category_color' => $finalShopColor,
+            'shopping_days_since' => $finalDays,
             'payment_mode' => $customer->payment_mode ?? 'Cash Only',
             'is_credit_allowed' => $customer->isCreditAllowed(),
             'outstanding' => $outstanding,
