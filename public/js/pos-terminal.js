@@ -3641,7 +3641,7 @@
 
         if ($addrBox.length) {
             if (addresses.length > 0) {
-                $addrBox.show();
+                $addrBox[0].style.setProperty('display', 'block', 'important');
                 $addrSelect.show();
                 let addrOptsHtml = '';
                 addresses.forEach(function (a) {
@@ -3671,7 +3671,7 @@
                     updateMapButton(customer.google_map_link);
                 }
             } else if (customer.address1 || customer.address || customer.formatted_address) {
-                $addrBox.show();
+                $addrBox[0].style.setProperty('display', 'block', 'important');
                 $addrSelect.show();
                 state.customer_address_id = null;
                 const singleAddr = customer.formatted_address || [customer.address1, customer.city || 'Ahmedabad', customer.state || 'Gujarat'].filter(Boolean).join(', ');
@@ -3681,7 +3681,7 @@
                 updateMapButton(customer.google_map_link);
             } else {
                 state.customer_address_id = null;
-                $addrBox.hide();
+                $addrBox[0].style.setProperty('display', 'none', 'important');
                 $addrSelect.empty();
                 $addrPreview.empty();
                 updateMapButton(null);
