@@ -3209,48 +3209,6 @@
         // Edit Customer Button Handler (Opens Edit modal in POS terminal)
         // Smart Collapsible Customer Details Toggle (collapsed by default; saves right-pane height)
         const CUST_COLLAPSE_KEY = 'pos_customer_details_collapsed';
-        function getCustomerCategoryChipsHtml(customer) {
-            const chips = [];
-            const custCat = customer && customer.customer_category ? String(customer.customer_category).trim() : '';
-            if (custCat) {
-                const lower = custCat.toLowerCase();
-                let cls = 'badge-secondary';
-                if (lower.includes('diamond')) cls = 'badge-info';
-                else if (lower.includes('platinum')) cls = 'badge-primary';
-                else if (lower.includes('gold')) cls = 'badge-warning text-dark';
-                else if (lower.includes('silver')) cls = 'badge-light border text-dark';
-                else if (lower.includes('bronze')) cls = 'badge-secondary';
-                chips.push(`<span class="badge ${cls} px-2 py-1" title="Customer Category"><i class="fas fa-crown mr-1"></i>${escapeHtml(custCat)}</span>`);
-            }
-            const shopCat = customer && customer.shopping_category ? String(customer.shopping_category).trim() : '';
-            if (shopCat) {
-                const colorCls = customer.shopping_category_color || 'badge-secondary';
-                const daysText = (customer.shopping_days_since !== null && customer.shopping_days_since !== undefined) ? ` (${customer.shopping_days_since}d)` : '';
-                chips.push(`<span class="badge ${escapeHtml(colorCls)} px-2 py-1" title="Shopping Category (Follow-Up)"><i class="fas fa-circle mr-1" style="font-size:0.55rem;"></i>${escapeHtml(shopCat)}${escapeHtml(daysText)}</span>`);
-            }
-            return chips;
-        }
-
-        function syncCustomerCompactSummary() {
-            const $summary = $('#posCustomerCompactSummary');
-            if (!$summary.length) return;
-            const chips = getCustomerCategoryChipsHtml(state.customer);
-            const balText = $.trim($('#posCustomerOutstandingBadge').text());
-            if (balText) {
-                const isPending = $('#posCustomerOutstandingBadge').hasClass('badge-danger');
-                chips.push(`<span class="badge ${isPending ? 'badge-danger' : 'badge-light border text-success'} px-2 py-1">${escapeHtml(balText)}</span>`);
-            }
-            const petName = $.trim($('#posActiveTaggedPetName').text());
-            if (petName && petName !== 'None') {
-                chips.push(`<span class="badge badge-warning text-dark px-2 py-1"><i class="fas fa-paw mr-1"></i>${escapeHtml(petName)}</span>`);
-            }
-            const invText = $.trim($('#posCustomerTotalInvoicesCount').text());
-            if (invText && invText !== '0') {
-                chips.push(`<span class="badge badge-info px-2 py-1"><i class="fas fa-file-invoice mr-1"></i>${escapeHtml(invText)}</span>`);
-            }
-            $summary.html(chips.join(''));
-        }
-
         function setCustomerDetailsCollapsed(collapsed) {
             const $card = $('#posCustomerCard');
             const $icon = $('#posToggleCustomerDetailsIcon');
@@ -3515,6 +3473,48 @@
             loadCustomerLoyalty(window.INITIAL_CUSTOMER.id);
             loadCustomerInvoices(window.INITIAL_CUSTOMER.id);
         }
+    }
+
+    function getCustomerCategoryChipsHtml(customer) {
+    const chips = [];
+    const custCat = customer && customer.customer_category ? String(customer.customer_category).trim() : '';
+    if (custCat) {
+        const lower = custCat.toLowerCase();
+        let cls = 'badge-secondary';
+        if (lower.includes('diamond')) cls = 'badge-info';
+        else if (lower.includes('platinum')) cls = 'badge-primary';
+        else if (lower.includes('gold')) cls = 'badge-warning text-dark';
+        else if (lower.includes('silver')) cls = 'badge-light border text-dark';
+        else if (lower.includes('bronze')) cls = 'badge-secondary';
+        chips.push(`<span class="badge ${cls} px-2 py-1" title="Customer Category"><i class="fas fa-crown mr-1"></i>${escapeHtml(custCat)}</span>`);
+    }
+    const shopCat = customer && customer.shopping_category ? String(customer.shopping_category).trim() : '';
+    if (shopCat) {
+        const colorCls = customer.shopping_category_color || 'badge-secondary';
+        const daysText = (customer.shopping_days_since !== null && customer.shopping_days_since !== undefined) ? ` (${customer.shopping_days_since}d)` : '';
+        chips.push(`<span class="badge ${escapeHtml(colorCls)} px-2 py-1" title="Shopping Category (Follow-Up)"><i class="fas fa-circle mr-1" style="font-size:0.55rem;"></i>${escapeHtml(shopCat)}${escapeHtml(daysText)}</span>`);
+    }
+    return chips;
+    }
+
+    function syncCustomerCompactSummary() {
+    const $summary = $('#posCustomerCompactSummary');
+    if (!$summary.length) return;
+    const chips = getCustomerCategoryChipsHtml(state.customer);
+    const balText = $.trim($('#posCustomerOutstandingBadge').text());
+    if (balText) {
+        const isPending = $('#posCustomerOutstandingBadge').hasClass('badge-danger');
+        chips.push(`<span class="badge ${isPending ? 'badge-danger' : 'badge-light border text-success'} px-2 py-1">${escapeHtml(balText)}</span>`);
+    }
+    const petName = $.trim($('#posActiveTaggedPetName').text());
+    if (petName && petName !== 'None') {
+        chips.push(`<span class="badge badge-warning text-dark px-2 py-1"><i class="fas fa-paw mr-1"></i>${escapeHtml(petName)}</span>`);
+    }
+    const invText = $.trim($('#posCustomerTotalInvoicesCount').text());
+    if (invText && invText !== '0') {
+        chips.push(`<span class="badge badge-info px-2 py-1"><i class="fas fa-file-invoice mr-1"></i>${escapeHtml(invText)}</span>`);
+    }
+    $summary.html(chips.join(''));
     }
 
     function updateSelectedCustomerUI(customer) {
