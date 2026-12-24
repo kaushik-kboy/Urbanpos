@@ -143,12 +143,13 @@
         </tbody>
         <tfoot class="bg-light font-weight-bold">
             <tr>
-                <td colspan="3" class="text-right align-middle">Summary Totals:</td>
+                <td colspan="2" class="text-right align-middle">Summary Totals:</td>
+                <td class="d-none" data-col-key="expiry"></td>
                 <td class="text-right align-middle text-primary" id="footer-pr-qty">0.000</td>
                 <td></td>
                 <td></td>
                 <td class="text-right align-middle text-danger" id="footer-pr-disc">₹0.00</td>
-                <td></td>
+                <td class="{{ !$prBranchGst ? 'd-none' : '' }}" data-col-key="gst_percent"></td>
                 <td class="text-right align-middle text-success h6 mb-0" id="footer-pr-net">₹0.00</td>
                 <td></td>
             </tr>

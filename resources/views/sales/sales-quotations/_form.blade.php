@@ -125,7 +125,7 @@
                 <td class="text-right align-middle text-primary font-weight-bold" id="sq-footer-qty">0.00</td>
                 <td colspan="2" class="align-middle"></td>
                 <td colspan="2" class="text-right align-middle text-danger font-weight-bold" id="sq-footer-disc">0.00</td>
-                <td class="align-middle"></td>
+                <td class="align-middle {{ !$sqBranchGst ? 'd-none' : '' }}" data-col-key="gst_percent"></td>
                 <td class="text-right align-middle text-success font-weight-bold" id="sq-footer-net">0.00</td>
                 <td></td>
             </tr>
