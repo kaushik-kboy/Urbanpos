@@ -835,6 +835,7 @@ return [
                             'text' => 'Purchase Analysis',
                             'icon' => 'fas fa-fw fa-chart-line',
                             'submenu' => [
+                                ['text' => 'Purchase Margin Analysis (Last 6)', 'url' => 'reports/purchase-margin-analysis', 'icon' => 'fas fa-fw fa-chart-line', 'can' => ['reports-purchase.view']],
                                 ['text' => 'Supplierwise Purchase Summary', 'url' => 'reports/view/supplierwise-purchase-summary', 'icon' => 'fas fa-fw fa-truck', 'can' => ['reports-purchase.view', 'reports-supplierwise-purchase-summary.view']],
                                 ['text' => 'PO/Purchase Discrepancy', 'url' => 'reports/view/po-purchase-discrepancy', 'icon' => 'fas fa-fw fa-exclamation-circle', 'can' => ['reports-purchase.view', 'reports-po-purchase-discrepancy.view']],
                                 ['text' => 'Supplierwise Purchase Details', 'url' => 'reports/view/supplierwise-purchase-details', 'icon' => 'fas fa-fw fa-list-ul', 'can' => ['reports-purchase.view', 'reports-supplierwise-purchase-details.view']],
