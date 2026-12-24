@@ -40,7 +40,10 @@
             <div class="field-wrapper col-md-6" data-field="credit_days" data-label="Credit Days" data-default-order="7">
                 <x-field name="credit_days" label="Credit Days" type="number" :value="$s->credit_days ?? 0" />
             </div>
-            <div class="field-wrapper col-md-6" data-field="gst_type" data-label="GST Type" data-default-order="8">
+            @php
+                $supBranchGst = \App\Models\Branch::find($s?->branch_id ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+            @endphp
+            <div class="field-wrapper col-md-6 {{ !$supBranchGst ? 'd-none' : '' }}" data-field="gst_type" data-label="GST Type" data-default-order="8">
                 @php
                     $gstTypeOptions = \App\Models\GstType::where('status', true)->orderBy('name')->pluck('name', 'name');
                     if ($gstTypeOptions->isEmpty()) {
@@ -134,7 +137,7 @@
             <div class="field-wrapper col-md-6" data-field="pan_no" data-label="Pan No" data-default-order="10">
                 <x-field name="pan_no" label="Pan No" :value="$s->pan_no ?? ''" />
             </div>
-            <div class="field-wrapper col-md-6" data-field="gst_no" data-label="GST No" data-default-order="11">
+            <div class="field-wrapper col-md-6 {{ !$supBranchGst ? 'd-none' : '' }}" data-field="gst_no" data-label="GST No" data-default-order="11">
                 <x-field name="gst_no" label="GST No" :value="$s->gst_no ?? ''" maxlength="15" placeholder="e.g. 22AAAAA0000A1Z5" hint="Format: 2-digit state + 10-char PAN + 1 entity + Z + check (15 chars)" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);" />
             </div>
         </div>

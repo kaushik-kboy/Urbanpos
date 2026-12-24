@@ -703,8 +703,8 @@
                 <th style="width: 100px;" class="text-right" data-col-key="mrp">MRP</th>
                 <th style="width: 48px;" class="text-right" data-col-key="disc_percent">Disc %</th>
                 <th style="width: 80px;" class="text-right" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width: 45px;" class="text-right" data-col-key="gst_percent">GST %</th>
-                <th style="width: 80px;" class="text-right" title="Included GST Amount" data-col-key="gst_amt">GST Amt</th>
+                <th style="width: 45px;" class="text-right {{ !($formBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent">GST %</th>
+                <th style="width: 80px;" class="text-right {{ !($formBranchGst ?? true) ? 'd-none' : '' }}" title="Included GST Amount" data-col-key="gst_amt">GST Amt</th>
                 <th style="width: 95px;" class="text-right" data-col-key="net_amt">Net Amount</th>
                 <th style="width: 65px;" class="text-center" data-col-key="actions"></th>
             </tr>

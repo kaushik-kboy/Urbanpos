@@ -1,11 +1,14 @@
-@php $i = $item ?? null; @endphp
+@php
+    $i = $item ?? null;
+    $itemBranchGst = \App\Models\Branch::find($i?->branch_id ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+@endphp
 
 <ul class="nav nav-tabs" role="tablist">
     <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tab-general">General</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-taxes">Taxes</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-sales">Sales</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-category">Category</a></li>
-    <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-gst">GST</a></li>
+    <li class="nav-item {{ !$itemBranchGst ? 'd-none' : '' }}"><a class="nav-link" data-toggle="tab" href="#tab-gst">GST</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-custom-fields"><i class="fas fa-sliders-h text-primary mr-1"></i> Custom Fields</a></li>
 </ul>
 
@@ -173,7 +176,7 @@
         </div>
     </div>
 
-    <div class="tab-pane" id="tab-gst">
+    <div class="tab-pane {{ !$itemBranchGst ? 'd-none' : '' }}" id="tab-gst">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h6 class="font-weight-bold text-muted text-uppercase small mb-0"><i class="fas fa-file-invoice mr-1 text-primary"></i> GST & Tax Rates</h6>
             <x-form-layout-customizer

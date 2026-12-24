@@ -98,10 +98,10 @@
     <td style="width: 95px;" data-col-key="disc_amt">
         <input type="number" step="0.01" min="0" name="items[{{ $index }}][disc_amount]" value="{{ $discAmountVal }}" class="form-control form-control-sm sb-disc-amount text-right" autocomplete="off" placeholder="0.00">
     </td>
-    <td style="width: 75px;" data-col-key="gst_percent">
+    <td style="width: 75px;" class="{{ !($formBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent">
         <input type="text" name="items[{{ $index }}][gst_percent]" value="{{ $gstPercentVal }}" readonly tabindex="-1" class="form-control form-control-sm sb-gst-percent text-right bg-light" autocomplete="off" placeholder="0%" title="GST % (Read-only)">
     </td>
-    <td style="width: 85px;" data-col-key="gst_amt">
+    <td style="width: 85px;" class="{{ !($formBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_amt">
         <input type="text" class="form-control form-control-sm sb-gst-tax-amount text-right bg-light font-weight-bold" readonly tabindex="-1" value="{{ $gstTaxAmtVal }}" placeholder="0.00" title="Included GST Amount">
     </td>
     <td style="width: 105px;" class="text-right align-middle font-weight-bold text-success sb-row-net" data-col-key="net_amt">{{ $netAmtVal }}</td>

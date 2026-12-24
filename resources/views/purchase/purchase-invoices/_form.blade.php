@@ -269,8 +269,8 @@
                 <th style="width:50px; min-width:50px;" class="px-0" title="Profit %" data-col-key="profit">Profit %</th>
                 <th style="width:48px; min-width:48px;" class="px-0" data-col-key="disc_percent">Disc %</th>
                 <th style="width:70px; min-width:70px;" class="px-1" data-col-key="disc_amt">Disc Amt</th>
-                <th style="width:45px; min-width:45px;" class="px-0" data-col-key="gst_percent">GST %</th>
-                <th style="width:75px; min-width:75px;" class="px-1" data-col-key="gst_amt">GST Amt</th>
+                <th style="width:45px; min-width:45px;" class="px-0 {{ !($pinvBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_percent">GST %</th>
+                <th style="width:75px; min-width:75px;" class="px-1 {{ !($pinvBranchGst ?? true) ? 'd-none' : '' }}" data-col-key="gst_amt">GST Amt</th>
                 <th style="width:85px; min-width:85px;" class="text-right px-1" data-col-key="net_amt">Net Amt</th>
                 <th style="width:32px; min-width:32px;" class="px-0" data-col-key="actions"></th>
             </tr>

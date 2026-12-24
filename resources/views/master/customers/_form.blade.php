@@ -95,7 +95,10 @@
             <div class="field-wrapper col-md-6" data-field="sales_formula" data-label="Sales Formula" data-default-order="15">
                 <x-field name="sales_formula" label="Sales Formula" :value="$c->sales_formula ?? ''" />
             </div>
-            <div class="field-wrapper col-md-6" data-field="gst_type" data-label="GST Type" data-default-order="16">
+            @php
+                $custBranchGst = \App\Models\Branch::find($c?->branch_id ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
+            @endphp
+            <div class="field-wrapper col-md-6 {{ !$custBranchGst ? 'd-none' : '' }}" data-field="gst_type" data-label="GST Type" data-default-order="16">
                 @php
                     $gstTypeOptions = \App\Models\GstType::where('status', true)->orderBy('name')->pluck('name', 'name');
                     if ($gstTypeOptions->isEmpty()) {
@@ -104,7 +107,7 @@
                 @endphp
                 <x-select name="gst_type" label="GST Type" :options="$gstTypeOptions" :selected="$c->gst_type ?? 'Un Register'" />
             </div>
-            <div class="field-wrapper col-md-6" data-field="gst_no" data-label="GST No" data-default-order="17">
+            <div class="field-wrapper col-md-6 {{ !$custBranchGst ? 'd-none' : '' }}" data-field="gst_no" data-label="GST No" data-default-order="17">
                 <x-field name="gst_no" label="GST No" :value="$c->gst_no ?? ''" maxlength="15" placeholder="e.g. 22AAAAA0000A1Z5" hint="Format: 2-digit state + 10-char PAN + 1 entity + Z + check (15 chars)" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);" />
             </div>
             <div class="field-wrapper col-md-6" data-field="sms_consent" data-label="I wish to receive SMS" data-default-order="18">

@@ -160,9 +160,9 @@
     {{-- Disc Amt --}}
     <td class="px-1" style="width:70px; min-width:70px;" data-col-key="disc_amt"><input type="number" step="0.01" min="0" name="items[{{ $index }}][disc_amount]" value="{{ $discAmountVal }}" class="form-control form-control-sm pinv-disc-amount text-right px-1" autocomplete="off"></td>
     {{-- GST % --}}
-    <td class="px-0" style="width:45px; min-width:45px;" data-col-key="gst_percent"><input type="number" step="0.01" readonly tabindex="-1" name="items[{{ $index }}][gst_percent]" value="{{ $gstPercentVal }}" class="form-control form-control-sm pinv-gst bg-light text-right px-1" autocomplete="off" placeholder="0%" title="GST % (Read-only)"></td>
+    <td class="px-0 {{ !($pinvBranchGst ?? true) ? 'd-none' : '' }}" style="width:45px; min-width:45px;" data-col-key="gst_percent"><input type="number" step="0.01" readonly tabindex="-1" name="items[{{ $index }}][gst_percent]" value="{{ $gstPercentVal }}" class="form-control form-control-sm pinv-gst bg-light text-right px-1" autocomplete="off" placeholder="0%" title="GST % (Read-only)"></td>
     {{-- GST Tax Amt --}}
-    <td class="px-1" style="width:75px; min-width:75px;" data-col-key="gst_amt"><input type="number" step="0.01" readonly tabindex="-1" name="items[{{ $index }}][gst_tax_amount]" value="{{ $gstTaxAmtVal }}" class="form-control form-control-sm pinv-gst-amt bg-light text-right px-1" autocomplete="off" title="GST Tax Amount (Read-only)"></td>
+    <td class="px-1 {{ !($pinvBranchGst ?? true) ? 'd-none' : '' }}" style="width:75px; min-width:75px;" data-col-key="gst_amt"><input type="number" step="0.01" readonly tabindex="-1" name="items[{{ $index }}][gst_tax_amount]" value="{{ $gstTaxAmtVal }}" class="form-control form-control-sm pinv-gst-amt bg-light text-right px-1" autocomplete="off" title="GST Tax Amount (Read-only)"></td>
     {{-- Net Amount --}}
     <td class="px-1 text-right align-middle font-weight-bold text-success pinv-row-net" style="width:85px; min-width:85px; font-size:0.84rem;" data-col-key="net_amt">{{ $netAmtVal }}</td>
     {{-- Remove --}}
