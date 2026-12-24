@@ -33,7 +33,7 @@ class BulkUpdateController extends Controller
             abort(401);
         }
 
-        if ($user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator', 'Manager'])) {
+        if ($user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $user->can('bulk-updater.apply')) {
             return;
         }
 

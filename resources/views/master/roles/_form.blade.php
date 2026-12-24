@@ -121,15 +121,16 @@
                                                         $isChecked = old("permissions") 
                                                             ? in_array($permName, old("permissions", [])) 
                                                             : $assignedSet->has($permName);
+                                                        $permId = "perm_{$groupKey}_" . Str::slug($permName, '_');
                                                     @endphp
                                                     <div class="custom-control custom-checkbox mr-4 my-1">
                                                         <input type="checkbox" 
                                                                class="custom-control-input perm-checkbox perm-group-{{ $groupKey }}" 
-                                                               id="perm_{{ Str::slug($permName, '_') }}" 
+                                                               id="{{ $permId }}" 
                                                                name="permissions[]" 
                                                                value="{{ $permName }}"
                                                                {{ $isChecked ? 'checked' : '' }}>
-                                                        <label class="custom-control-label font-weight-normal cursor-pointer text-dark" for="perm_{{ Str::slug($permName, '_') }}">
+                                                        <label class="custom-control-label font-weight-normal cursor-pointer text-dark" for="{{ $permId }}">
                                                             @if($actionKey === 'create')
                                                                 <span class="badge badge-success px-1 py-0 mr-1"><i class="fas fa-plus"></i></span>
                                                             @elseif($actionKey === 'edit' || $actionKey === 'apply')
@@ -181,8 +182,11 @@ $(document).ready(function () {
         $('#perm-selected-counter').text(`${checked} of ${total} Selected`);
     }
 
-    // Checkbox change updates counter
+    // Checkbox change updates counter & keeps duplicate permission keys in sync
     $(document).on('change', '.perm-checkbox', function () {
+        const val = $(this).val();
+        const isChecked = $(this).is(':checked');
+        $(`.perm-checkbox[value="${val}"]`).prop('checked', isChecked);
         updateCounter();
     });
 

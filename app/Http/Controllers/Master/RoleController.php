@@ -146,7 +146,7 @@ class RoleController extends Controller
                 'label' => 'Sales & Billing',
                 'icon' => 'fas fa-shopping-cart text-primary',
                 'modules' => [
-                    'sales-bills' => ['label' => 'Sales Bills / Invoices', 'actions' => ['create' => 'Create Bill', 'edit' => 'Edit Bill', 'cancel' => 'Cancel/Delete']],
+                    'sales-bills' => ['label' => 'Sales Bills / Invoices', 'actions' => ['view' => 'View Bills', 'create' => 'Create Bill', 'edit' => 'Edit Bill', 'cancel' => 'Cancel/Delete']],
                     'sales-returns' => ['label' => 'Sales Returns', 'actions' => ['create' => 'Create Return', 'edit' => 'Edit Return', 'cancel' => 'Cancel Return']],
                     'sales-quotations' => ['label' => 'Sales Quotations', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
                     'sales-orders' => ['label' => 'Sales Orders', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
@@ -264,6 +264,7 @@ class RoleController extends Controller
                     'customer-types' => ['label' => 'Customer Types', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
                     'sales-types' => ['label' => 'Sales Types', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
                     'customer-pets' => ['label' => 'Customer Pets Master', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
+                    'follow-up-cockpit' => ['label' => 'Daily Follow-Up Cockpit & Lifecycle', 'actions' => ['view' => 'View Cockpit & Auto-Tag']],
                     'loyalty-points' => ['label' => 'Customer Loyalty Points Adjustment', 'actions' => ['edit' => 'Adjust Points']],
                     'suppliers' => ['label' => 'Supplier / Vendor Master', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
                     'item-categories' => ['label' => 'Item Categories', 'actions' => ['create' => 'Create', 'edit' => 'Edit', 'cancel' => 'Cancel']],
