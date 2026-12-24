@@ -326,6 +326,7 @@ Route::middleware('auth')->prefix('inventory')->name('inventory.')->group(functi
         Route::get('/supplier-orders', [SmartReplenishmentController::class, 'supplierOrders'])->name('supplier-orders');
         Route::post('/generate-po', [SmartReplenishmentController::class, 'generatePo'])->middleware('permission:smart-replenishment.create')->name('generate-po');
         Route::post('/bulk-generate-po', [SmartReplenishmentController::class, 'bulkGeneratePo'])->middleware('permission:smart-replenishment.create')->name('bulk-generate-po');
+        Route::post('/switch-supplier', [SmartReplenishmentController::class, 'switchSupplier'])->middleware('permission:smart-replenishment.edit')->name('switch-supplier');
         Route::post('/create-transfer', [SmartReplenishmentController::class, 'createTransfer'])->middleware('permission:smart-replenishment.create')->name('create-transfer');
         Route::post('/bulk-create-transfer', [SmartReplenishmentController::class, 'bulkCreateTransfer'])->middleware('permission:smart-replenishment.create')->name('bulk-create-transfer');
         Route::post('/transfer-sources', [SmartReplenishmentController::class, 'transferSources'])->name('transfer-sources');

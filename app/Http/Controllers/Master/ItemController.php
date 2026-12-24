@@ -77,7 +77,11 @@ class ItemController extends Controller
 
         $supplierId = $request->input('supplier_id', $request->input('supplier'));
         if ($supplierId !== null && $supplierId !== '' && strtolower((string) $supplierId) !== 'all') {
-            $query->where('supplier_id', $supplierId);
+            $suppIdInt = (int) $supplierId;
+            $query->where(function ($q) use ($suppIdInt) {
+                $q->where('supplier_id', $suppIdInt)
+                    ->orWhereHas('alternateSuppliers', fn ($sq) => $sq->where('suppliers.id', $suppIdInt));
+            });
         }
 
         $brandId = $request->input('brand_id', $request->input('brand'));
@@ -204,7 +208,11 @@ class ItemController extends Controller
     public function store(Request $request)
     {
         $data = $this->sanitizeItemData($this->validateData($request));
+        $alternateSupplierIds = $data['alternate_supplier_ids'] ?? [];
+        unset($data['alternate_supplier_ids']);
+
         $item = Item::create($data);
+        $this->syncItemSuppliers($item, $alternateSupplierIds);
         if ($request->has('custom_fields')) {
             $item->syncCustomFields($request->input('custom_fields', []));
         }
@@ -214,19 +222,44 @@ class ItemController extends Controller
 
     public function edit(Item $item)
     {
+        $item->load('alternateSuppliers:id,name');
+
         return view('master.items.edit', array_merge(['item' => $item], $this->formOptions()));
     }
 
     public function update(Request $request, Item $item)
     {
         $data = $this->sanitizeItemData($this->validateData($request, $item));
-        unset($data['item_code']);
+        $alternateSupplierIds = $data['alternate_supplier_ids'] ?? [];
+        unset($data['item_code'], $data['alternate_supplier_ids']);
+
         $item->update($data);
+        $this->syncItemSuppliers($item, $alternateSupplierIds);
         if ($request->has('custom_fields')) {
             $item->syncCustomFields($request->input('custom_fields', []));
         }
 
         return redirect()->route('master.items.index')->with('status', 'Item updated successfully.');
+    }
+
+    private function syncItemSuppliers(Item $item, array $alternateSupplierIds): void
+    {
+        $syncData = [];
+        if ($item->supplier_id) {
+            $syncData[(int) $item->supplier_id] = [
+                'is_primary' => true,
+                'last_cost_price' => $item->cost_price ?: null,
+            ];
+        }
+        foreach ($alternateSupplierIds as $altId) {
+            $altId = (int) $altId;
+            if ($altId > 0 && $altId !== (int) $item->supplier_id) {
+                $syncData[$altId] = [
+                    'is_primary' => false,
+                ];
+            }
+        }
+        $item->alternateSuppliers()->sync($syncData);
     }
 
     private function sanitizeItemData(array $data): array
@@ -372,6 +405,8 @@ class ItemController extends Controller
             'alias' => ['nullable', 'string', 'max:255'],
             'brand_id' => ['nullable', 'exists:brands,id'],
             'supplier_id' => ['nullable', 'exists:suppliers,id'],
+            'alternate_supplier_ids' => ['nullable', 'array'],
+            'alternate_supplier_ids.*' => ['integer', 'exists:suppliers,id'],
             'product_type' => ['required', 'string', 'max:100'],
             'cost_price' => ['required', 'numeric', 'min:0'],
             'landing_cost' => $landingRules,

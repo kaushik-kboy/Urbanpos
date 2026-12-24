@@ -45,12 +45,30 @@
                     </button>
                 </x-select>
             </div>
-            <div class="field-wrapper col-md-6" data-field="supplier_id" data-label="Supplier" data-default-order="5">
-                <x-select name="supplier_id" label="Supplier" :options="$suppliers" :selected="$i->supplier_id ?? ''" placeholder="Select a Supplier">
+            <div class="field-wrapper col-md-6" data-field="supplier_id" data-label="Primary Supplier" data-default-order="5">
+                <x-select name="supplier_id" label="Primary Supplier" :options="$suppliers" :selected="$i->supplier_id ?? ''" placeholder="Select a Primary Supplier">
                     <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" data-toggle="modal" data-target="#quickSupplierModal" title="Add New Supplier">
                         <i class="fas fa-plus mr-1"></i> Add Supplier
                     </button>
                 </x-select>
+            </div>
+            <div class="field-wrapper col-md-6" data-field="alternate_supplier_ids" data-label="Alternate Suppliers" data-default-order="6">
+                @php
+                    $selectedAltSuppliers = old(
+                        'alternate_supplier_ids',
+                        isset($i) && $i?->relationLoaded('alternateSuppliers')
+                            ? $i->alternateSuppliers->where('id', '!=', $i->supplier_id)->pluck('id')->map(fn($v) => (string)$v)->all()
+                            : []
+                    );
+                @endphp
+                <div class="form-group">
+                    <label for="alternate_supplier_ids" class="font-weight-bold small text-dark">Alternate Suppliers <span class="text-muted font-weight-normal">(Optional)</span></label>
+                    <select name="alternate_supplier_ids[]" id="alternate_supplier_ids" class="form-control form-control-sm select2" multiple data-placeholder="Select alternate suppliers if item comes from multiple vendors">
+                        @foreach($suppliers as $sId => $sName)
+                            <option value="{{ $sId }}" @selected(in_array((string)$sId, array_map('strval', (array)$selectedAltSuppliers), true))>{{ $sName }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
             <div class="field-wrapper col-md-6" data-field="product_type" data-label="Product Type" data-default-order="6" data-core="1">
                 @php
@@ -848,6 +866,13 @@ $(document).ready(function () {
             return false;
         }
     });
+    if ($.fn.select2 && $('#alternate_supplier_ids').length && !$('#alternate_supplier_ids').hasClass('select2-hidden-accessible')) {
+        $('#alternate_supplier_ids').select2({
+            theme: 'bootstrap4',
+            width: '100%',
+            placeholder: $('#alternate_supplier_ids').data('placeholder') || 'Select alternate suppliers'
+        });
+    }
 });
 </script>
 @endpush

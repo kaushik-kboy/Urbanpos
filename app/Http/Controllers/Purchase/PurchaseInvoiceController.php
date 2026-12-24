@@ -797,7 +797,8 @@ class PurchaseInvoiceController extends Controller
         $params = [$branchId];
 
         if ($supplierId > 0 && ! $showAllSuppliers) {
-            $where[] = 'i.supplier_id = ?';
+            $where[] = '(i.supplier_id = ? OR EXISTS (SELECT 1 FROM item_suppliers isup WHERE isup.item_id = i.id AND isup.supplier_id = ?))';
+            $params[] = $supplierId;
             $params[] = $supplierId;
         }
 
@@ -1049,7 +1050,12 @@ class PurchaseInvoiceController extends Controller
         $exactMatchOnly = $request->boolean('exact_match_only');
 
         $baseQuery = fn () => Item::where('status', true)
-            ->when($supplierId > 0 && ! $showAllSuppliers && empty($itemId), fn ($q) => $q->where('supplier_id', $supplierId))
+            ->when($supplierId > 0 && ! $showAllSuppliers && empty($itemId), function ($q) use ($supplierId) {
+                $q->where(function ($sub) use ($supplierId) {
+                    $sub->where('supplier_id', $supplierId)
+                        ->orWhereHas('alternateSuppliers', fn ($sq) => $sq->where('suppliers.id', $supplierId));
+                });
+            })
             ->with('gstTax:id,percentage');
 
         $item = null;

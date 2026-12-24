@@ -1743,6 +1743,38 @@ body, .content-wrapper {
             const status = row.stock_status || 'Healthy';
             const salesType = row.sales_type || 'Dead Stock';
             const supplierId = row.primary_supplier_id || (item.supplier_id || null);
+            const supplierName = (row.supplier && row.supplier.name) ? row.supplier.name : 'Unassigned';
+
+            // Build unique supplier options (Primary + Alternate Suppliers)
+            const supMap = {};
+            if (supplierId) {
+                supMap[supplierId] = supplierName;
+            }
+            if (item.supplier_id && !supMap[item.supplier_id]) {
+                supMap[item.supplier_id] = item.supplier ? item.supplier.name : ('Supplier #' + item.supplier_id);
+            }
+            if (Array.isArray(item.alternate_suppliers)) {
+                item.alternate_suppliers.forEach(function(alt) {
+                    if (alt && alt.id && !supMap[alt.id]) {
+                        supMap[alt.id] = alt.name || ('Supplier #' + alt.id);
+                    }
+                });
+            }
+            const supKeys = Object.keys(supMap);
+            let supplierControlHtml = '';
+            if (supKeys.length > 1 && row.id) {
+                let opts = supKeys.map(function(sid) {
+                    const sel = String(sid) === String(supplierId) ? 'selected' : '';
+                    const tag = (item.supplier_id && String(sid) === String(item.supplier_id)) ? ' (Primary)' : ' (Alt)';
+                    return `<option value="${sid}" ${sel}>${escapeHtml(supMap[sid])}${tag}</option>`;
+                }).join('');
+                supplierControlHtml = `<div class="mt-1 d-flex align-items-center" style="gap:4px;">
+                    <i class="fas fa-truck text-primary" style="font-size:0.72rem;" title="Switch Ordering Supplier"></i>
+                    <select class="form-control form-control-sm row-supplier-switch py-0 px-1" data-metric-id="${row.id}" data-item-id="${row.item_id}" style="height:24px; font-size:0.72rem; font-weight:700; max-width:220px;" title="Switch PO Supplier (Primary / Alternate)">${opts}</select>
+                </div>`;
+            } else if (supplierId) {
+                supplierControlHtml = `<div class="mt-1 text-muted" style="font-size:0.72rem; font-weight:700;"><i class="fas fa-truck mr-1"></i>${escapeHtml(supplierName)}</div>`;
+            }
 
             // Determine quantity: if user has already customized it in selectedItems, keep that, otherwise default to blank ""
             const isChecked = selectedItems.hasOwnProperty(row.item_id);
@@ -1781,6 +1813,7 @@ body, .content-wrapper {
                             <span class="badge badge-dark px-2 py-1 font-weight-bold text-xs" style="border-radius:4px;">SKU: ${escapeHtml(itemCode)}</span> &bull; 
                             <span class="font-weight-bold text-dark"><i class="fas fa-award text-muted mr-1"></i>${escapeHtml(brand)}</span>
                         </div>
+                        ${supplierControlHtml}
                     </td>
                     <td>
                         <div class="font-weight-bold text-dark" style="font-size:0.95rem;">${curStock} units</div>
@@ -1825,7 +1858,7 @@ body, .content-wrapper {
                     <td class="text-center align-middle">
                         <div class="d-flex justify-content-center">
                             ${suggestedQty > 0 && supplierId
-                                ? `<button type="button" class="btn btn-action-dark btn-xs mr-1 shadow-sm font-weight-bold" onclick="triggerRowPo(${row.item_id}, ${supplierId}, '${escapeJs(itemName)}')" title="Generate PO for this item">
+                                ? `<button type="button" id="row-order-btn-${row.item_id}" class="btn btn-action-dark btn-xs mr-1 shadow-sm font-weight-bold" onclick="triggerRowPo(${row.item_id}, ${supplierId}, '${escapeJs(itemName)}')" title="Generate PO for this item">
                                      <i class="fas fa-cart-plus mr-1"></i> Order
                                    </button>` 
                                 : ''
@@ -1940,5 +1973,45 @@ body, .content-wrapper {
         if (!text) return '';
         return String(text).replace(/'/g, "\\'").replace(/"/g, '&quot;');
     }
+
+    $(document).on('change', '.row-supplier-switch', function() {
+        const $sel = $(this);
+        const metricId = $sel.data('metric-id');
+        const itemId = $sel.data('item-id');
+        const newSupplierId = parseInt($sel.val());
+        if (!metricId || !newSupplierId) return;
+
+        $sel.prop('disabled', true);
+        $.ajax({
+            url: "{{ route('inventory.replenishment.switch-supplier') }}",
+            type: 'POST',
+            data: {
+                _token: "{{ csrf_token() }}",
+                metric_id: metricId,
+                supplier_id: newSupplierId
+            },
+            success: function(res) {
+                $sel.prop('disabled', false);
+                const rowObj = currentTableRows.find(r => r.item_id === itemId);
+                if (rowObj) {
+                    rowObj.primary_supplier_id = res.supplier_id;
+                    rowObj.supplier = { id: res.supplier_id, name: res.supplier_name };
+                    const $orderBtn = $('#row-order-btn-' + itemId);
+                    if ($orderBtn.length) {
+                        const itemName = (rowObj.item && rowObj.item.name) ? rowObj.item.name : '';
+                        $orderBtn.attr('onclick', `triggerRowPo(${itemId}, ${res.supplier_id}, '${escapeJs(itemName)}')`);
+                    }
+                }
+                if (selectedItems[itemId]) {
+                    selectedItems[itemId].supplierId = res.supplier_id;
+                    selectedItems[itemId].supplierName = res.supplier_name;
+                }
+            },
+            error: function(xhr) {
+                $sel.prop('disabled', false);
+                alert(xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Failed to switch supplier.');
+            }
+        });
+    });
 </script>
 @stop

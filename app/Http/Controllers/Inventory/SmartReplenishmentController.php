@@ -151,6 +151,7 @@ class SmartReplenishmentController extends Controller
                 'item.brandValue:id,name',
                 'item.departmentValue:id,name',
                 'item.categoryValue:id,name',
+                'item.alternateSuppliers:id,name',
                 'supplier:id,name',
                 'branch:id,name',
             ]);
@@ -489,6 +490,35 @@ class SmartReplenishmentController extends Controller
         $supplierOrders = $this->service->getSupplierOrderRecommendations($activeBranchId);
 
         return view('inventory.replenishment.supplier_orders', compact('branches', 'activeBranchId', 'supplierOrders'));
+    }
+
+    /**
+     * Switch the active ordering supplier for a replenishment metric row
+     * (prevents duplicate POs while allowing ordering from alternate suppliers).
+     */
+    public function switchSupplier(Request $request): JsonResponse
+    {
+        if (! config('replenishment.enabled', false)) {
+            return response()->json(['error' => 'Not enabled'], 404);
+        }
+
+        $validated = $request->validate([
+            'metric_id' => 'required|exists:replenishment_item_metrics,id',
+            'supplier_id' => 'required|exists:suppliers,id',
+        ]);
+
+        $metric = ReplenishmentItemMetric::findOrFail((int) $validated['metric_id']);
+        $supplier = Supplier::findOrFail((int) $validated['supplier_id']);
+
+        $metric->primary_supplier_id = $supplier->id;
+        $metric->save();
+
+        return response()->json([
+            'success' => true,
+            'metric_id' => $metric->id,
+            'supplier_id' => $supplier->id,
+            'supplier_name' => $supplier->name,
+        ]);
     }
 
     /**
@@ -1189,6 +1219,7 @@ class SmartReplenishmentController extends Controller
                 'item.brandValue:id,name',
                 'item.departmentValue:id,name',
                 'item.categoryValue:id,name',
+                'item.alternateSuppliers:id,name',
                 'supplier:id,name',
                 'branch:id,name',
             ]);
