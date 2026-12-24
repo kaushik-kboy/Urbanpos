@@ -778,6 +778,7 @@ class PurchaseInvoiceController extends Controller
     public function itemList(Request $request)
     {
         $branchId = (int) $this->resolveActiveBranchId($request);
+        $supplierId = (int) $request->input('supplier_id', 0);
         $search = trim((string) $request->input('search', ''));
         $expiry = trim((string) $request->input('expiry', ''));
         $code = trim((string) $request->input('code', ''));
