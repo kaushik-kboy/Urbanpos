@@ -454,6 +454,14 @@
             @if(!empty($bill?->id))
                 <input type="hidden" name="customer_id" value="{{ $bill->customer_id }}">
             @endif
+            <div id="sb-customer-address-wrap" class="mt-1 d-none">
+                <label for="customer_address_id" class="small font-weight-bold text-muted mb-0">
+                    <i class="fas fa-map-marker-alt text-danger mr-1"></i> Delivery Address
+                </label>
+                <select name="customer_address_id" id="customer_address_id" class="form-control form-control-sm">
+                    <option value="">-- Default Address --</option>
+                </select>
+            </div>
         </div>
         {{-- Customer Outstanding / Ledger Badge --}}
         <div id="sb-customer-outstanding-badge" class="alert alert-light border py-1 px-3 d-none mb-1 shadow-sm align-items-center justify-content-between" style="font-size: 0.85rem;" title="Customer Ledger Balance (Click to open in Indian Pet Company)">
@@ -1665,6 +1673,27 @@
                         $('#badge-cust-invoices-count').removeClass('d-none').text(count);
                         $('#btn-customer-invoices').prop('disabled', false).attr('title', `Click to view ${count} past invoice(s) for ${res.customer_name}`);
                         $('#cim-cust-title').text(`Invoices: ${res.customer_name} ${res.customer_mobile ? '(' + res.customer_mobile + ')' : ''}`);
+                    }
+                    const $addrWrap = $('#sb-customer-address-wrap');
+                    const $addrSel = $('#customer_address_id');
+                    const sbSavedAddrId = @json(old('customer_address_id', $bill->customer_address_id ?? ''));
+                    if ($addrWrap.length && $addrSel.length) {
+                        const addrs = res.addresses || [];
+                        if (addrs.length > 0) {
+                            let opts = '';
+                            let selectedId = sbSavedAddrId ? String(sbSavedAddrId) : '';
+                            addrs.forEach(function (a) {
+                                if (!selectedId && a.is_primary) selectedId = String(a.id);
+                                const lbl = `[${a.type || 'Home'}] ${a.line || a.area || a.formatted || 'Address'}${a.area ? ' - ' + a.area : ''}${a.is_primary ? ' (Default)' : ''}`;
+                                opts += `<option value="${a.id}">${lbl}</option>`;
+                            });
+                            $addrSel.html(opts);
+                            if (selectedId) $addrSel.val(selectedId);
+                            $addrWrap.removeClass('d-none');
+                        } else {
+                            $addrSel.html('<option value="">-- Default Address --</option>');
+                            $addrWrap.addClass('d-none');
+                        }
                     }
                 }
             }).fail(function () {
