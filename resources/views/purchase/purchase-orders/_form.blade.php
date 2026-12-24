@@ -398,7 +398,8 @@
                 return;
             }
 
-            let cacheKey = branchId + '|' + srch + '|' + code + '|' + expiry;
+            let supplierId = $('#supplier_id').val() || '';
+            let cacheKey = branchId + '|' + supplierId + '|' + srch + '|' + code + '|' + expiry;
             if (islCache[cacheKey]) {
                 islLastKey = cacheKey;
                 renderItems(islCache[cacheKey]);
@@ -407,6 +408,9 @@
 
             islLastKey = cacheKey;
             let params = { branch_id: branchId, search: srch, code: code, expiry: expiry };
+            if (supplierId) {
+                params.supplier_id = supplierId;
+            }
 
             $('#po-isl-loading').removeClass('d-none');
             $('#po-isl-no-results').addClass('d-none');
@@ -724,7 +728,11 @@
                 }
             }
 
+            let supplierId = $('#supplier_id').val() || '';
             let params = { branch_id: branchId };
+            if (supplierId) {
+                params.supplier_id = supplierId;
+            }
             if (itemId) {
                 params.item_id = itemId;
             } else if (query) {

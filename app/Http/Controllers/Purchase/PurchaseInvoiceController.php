@@ -794,6 +794,11 @@ class PurchaseInvoiceController extends Controller
         $todayIndia = Carbon::now('Asia/Kolkata')->toDateString();
         $params = [$branchId];
 
+        if ($supplierId > 0) {
+            $where[] = 'i.supplier_id = ?';
+            $params[] = $supplierId;
+        }
+
         $orderSql = 'i.name ASC';
         $orderParams = [];
 
@@ -1032,31 +1037,35 @@ class PurchaseInvoiceController extends Controller
         $query = trim((string) $request->input('query', ''));
         $branchId = (int) $this->resolveActiveBranchId($request);
 
+        $supplierId = (int) $request->input('supplier_id', 0);
         $exactMatchOnly = $request->boolean('exact_match_only');
+
+        $baseQuery = fn () => Item::where('status', true)
+            ->when($supplierId > 0, fn ($q) => $q->where('supplier_id', $supplierId))
+            ->with('gstTax:id,percentage');
 
         $item = null;
         if (! empty($itemId)) {
-            $item = Item::where('status', true)->with('gstTax:id,percentage')->find($itemId);
+            $item = $baseQuery()->find($itemId);
         }
 
         if (! $item && $query !== '') {
             // Check exact item_code or ean_upc_code first (crucial for barcode / code inputs)
-            $item = Item::where('status', true)
+            $item = $baseQuery()
                 ->where(function ($q) use ($query) {
                     $q->where('item_code', $query)
                         ->orWhere('ean_upc_code', $query);
                 })
-                ->with('gstTax:id,percentage')
                 ->first();
 
             // Check primary key only if numeric and not found by code/barcode
             if (! $item && is_numeric($query)) {
-                $item = Item::where('status', true)->with('gstTax:id,percentage')->find((int) $query);
+                $item = $baseQuery()->find((int) $query);
             }
 
             // Fallback to name search only if NOT exact_match_only
             if (! $item && ! $exactMatchOnly) {
-                $item = Item::where('status', true)->with('gstTax:id,percentage')
+                $item = $baseQuery()
                     ->where('name', 'like', "%{$query}%")
                     ->first();
             }

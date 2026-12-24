@@ -614,7 +614,8 @@
                 return;
             }
 
-            let cacheKey = branchId + '|' + srch + '|' + code + '|' + expiry;
+            let supplierId = $('select[name="supplier_id"]').val() || '';
+            let cacheKey = branchId + '|' + supplierId + '|' + srch + '|' + code + '|' + expiry;
             if (islCache[cacheKey]) {
                 renderPrnItems(islCache[cacheKey]);
                 return;
@@ -624,7 +625,12 @@
             $('#prn-isl-no-results').addClass('d-none');
             $('#prn-isl-table-wrap').addClass('d-none');
 
-            $.getJSON(ISL_URL, { branch_id: branchId, search: srch, code: code, expiry: expiry }, function (res) {
+            let prnParams = { branch_id: branchId, search: srch, code: code, expiry: expiry };
+            if (supplierId) {
+                prnParams.supplier_id = supplierId;
+            }
+
+            $.getJSON(ISL_URL, prnParams, function (res) {
                 $('#prn-isl-loading').addClass('d-none');
                 let items = res.items || [];
                 islCache[cacheKey] = items;

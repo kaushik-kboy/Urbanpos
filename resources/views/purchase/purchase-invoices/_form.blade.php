@@ -1060,7 +1060,8 @@
                 return;
             }
 
-            let cacheKey = branchId + '|' + srch + '|' + code + '|' + expiry;
+            let supplierId = $('#supplier_id').val() || '';
+            let cacheKey = branchId + '|' + supplierId + '|' + srch + '|' + code + '|' + expiry;
 
             // Return cached result if available (always re-render into table)
             if (islCache[cacheKey]) {
@@ -1071,6 +1072,9 @@
 
             islLastKey = cacheKey;
             let params = { branch_id: branchId, search: srch, code: code, expiry: expiry };
+            if (supplierId) {
+                params.supplier_id = supplierId;
+            }
 
             $('#pinv-isl-loading').removeClass('d-none');
             $('#pinv-isl-no-results').addClass('d-none');
@@ -1849,7 +1853,11 @@
                 }
             }
 
+            let supplierId = $('#supplier_id').val() || '';
             let params = { branch_id: branchId };
+            if (supplierId) {
+                params.supplier_id = supplierId;
+            }
             if (itemId) {
                 params.item_id = itemId;
             } else if (query) {
