@@ -41,6 +41,8 @@
                     ? (int) $user->branch_id
                     : (int) (session('active_branch_id') ?: ($user?->branch_id ?: ($firstBrKey ?? 1)));
                 $activeBrName = $branches[$activeBrId] ?? ($user?->branch?->name ?? ($firstBrVal ?? 'Branch'));
+                $branch = \App\Models\Branch::find($activeBrId);
+                $posBranchGst = $branch ? (bool) ($branch->gst_billing_enabled ?? true) : true;
             @endphp
             <div class="pos-meta-item d-none d-md-inline-flex align-items-center" title="Store Branch">
                 <i class="fas fa-store text-info mr-1"></i>
@@ -163,7 +165,7 @@
                             <th>Description</th>
                             <th class="text-center" style="width: 70px;" title="Click row cell to edit quantity">Qty</th>
                             <th class="text-right" style="width: 80px;" title="Click row cell to edit selling price">Sell</th>
-                            @if($branch?->gst_billing_enabled ?? true)
+                            @if($posBranchGst)
                                 <th class="text-right" style="width: 80px;">MRP</th>
                                 <th class="text-right" style="width: 60px;">Disc %</th>
                                 <th class="text-right" style="width: 80px;">Disc Amt</th>
@@ -463,9 +465,6 @@
                     </div>
                 </div>
                 <div class="pos-summary-line">
-                    @php
-                        $posBranchGst = $branch?->gst_billing_enabled ?? true;
-                    @endphp
                     <span id="posTaxLabel">{{ !$posBranchGst ? 'Tax (Without GST / Estimate)' : ((isset($editBill) && $editBill->sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)') }}</span>
                     <span id="posGst" class="text-muted">₹ 0.00</span>
                 </div>
@@ -1614,7 +1613,7 @@
     window.POS_LOCK_VERIFY_URL = "{{ route('pos.verify-pin') }}";
     window.BRANCH_UPI_ID = "{{ $branch->upi_id ?? '' }}";
     window.BRANCH_UPI_NAME = "{{ $branch->upi_payee_name ?? ($branch->name ?? 'Ramdev Car Accessories') }}";
-    window.BRANCH_GST_ENABLED = {{ ($branch?->gst_billing_enabled ?? true) ? 'true' : 'false' }};
+    window.BRANCH_GST_ENABLED = {{ $posBranchGst ? 'true' : 'false' }};
     window.ISL_URL = "{{ route('sales.sales-bills.item-list') }}";
     window.CUSTOMER_SEARCH_URL = "{{ route('sales.sales-bills.customer-search') }}";
     window.CUSTOMER_INVOICES_URL = "{{ url('sales/sales-bills/customer-invoices') }}";
@@ -1859,7 +1858,7 @@
                             <input type="text" id="posQi_part" class="form-control form-control-sm" placeholder="Optional">
                         </div>
                     </div>
-                    @if($branch?->gst_billing_enabled ?? true)
+                    @if($posBranchGst)
                     @php
                         $posQiGstTaxes = \App\Models\GstTax::where('status', true)->orderBy('percentage')->get(['id', 'description', 'percentage']);
                     @endphp
