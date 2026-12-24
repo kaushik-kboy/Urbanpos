@@ -386,11 +386,58 @@
                     }
                 });
             });
+
+            syncTfootColspans();
+        }
+
+        function syncTfootColspans() {
+            const origThs = Array.from(headerRow.children).filter(el => el.tagName === 'TH').sort((a, b) => {
+                return parseInt(a.getAttribute('data-orig-idx') || 0, 10) - parseInt(b.getAttribute('data-orig-idx') || 0, 10);
+            });
+            table.querySelectorAll('tfoot:not([data-customizer-ignore]) tr:not([data-customizer-ignore])').forEach(tr => {
+                if (!tr.querySelector('[colspan]')) return;
+                const cells = Array.from(tr.children);
+                if (!tr.hasAttribute('data-tfoot-mapped')) {
+                    let cursor = 0;
+                    cells.forEach(td => {
+                        const span = parseInt(td.getAttribute('colspan') || '1', 10);
+                        td.setAttribute('data-orig-start', String(cursor));
+                        td.setAttribute('data-orig-span', String(span));
+                        cursor += span;
+                    });
+                    tr.setAttribute('data-tfoot-mapped', '1');
+                }
+                cells.forEach(td => {
+                    const start = parseInt(td.getAttribute('data-orig-start') || '0', 10);
+                    const span = parseInt(td.getAttribute('data-orig-span') || '1', 10);
+                    let visCount = 0;
+                    for (let idx = start; idx < start + span && idx < origThs.length; idx++) {
+                        const th = origThs[idx];
+                        if (th && !th.classList.contains('table-col-hidden') && !th.classList.contains('d-none')) {
+                            visCount++;
+                        }
+                    }
+                    if (visCount === 0 || td.classList.contains('d-none')) {
+                        td.classList.add('table-col-hidden');
+                        td.style.setProperty('display', 'none', 'important');
+                    } else {
+                        td.classList.remove('table-col-hidden');
+                        td.style.removeProperty('display');
+                        if (visCount > 1) {
+                            td.setAttribute('colspan', String(visCount));
+                        } else {
+                            td.removeAttribute('colspan');
+                        }
+                    }
+                });
+            });
         }
 
         // Apply saved preferences immediately on page load
         if (savedPrefs && savedPrefs.length > 0) {
             applyPreferences(savedPrefs);
+        } else {
+            syncTfootColspans();
         }
 
         // Observe table body for dynamically added rows (Add Row button, barcode scan, template clones)
