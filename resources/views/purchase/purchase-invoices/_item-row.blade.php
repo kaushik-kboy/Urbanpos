@@ -109,7 +109,7 @@
                title="{{ $isExpNotRequired ? 'Batch number not required for this item' : 'Batch Number' }}">
     </td>
     {{-- Exp Date --}}
-    <td class="px-1" style="width:115px; min-width:115px;" data-col-key="expiry">
+    <td class="px-1 d-none" style="width:115px; min-width:115px;" data-col-key="expiry">
         <input type="date"
                name="items[{{ $index }}][exp_date]"
                value="{{ $expDateVal }}"

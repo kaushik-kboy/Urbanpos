@@ -697,7 +697,7 @@
                 <th style="width: 35px;" class="text-center" data-col-key="seq">#</th>
                 <th style="width: 120px;" data-col-key="code">Code / Barcode</th>
                 <th style="min-width: 250px;" data-col-key="item">Item Description</th>
-                <th style="width: 140px;" data-col-key="expiry">Exp Date</th>
+                <th style="width: 140px;" class="d-none" data-col-key="expiry">Exp Date</th>
                 <th style="width: 85px;" class="text-right" data-col-key="qty">Qty</th>
                 <th style="width: 100px;" class="text-right" data-col-key="sell_price">Sell Price</th>
                 <th style="width: 100px;" class="text-right" data-col-key="mrp">MRP</th>
@@ -904,7 +904,7 @@
                                 <th class="text-center" style="width: 40px;">#</th>
                                 <th>Product Name</th>
                                 <th class="text-center" style="width: 90px;">Code</th>
-                                <th class="text-center" style="width: 125px;">Expiry (Purchase Se)</th>
+                                <th class="text-center d-none" style="width: 125px;">Expiry (Purchase Se)</th>
                                 <th class="text-right" style="width: 85px;">Qty</th>
                                 <th class="text-right" style="width: 95px;">Sell Price</th>
                                 <th class="text-right" style="width: 95px;">MRP</th>

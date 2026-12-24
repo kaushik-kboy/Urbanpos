@@ -258,7 +258,7 @@
                 <th style="width:110px; min-width:100px;" class="px-1" data-col-key="code">Code / Barcode</th>
                 <th style="min-width:180px; width:195px;" class="px-1" data-col-key="item">Description</th>
                 <th style="width:80px; min-width:80px;" class="px-1" data-col-key="batch">Batch</th>
-                <th style="width:115px; min-width:115px;" class="px-1" data-col-key="expiry">Exp Date</th>
+                <th style="width:115px; min-width:115px;" class="px-1 d-none" data-col-key="expiry">Exp Date</th>
                 <th style="width:65px; min-width:65px;" class="px-1" data-col-key="qty">Qty</th>
                 <th style="width:45px; min-width:45px;" class="px-0" data-col-key="free">Free</th>
                 <th style="width:80px; min-width:80px;" class="px-1" data-col-key="cost_price">Cost Price</th>
@@ -429,7 +429,7 @@
                                 <th class="text-right" style="width: 95px;" data-col-key="sell_price">Sell Price</th>
                                 <th class="text-right" style="width: 90px;" data-col-key="mrp">MRP</th>
                                 <th class="text-right" style="width: 85px;" data-col-key="qty">Stock</th>
-                                <th class="text-center" style="width: 120px;" data-col-key="expiry">Expiry / Batch</th>
+                                <th class="text-center d-none" style="width: 120px;" data-col-key="expiry">Expiry / Batch</th>
                                 <th class="text-center" style="width: 80px;" data-col-key="action">Select</th>
                             </tr>
                         </thead>
@@ -1177,7 +1177,7 @@
                         <td data-col-key="sell_price" class="align-middle text-right font-weight-bold text-success">${sellDisplay}</td>
                         <td data-col-key="mrp" class="align-middle text-right text-muted">${mrpDisplay}</td>
                         <td data-col-key="qty" class="align-middle text-right ${qtyClass}">${parseFloat(it.qty).toFixed(2)}</td>
-                        <td data-col-key="expiry" class="align-middle text-center">${expBadge}</td>
+                        <td data-col-key="expiry" class="align-middle text-center d-none">${expBadge}</td>
                         <td data-col-key="action" class="align-middle text-center">
                             <button type="button" class="btn btn-success btn-xs px-2 pinv-isl-btn-select"
                                 data-id="${it.id}" data-code="${it.code}">
