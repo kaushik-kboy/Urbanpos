@@ -95,6 +95,7 @@
                             <th class="text-right">Landing Cost</th>
                             <th class="text-right">Sell Price</th>
                             <th class="text-right">MRP</th>
+                            <th class="text-right">Margin %</th>
                             <th class="text-right">Disc Amt</th>
                             <th class="text-right">GST %</th>
                             <th class="text-right">GST Tax Amt</th>
@@ -108,6 +109,13 @@
                                 $lineLandingCost = $line->effective_cost > 0
                                     ? (float)$line->effective_cost
                                     : ($lineTotalUnits > 0 ? max(0, ($line->qty * $line->cost_price) - $line->disc_amount) / $lineTotalUnits : (float)$line->cost_price);
+                                $effectiveCostForMargin = $lineLandingCost > 0 ? $lineLandingCost : (float)$line->cost_price;
+                                $baseSellVal = (float)$line->sell_price > 0 ? (float)$line->sell_price : (float)$line->mrp;
+                                $gstPct = (float)($line->gst_percent ?? 0);
+                                $sellExclGstVal = $baseSellVal > 0 ? ($baseSellVal / (1 + ($gstPct / 100))) : 0;
+                                $marginVal = ($sellExclGstVal > 0 && $effectiveCostForMargin > 0)
+                                    ? round((($sellExclGstVal - $effectiveCostForMargin) / $sellExclGstVal) * 100, 2)
+                                    : null;
                             @endphp
                             <tr>
                                 <td class="text-center font-weight-bold">{{ $idx + 1 }}</td>
@@ -123,6 +131,7 @@
                                 <td class="text-right font-weight-bold text-info">₹{{ number_format($lineLandingCost, 2) }}</td>
                                 <td class="text-right">₹{{ number_format($line->sell_price, 2) }}</td>
                                 <td class="text-right">₹{{ number_format($line->mrp, 2) }}</td>
+                                <td class="text-right font-weight-bold {{ $marginVal === null ? 'text-muted' : ($marginVal < 0 ? 'text-danger' : 'text-success') }}">{{ $marginVal !== null ? number_format($marginVal, 2) . '%' : '—' }}</td>
                                 <td class="text-right">{{ $line->disc_amount > 0 ? '₹' . number_format($line->disc_amount, 2) : '—' }}</td>
                                 <td class="text-right">{{ number_format($line->gst_percent, 2) }}%</td>
                                 <td class="text-right">₹{{ number_format($line->gst_tax_amount, 2) }}</td>
@@ -144,6 +153,7 @@
                                 <td class="text-right font-weight-bold text-info">₹{{ number_format($purchaseInvoice->total_taxable ?: ($purchaseInvoice->total - $purchaseInvoice->total_gst), 2) }}</td>
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total, 2) }}</td>
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total, 2) }}</td>
+                                <td class="text-right text-muted">—</td>
                                 <td class="text-right">{{ ($purchaseInvoice->disc_amount ?? 0) > 0 ? '₹' . number_format($purchaseInvoice->disc_amount, 2) : '—' }}</td>
                                 <td class="text-right">{{ $purchaseInvoice->total_taxable > 0 && $purchaseInvoice->total_gst > 0 ? round(($purchaseInvoice->total_gst / $purchaseInvoice->total_taxable) * 100) . '%' : '—' }}</td>
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst ?? 0, 2) }}</td>
@@ -159,7 +169,7 @@
                         <tr>
                             <td colspan="5" class="text-right">Totals:</td>
                             <td class="text-right text-primary">{{ fmod($totalUnitsSum, 1) == 0.0 ? number_format($totalUnitsSum, 0) : rtrim(rtrim(number_format($totalUnitsSum, 3), '0'), '.') }}</td>
-                            <td colspan="5"></td>
+                            <td colspan="6"></td>
                             <td class="text-right {{ $totalDiscSum > 0 ? 'text-danger' : 'text-muted' }}">{{ $totalDiscSum > 0 ? '₹' . number_format($totalDiscSum, 2) : '—' }}</td>
                             <td></td>
                             <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst, 2) }}</td>
