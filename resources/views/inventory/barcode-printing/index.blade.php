@@ -63,11 +63,12 @@
                 <div class="card card-primary card-outline">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <h3 class="card-title font-weight-bold">Print Queue</h3>
-                        <div class="card-tools">
-                            <input type="hidden" name="format" value="50x38_2up">
-                            <span class="badge badge-success px-2 py-1 mr-2 font-weight-bold">
-                                <i class="fas fa-barcode mr-1"></i> 50x38 mm (2-Up TSC TE244)
-                            </span>
+                        <div class="card-tools d-flex align-items-center">
+                            <select name="format" class="form-control form-control-sm mr-2 font-weight-bold" style="width: auto;">
+                                <option value="38x38_2up" selected>38x38 mm (2-Up Thermal)</option>
+                                <option value="38x38">38x38 mm (1-Up Thermal)</option>
+                                <option value="50x38_2up">50x38 mm (2-Up TSC TE244)</option>
+                            </select>
                             <button type="submit" class="btn btn-success btn-sm font-weight-bold">
                                 <i class="fas fa-print mr-1"></i> Print Barcodes
                             </button>

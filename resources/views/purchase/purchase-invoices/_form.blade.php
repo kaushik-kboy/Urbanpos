@@ -159,12 +159,13 @@
 
 <hr>
 @php
+    $pinvBranchGst = \App\Models\Branch::find(old('branch_id', $invoice->branch_id ?? session('active_branch_id')))?->isGstBillingEnabled() ?? true;
     $pinvItemColumns = [
         'seq'          => ['label' => '#', 'default' => true],
         'code'         => ['label' => 'Code / Barcode', 'default' => true],
         'item'         => ['label' => 'Description', 'default' => true],
-        'batch'        => ['label' => 'Batch', 'default' => true],
-        'expiry'       => ['label' => 'Exp Date', 'default' => true],
+        'batch'        => ['label' => 'Batch', 'default' => false],
+        'expiry'       => ['label' => 'Exp Date', 'default' => false],
         'qty'          => ['label' => 'Qty', 'default' => true],
         'free'         => ['label' => 'Free', 'default' => true],
         'cost_price'   => ['label' => 'Cost Price', 'default' => true],
@@ -175,8 +176,8 @@
         'profit'       => ['label' => 'Profit %', 'default' => true],
         'disc_percent' => ['label' => 'Disc %', 'default' => true],
         'disc_amt'     => ['label' => 'Disc Amt', 'default' => true],
-        'gst_percent'  => ['label' => 'GST %', 'default' => true],
-        'gst_amt'      => ['label' => 'GST Amt', 'default' => true],
+        'gst_percent'  => ['label' => 'GST %', 'default' => $pinvBranchGst],
+        'gst_amt'      => ['label' => 'GST Amt', 'default' => $pinvBranchGst],
         'net_amt'      => ['label' => 'Net Amt', 'default' => true],
         'actions'      => ['label' => 'Actions', 'default' => true],
     ];
@@ -185,6 +186,7 @@
     <h5 class="mb-0">Items</h5>
     <div class="d-flex align-items-center">
         <button type="button" id="pinv-btn-reset-table" class="btn btn-outline-danger btn-xs font-weight-bold mr-2 btn-reset-table" title="Clear all table items and reset to 1 empty row"><i class="fas fa-trash-alt mr-1"></i> Reset Table</button>
+        <button type="button" id="pinv-btn-new-item" class="btn btn-success btn-xs font-weight-bold mr-2" data-toggle="modal" data-target="#pinvQuickItemModal" title="Create a new item right here"><i class="fas fa-plus-circle mr-1"></i> New Item</button>
         <button type="button" id="pinv-add-row" class="btn btn-primary btn-xs font-weight-bold mr-2" title="Add a new row"><i class="fas fa-plus mr-1"></i> Add Row</button>
         <x-table-column-customizer
             table-key="purchase.purchase-invoices.items"
@@ -1875,6 +1877,10 @@
                     $select.attr('data-shelf-life', data.shelf_life_days || 0);
                     $desc.val(data.name + (data.item_code ? ' [' + data.item_code + ']' : ''));
 
+                    // Set units_per_box on Box button
+                    let pack = Math.max(1, parseInt(data.units_per_box || 1, 10));
+                    $row.find('.pinv-box-btn').attr('data-pack', pack).html('<i class="fas fa-box"></i> Box' + (pack > 1 ? ' ×' + pack : ''));
+
                     // Set pricing fields
                     if (data.cost_price > 0) {
                         $row.find('.pinv-cost').val(parseFloat(data.cost_price).toFixed(2));
@@ -2351,17 +2357,17 @@
                 return false;
             }
 
+            // Manual Sell Price is allowed; warn visually on row if below cost, only block if negative
             let priceError = null;
             $('#pinv-items-body tr').each(function (idx) {
                 let $r = $(this);
-                let cost = parseFloat($r.find('.pinv-cost').val()) || 0;
-                let sell = parseFloat($r.find('.pinv-sell').val()) || 0;
+                let sellRaw = $r.find('.pinv-sell').val();
+                let sell = parseFloat(sellRaw);
                 let itemName = $r.find('.pinv-item-desc').val() || ('Row #' + (idx + 1));
-                if (cost > 0 && sell <= cost) {
+                if (sellRaw !== '' && !isNaN(sell) && sell < 0) {
                     priceError = {
                         row: idx + 1,
                         item: itemName,
-                        cost: cost,
                         sell: sell,
                         $input: $r.find('.pinv-sell')
                     };
@@ -2371,7 +2377,7 @@
 
             if (priceError) {
                 e.preventDefault();
-                let errMsg = "Row #" + priceError.row + " (" + priceError.item + "): Sell Price (₹" + priceError.sell.toFixed(2) + ") must be greater than Cost Price (₹" + priceError.cost.toFixed(2) + ")!";
+                let errMsg = "Row #" + priceError.row + " (" + priceError.item + "): Sell Price cannot be negative!";
                 if (window.toastr) {
                     toastr.error(errMsg, 'Price Validation Error');
                 }
@@ -2379,34 +2385,7 @@
                 return false;
             }
 
-            // Rule: Sell Price must be <= MRP
-            let mrpError = null;
-            $('#pinv-items-body tr').each(function (idx) {
-                let $r = $(this);
-                let sell = parseFloat($r.find('.pinv-sell').val()) || 0;
-                let mrp = parseFloat($r.find('.pinv-mrp').val()) || 0;
-                let itemName = $r.find('.pinv-item-desc').val() || ('Row #' + (idx + 1));
-                if (mrp > 0 && sell > mrp) {
-                    mrpError = {
-                        row: idx + 1,
-                        item: itemName,
-                        sell: sell,
-                        mrp: mrp,
-                        $input: $r.find('.pinv-sell')
-                    };
-                    return false; // break loop
-                }
-            });
-
-            if (mrpError) {
-                e.preventDefault();
-                let errMsg = "Row #" + mrpError.row + " (" + mrpError.item + "): Sell Price (₹" + mrpError.sell.toFixed(2) + ") must not exceed MRP (₹" + mrpError.mrp.toFixed(2) + ")!";
-                if (window.toastr) {
-                    toastr.error(errMsg, 'Price Validation Error');
-                }
-                mrpError.$input.focus().addClass('border-warning text-warning');
-                return false;
-            }
+            // Manual Sell Price allowed without hard MRP block
 
             // Rule: MRP must be greater than Cost Price
             let mrpCostError = null;
@@ -2946,6 +2925,232 @@
                 minHeight: 180
             });
         }
+
+        // Quick New Item Submit Handler
+        $('#pinv-qi-save-btn').on('click', function () {
+            const $btn = $(this);
+            const $err = $('#pinv-qi-error').addClass('d-none').text('');
+            const name = ($('#pinv-qi-name').val() || '').trim();
+            const cost = parseFloat($('#pinv-qi-cost').val());
+            const sell = parseFloat($('#pinv-qi-sell').val());
+            const mrpVal = $('#pinv-qi-mrp').val();
+            const mrp = mrpVal !== '' ? parseFloat(mrpVal) : sell;
+
+            if (!name) {
+                $err.removeClass('d-none').text('Item Name is required.');
+                return;
+            }
+            if (isNaN(cost) || cost < 0 || isNaN(sell) || sell < 0) {
+                $err.removeClass('d-none').text('Please enter valid Cost Price and Sell Price.');
+                return;
+            }
+            if (mrp > 0 && sell > mrp) {
+                $err.removeClass('d-none').text('Sell Price cannot exceed MRP.');
+                return;
+            }
+
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Saving...');
+            $.ajax({
+                url: "{{ route('purchase.purchase-invoices.quick-item') }}",
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                data: {
+                    name: name,
+                    ean_upc_code: ($('#pinv-qi-barcode').val() || '').trim(),
+                    part_number: ($('#pinv-qi-partno').val() || '').trim(),
+                    car_compatibility: ($('#pinv-qi-car').val() || '').trim(),
+                    warranty_months: $('#pinv-qi-warranty').val() || null,
+                    cost_price: cost,
+                    sell_price: sell,
+                    mrp: mrp
+                },
+                success: function (res) {
+                    const it = res.item;
+                    if (it) {
+                        let $targetRow = $('#pinv-items-body tr.pinv-item-row').filter(function () {
+                            return !$(this).find('.pinv-item-id').val();
+                        }).first();
+                        if (!$targetRow.length) {
+                            $('#pinv-add-row').trigger('click');
+                            $targetRow = $('#pinv-items-body tr.pinv-item-row').last();
+                        }
+                        $targetRow.find('.pinv-item-id').val(it.id);
+                        $targetRow.find('.pinv-item-code').val(it.item_code || it.ean_upc_code || '');
+                        $targetRow.find('.pinv-item-name').val(it.name);
+                        $targetRow.find('.pinv-qty').val(1);
+                        $targetRow.find('.pinv-cost').val(it.cost_price.toFixed(2));
+                        $targetRow.find('.pinv-sell').val(it.sell_price.toFixed(2));
+                        $targetRow.find('.pinv-mrp').val(it.mrp.toFixed(2));
+                        $targetRow.find('.pinv-gst-pct').val(0);
+                        if (typeof calculateTotals === 'function') calculateTotals();
+                    }
+                    $('#pinvQuickItemModal').modal('hide');
+                    $('#pinv-qi-form')[0].reset();
+                    if (window.toastr) toastr.success('New Item created and added to purchase row!');
+                },
+                error: function (xhr) {
+                    let msg = 'Could not create item.';
+                    if (xhr.responseJSON && xhr.responseJSON.errors) {
+                        msg = Object.values(xhr.responseJSON.errors).flat().join(' ');
+                    } else if (xhr.responseJSON && xhr.responseJSON.message) {
+                        msg = xhr.responseJSON.message;
+                    }
+                    $err.removeClass('d-none').text(msg);
+                },
+                complete: function () {
+                    $btn.prop('disabled', false).html('<i class="fas fa-save mr-1"></i> Save & Add to Bill');
+                }
+            });
+        });
     });
+</script>
+
+<!-- Quick New Item Modal for Purchase Invoice -->
+<div class="modal fade" id="pinvQuickItemModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-md" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white py-2">
+                <h5 class="modal-title font-weight-bold"><i class="fas fa-plus-circle mr-1"></i> Quick Add New Item</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div id="pinv-qi-error" class="alert alert-danger py-2 small d-none"></div>
+                <form id="pinv-qi-form" onsubmit="return false;">
+                    <div class="form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Item Name <span class="text-danger">*</span></label>
+                        <input type="text" id="pinv-qi-name" class="form-control form-control-sm" placeholder="e.g. VOEUX TS-7 ANDROID 4/64">
+                    </div>
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Barcode (EAN/UPC)</label>
+                            <input type="text" id="pinv-qi-barcode" class="form-control form-control-sm" placeholder="Scan or leave blank">
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">OEM Part / Alias No</label>
+                            <input type="text" id="pinv-qi-partno" class="form-control form-control-sm" placeholder="e.g. 1589">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-8 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Car Compatibility</label>
+                            <input type="text" id="pinv-qi-car" class="form-control form-control-sm" placeholder="e.g. Bolero, Swift, Ertiga">
+                        </div>
+                        <div class="col-4 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Warranty (Months)</label>
+                            <input type="number" id="pinv-qi-warranty" class="form-control form-control-sm" min="0" placeholder="12">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-4 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Cost Price <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" id="pinv-qi-cost" class="form-control form-control-sm" placeholder="0.00">
+                        </div>
+                        <div class="col-4 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Sell Price <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" id="pinv-qi-sell" class="form-control form-control-sm" placeholder="0.00">
+                        </div>
+                        <div class="col-4 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">MRP</label>
+                            <input type="number" step="0.01" min="0" id="pinv-qi-mrp" class="form-control form-control-sm" placeholder="Same as Sell">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button>
+                <button type="button" id="pinv-qi-save-btn" class="btn btn-success btn-sm font-weight-bold"><i class="fas fa-save mr-1"></i> Save &amp; Add to Bill</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Box / Unit Price Converter Modal (Purchase Invoice) --}}
+<div class="modal fade" id="pinv-box-modal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-info text-white py-2">
+                <h6 class="modal-title font-weight-bold"><i class="fas fa-box mr-1"></i> Box / Unit Entry</h6>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body p-3">
+                <div id="pinv-box-item-label" class="small font-weight-bold text-primary mb-2 text-truncate"></div>
+                <div class="row">
+                    <div class="col-6 form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Boxes</label>
+                        <input type="number" id="pinv-box-count" class="form-control form-control-sm" min="1" step="1" value="1">
+                    </div>
+                    <div class="col-6 form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Units / Box</label>
+                        <input type="number" id="pinv-box-pack" class="form-control form-control-sm" min="1" step="1" value="12">
+                    </div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold mb-1">Price Input Mode</label>
+                    <select id="pinv-box-price-mode" class="form-control form-control-sm">
+                        <option value="unit">1 Unit Cost Price (e.g. ₹100/pc)</option>
+                        <option value="box">1 Box Total Price (e.g. ₹1,200/box)</option>
+                    </select>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold mb-1" id="pinv-box-price-label">1 Unit Cost Price (₹)</label>
+                    <input type="number" id="pinv-box-price" class="form-control form-control-sm" min="0" step="0.01" placeholder="0.00">
+                </div>
+                <div class="alert alert-light border py-2 px-2 mb-0 small font-weight-bold text-dark" id="pinv-box-preview">
+                    Total Units: 12 | Unit Cost: ₹0.00
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button>
+                <button type="button" id="pinv-box-apply-btn" class="btn btn-info btn-sm font-weight-bold">Apply to Row</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    let activePinvBoxRow = null;
+    function updatePinvBoxPreview() {
+        const boxes = Math.max(1, parseInt($('#pinv-box-count').val() || 1, 10));
+        const pack = Math.max(1, parseInt($('#pinv-box-pack').val() || 1, 10));
+        const mode = $('#pinv-box-price-mode').val();
+        const price = parseFloat($('#pinv-box-price').val() || 0) || 0;
+        const totalUnits = boxes * pack;
+        const unitCost = (mode === 'box') ? (price / pack) : price;
+        const boxCost = unitCost * pack;
+        $('#pinv-box-price-label').text(mode === 'box' ? '1 Box Total Price (₹)' : '1 Unit Cost Price (₹)');
+        $('#pinv-box-preview').html(`Total Units: <span class="text-primary">${totalUnits}</span> | 1 Unit: <span class="text-success">₹${unitCost.toFixed(2)}</span> | 1 Box: ₹${boxCost.toFixed(2)}`);
+    }
+    $(document).on('click', '.pinv-box-btn', function () {
+        activePinvBoxRow = $(this).closest('tr');
+        const name = activePinvBoxRow.find('.pinv-item-desc').val() || 'Selected Item';
+        const pack = Math.max(1, parseInt($(this).attr('data-pack') || 1, 10));
+        const curQty = parseInt(activePinvBoxRow.find('.pinv-qty').val() || 0, 10);
+        const curCost = parseFloat(activePinvBoxRow.find('.pinv-cost').val() || 0) || 0;
+        $('#pinv-box-item-label').text(name);
+        $('#pinv-box-pack').val(pack);
+        $('#pinv-box-count').val(curQty >= pack && pack > 1 ? Math.max(1, Math.round(curQty / pack)) : 1);
+        $('#pinv-box-price-mode').val('unit');
+        $('#pinv-box-price').val(curCost > 0 ? curCost.toFixed(2) : '');
+        updatePinvBoxPreview();
+        $('#pinv-box-modal').modal('show');
+        setTimeout(() => $('#pinv-box-count').focus().select(), 220);
+    });
+    $(document).on('input change', '#pinv-box-count, #pinv-box-pack, #pinv-box-price-mode, #pinv-box-price', updatePinvBoxPreview);
+    $(document).on('click', '#pinv-box-apply-btn', function () {
+        if (!activePinvBoxRow) return;
+        const boxes = Math.max(1, parseInt($('#pinv-box-count').val() || 1, 10));
+        const pack = Math.max(1, parseInt($('#pinv-box-pack').val() || 1, 10));
+        const mode = $('#pinv-box-price-mode').val();
+        const price = parseFloat($('#pinv-box-price').val() || 0) || 0;
+        const totalUnits = boxes * pack;
+        const unitCost = (mode === 'box') ? (price / pack) : price;
+        activePinvBoxRow.find('.pinv-qty').val(totalUnits).trigger('input');
+        if (price > 0) {
+            activePinvBoxRow.find('.pinv-cost').val(unitCost.toFixed(2)).trigger('input');
+        }
+        activePinvBoxRow.find('.pinv-box-btn').attr('data-pack', pack).html(`<i class="fas fa-box"></i> ${boxes}B×${pack}`);
+        $('#pinv-box-modal').modal('hide');
+    });
+})();
 </script>
 @endpush

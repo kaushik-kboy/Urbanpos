@@ -3,9 +3,15 @@
 @section('title', 'Sales Bill ' . $salesBill->bill_number)
 
 @section('content_header')
+    @php
+        $branchGstEnabled = $salesBill->branch ? $salesBill->branch->isGstBillingEnabled() : true;
+    @endphp
     <div class="d-flex justify-content-between align-items-center">
         <h1>
-            <i class="fas fa-file-invoice text-primary mr-2"></i>Sales Bill: {{ $salesBill->bill_number }}
+            <i class="fas fa-file-invoice text-primary mr-2"></i>{{ !$branchGstEnabled ? 'Estimate Bill' : 'Sales Bill' }}: {{ $salesBill->bill_number }}
+            @if (!$branchGstEnabled)
+                <span class="badge badge-info">Without GST</span>
+            @endif
             @if ($salesBill->status === 'Posted')
                 <span class="badge badge-success">Posted</span>
             @elseif ($salesBill->status === 'Cancelled')
@@ -15,12 +21,14 @@
             @endif
         </h1>
         <div>
-            <a href="{{ route('sales.sales-bills.eway-json', $salesBill) }}" class="btn btn-warning btn-sm mr-1 shadow-sm font-weight-bold" title="Download Official NIC JSON for ewaybillgst.gov.in">
-                <i class="fas fa-file-code mr-1"></i> E-Way JSON
-            </a>
-            <button type="button" class="btn btn-info btn-sm mr-1 shadow-sm font-weight-bold" data-toggle="modal" data-target="#ewayModal" title="Update E-Way Bill Number and Transport Details">
-                <i class="fas fa-truck mr-1"></i> {{ $salesBill->hasEwayBill() ? 'E-Way #' . $salesBill->eway_bill_no : 'Update E-Way' }}
-            </button>
+            @if ($branchGstEnabled)
+                <a href="{{ route('sales.sales-bills.eway-json', $salesBill) }}" class="btn btn-warning btn-sm mr-1 shadow-sm font-weight-bold" title="Download Official NIC JSON for ewaybillgst.gov.in">
+                    <i class="fas fa-file-code mr-1"></i> E-Way JSON
+                </a>
+                <button type="button" class="btn btn-info btn-sm mr-1 shadow-sm font-weight-bold" data-toggle="modal" data-target="#ewayModal" title="Update E-Way Bill Number and Transport Details">
+                    <i class="fas fa-truck mr-1"></i> {{ $salesBill->hasEwayBill() ? 'E-Way #' . $salesBill->eway_bill_no : 'Update E-Way' }}
+                </button>
+            @endif
             @php
                 $showReceiptSettings = \App\Models\ReceiptSetting::forDocument('sales_bill', $salesBill->branch_id);
             @endphp
@@ -37,7 +45,7 @@
                 <a href="{{ route('sales.sales-returns.create', ['customer_id' => $salesBill->customer_id, 'sales_bill_id' => $salesBill->id]) }}" class="btn btn-warning btn-sm mr-1 shadow-sm font-weight-bold" title="Create Sales Return for this Bill">
                     <i class="fas fa-undo mr-1"></i> Sales Return
                 </a>
-                @if ($salesBill->hasIrn())
+                @if ($branchGstEnabled && $salesBill->hasIrn())
                     <span class="badge badge-info px-2 py-2 mr-1 font-weight-bold align-self-center shadow-xs" title="Govt E-Invoice IRN generated. Bill is locked from editing.">
                         <i class="fas fa-lock mr-1"></i> E-Invoiced (Locked)
                     </span>
@@ -111,10 +119,6 @@
                     <span class="badge badge-light border"><i class="fas fa-user-circle mr-1 text-secondary"></i>{{ $salesBill->user?->name ?: 'Staff' }}</span>
                 </div>
                 <div class="col-md-3 col-sm-6 mb-2">
-                    <span class="text-muted small d-block">Delivery Type</span>
-                    <span>{{ $salesBill->delivery_type ?? 'Delivered' }}</span>
-                </div>
-                <div class="col-md-3 col-sm-6 mb-2">
                     <span class="text-muted small d-block">Payment Mode</span>
                     @if ($salesBill->payments && $salesBill->payments->count() > 1)
                         <strong class="text-dark">
@@ -137,7 +141,10 @@
     </div>
 
     {{-- Government E-Invoice (IRN) Banner / Card --}}
-    @if ($salesBill->hasIrn())
+    @php
+        $branchGstEnabled = $salesBill->branch ? $salesBill->branch->isGstBillingEnabled() : true;
+    @endphp
+    @if ($branchGstEnabled && $salesBill->hasIrn())
         <div class="card card-outline card-success shadow-sm mb-3">
             <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
                 <h5 class="card-title font-weight-bold mb-0 text-success">
@@ -174,7 +181,7 @@
                 </div>
             </div>
         </div>
-    @elseif ($salesBill->einvoice_status === 'Failed')
+    @elseif ($branchGstEnabled && $salesBill->einvoice_status === 'Failed')
         <div class="alert alert-danger shadow-sm mb-3 py-2">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
@@ -186,7 +193,7 @@
                 </a>
             </div>
         </div>
-    @elseif ($salesBill->total >= 50000 || !empty($salesBill->customer?->gst_no))
+    @elseif ($branchGstEnabled && ($salesBill->total >= 50000 || !empty($salesBill->customer?->gst_no)))
         <div class="alert alert-warning shadow-sm mb-3 py-2 d-flex justify-content-between align-items-center">
             <div>
                 <i class="fas fa-clock mr-1"></i>
@@ -212,13 +219,14 @@
                         <th style="width: 40px;" class="text-center">#</th>
                         <th style="width: 140px;">Code</th>
                         <th>Item Description</th>
-                        <th style="width: 110px;">Exp Date</th>
                         <th style="width: 90px;" class="text-right">Qty</th>
                         <th style="width: 110px;" class="text-right">Rate (₹)</th>
                         <th style="width: 100px;" class="text-right">MRP (₹)</th>
                         <th style="width: 90px;" class="text-right">Disc (₹)</th>
-                        <th style="width: 80px;" class="text-right">GST %</th>
-                        <th style="width: 110px;" class="text-right">GST Tax (₹)</th>
+                        @if ($branchGstEnabled)
+                            <th style="width: 80px;" class="text-right">GST %</th>
+                            <th style="width: 110px;" class="text-right">GST Tax (₹)</th>
+                        @endif
                         <th style="width: 130px;" class="text-right">Net Amount (₹)</th>
                     </tr>
                 </thead>
@@ -232,7 +240,6 @@
                             <td class="font-weight-bold">
                                 {{ $item->item?->name ?? 'Item' }}
                             </td>
-                            <td>{{ $item->exp_date ? $item->exp_date->format('d-m-Y') : '—' }}</td>
                             <td class="text-right font-weight-bold">{{ number_format($item->qty, 0) }}</td>
                             <td class="text-right">₹{{ number_format($item->sell_price, 2) }}</td>
                             <td class="text-right text-muted">₹{{ number_format($item->mrp, 2) }}</td>
@@ -244,8 +251,10 @@
                                     —
                                 @endif
                             </td>
-                            <td class="text-right">{{ $item->gst_percent }}%</td>
-                            <td class="text-right text-primary">₹{{ number_format($item->gst_tax_amount, 2) }}</td>
+                            @if ($branchGstEnabled)
+                                <td class="text-right">{{ $item->gst_percent }}%</td>
+                                <td class="text-right text-primary">₹{{ number_format($item->gst_tax_amount, 2) }}</td>
+                            @endif
                             <td class="text-right font-weight-bold text-dark">₹{{ number_format($item->net_amount, 2) }}</td>
                         </tr>
                     @empty
@@ -255,10 +264,9 @@
                             <td class="font-weight-bold align-middle">
                                 Sales Items (Migrated Bill Total: ₹{{ number_format($salesBill->total, 2) }})
                                 <div class="text-muted small font-weight-normal mt-1">
-                                    <i class="fas fa-check-circle text-success mr-1"></i>Legacy TruePOS summary ledger reconciled. Customer ledger &amp; net total intact.
+                                    <i class="fas fa-check-circle text-success mr-1"></i>Legacy summary ledger reconciled. Customer ledger &amp; net total intact.
                                 </div>
                             </td>
-                            <td class="text-muted align-middle">—</td>
                             <td class="text-right font-weight-bold align-middle">{{ number_format($salesBill->total_qty ?: 1, 0) }}</td>
                             <td class="text-right text-muted align-middle">—</td>
                             <td class="text-right text-muted align-middle">—</td>
@@ -269,20 +277,24 @@
                                     —
                                 @endif
                             </td>
-                            <td class="text-right align-middle">{{ $salesBill->total_taxable > 0 && $salesBill->total_gst > 0 ? round(($salesBill->total_gst / $salesBill->total_taxable) * 100) . '%' : '—' }}</td>
-                            <td class="text-right text-primary align-middle">₹{{ number_format($salesBill->total_gst ?? 0, 2) }}</td>
+                            @if ($branchGstEnabled)
+                                <td class="text-right align-middle">{{ $salesBill->total_taxable > 0 && $salesBill->total_gst > 0 ? round(($salesBill->total_gst / $salesBill->total_taxable) * 100) . '%' : '—' }}</td>
+                                <td class="text-right text-primary align-middle">₹{{ number_format($salesBill->total_gst ?? 0, 2) }}</td>
+                            @endif
                             <td class="text-right font-weight-bold text-dark align-middle">₹{{ number_format($salesBill->total, 2) }}</td>
                         </tr>
                     @endforelse
                 </tbody>
                 <tfoot class="bg-light font-weight-bold">
                     <tr>
-                        <td colspan="4" class="text-right">Totals:</td>
+                        <td colspan="3" class="text-right">Totals:</td>
                         <td class="text-right text-primary">{{ number_format($salesBill->items->sum('qty') ?: ($salesBill->total_qty ?? 0), 3) }}</td>
                         <td colspan="2"></td>
                         <td class="text-right text-danger">₹{{ number_format($salesBill->disc_amount, 2) }}</td>
-                        <td></td>
-                        <td class="text-right text-primary">₹{{ number_format($salesBill->total_gst, 2) }}</td>
+                        @if ($branchGstEnabled)
+                            <td></td>
+                            <td class="text-right text-primary">₹{{ number_format($salesBill->total_gst, 2) }}</td>
+                        @endif
                         <td class="text-right text-success h6 mb-0">₹{{ number_format($salesBill->total, 2) }}</td>
                     </tr>
                 </tfoot>
@@ -332,28 +344,30 @@
                 </div>
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Taxable Subtotal:</span>
+                        <span class="text-muted">{{ !$branchGstEnabled ? 'Subtotal:' : 'Taxable Subtotal:' }}</span>
                         <strong>₹{{ number_format(max(0, $salesBill->total - $salesBill->total_gst - $salesBill->round_off), 2) }}</strong>
                     </div>
-                    @if ($salesBill->total_cgst > 0 || $salesBill->total_sgst > 0)
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">CGST Tax:</span>
-                            <span class="text-primary">₹{{ number_format($salesBill->total_cgst, 2) }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">SGST Tax:</span>
-                            <span class="text-primary">₹{{ number_format($salesBill->total_sgst, 2) }}</span>
-                        </div>
-                    @elseif ($salesBill->total_igst > 0)
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">IGST Tax:</span>
-                            <span class="text-primary">₹{{ number_format($salesBill->total_igst, 2) }}</span>
-                        </div>
-                    @elseif ($salesBill->total_gst > 0)
-                        <div class="d-flex justify-content-between mb-2">
-                            <span class="text-muted">Total GST Tax:</span>
-                            <span class="text-primary">₹{{ number_format($salesBill->total_gst, 2) }}</span>
-                        </div>
+                    @if ($branchGstEnabled)
+                        @if ($salesBill->total_cgst > 0 || $salesBill->total_sgst > 0)
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">CGST Tax:</span>
+                                <span class="text-primary">₹{{ number_format($salesBill->total_cgst, 2) }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">SGST Tax:</span>
+                                <span class="text-primary">₹{{ number_format($salesBill->total_sgst, 2) }}</span>
+                            </div>
+                        @elseif ($salesBill->total_igst > 0)
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">IGST Tax:</span>
+                                <span class="text-primary">₹{{ number_format($salesBill->total_igst, 2) }}</span>
+                            </div>
+                        @elseif ($salesBill->total_gst > 0)
+                            <div class="d-flex justify-content-between mb-2">
+                                <span class="text-muted">Total GST Tax:</span>
+                                <span class="text-primary">₹{{ number_format($salesBill->total_gst, 2) }}</span>
+                            </div>
+                        @endif
                     @endif
                     @if ($salesBill->round_off != 0)
                         <div class="d-flex justify-content-between mb-2">
@@ -371,6 +385,7 @@
         </div>
     </div>
 
+    @if ($branchGstEnabled)
     {{-- E-Way Bill & Transport Logistics Card --}}
     <div class="card card-outline {{ $salesBill->hasEwayBill() ? 'card-success' : ($salesBill->requiresEwayBill() ? 'card-warning' : 'card-secondary') }} shadow-sm mb-4">
         <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
@@ -667,6 +682,7 @@
             </div>
         </div>
     </div>
+    @endif
     @endif
 @stop
 

@@ -176,7 +176,9 @@ class PurchaseInvoiceController extends Controller
         }
 
         $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
-        $suppliers = Supplier::where('status', true)->orderBy('name')->pluck('name', 'id');
+        $suppliers = Supplier::where('status', true)
+            ->when($effectiveBranchId && $effectiveBranchId !== 'all' && is_numeric($effectiveBranchId), fn ($sq) => $sq->where('branch_id', (int) $effectiveBranchId))
+            ->orderBy('name')->pluck('name', 'id');
         $purchaseTypes = ['Local', 'Interstate'];
 
         return view('purchase.purchase-invoices.index', compact('purchaseInvoices', 'branches', 'suppliers', 'purchaseTypes', 'effectiveBranchId'));
@@ -473,8 +475,12 @@ class PurchaseInvoiceController extends Controller
         $oldItemIds = $purchaseInvoice->items()->pluck('item_id')->filter()->unique()->toArray();
 
         DB::transaction(function () use ($data, $purchaseInvoice, $oldSupplierId, $oldTotal, $oldItemIds) {
-            // Reverse the previous version's stock/ledger effect (allow temporary intermediate state while updating)
-            $this->stockLedger->reverseByReference(PurchaseInvoice::class, $purchaseInvoice->id, allowTemporaryNegative: true);
+            $isFromGrn = ! empty($purchaseInvoice->purchase_receipt_note_id) || ! empty($data['header']['purchase_receipt_note_id']);
+
+            if (! $isFromGrn) {
+                // Reverse the previous version's stock/ledger effect (allow temporary intermediate state while updating)
+                $this->stockLedger->reverseByReference(PurchaseInvoice::class, $purchaseInvoice->id, allowTemporaryNegative: true);
+            }
 
             $purchaseInvoice->loadMissing('items');
             $lines = $this->computeLines($data['items'], $data['header'], $purchaseInvoice);
@@ -487,10 +493,14 @@ class PurchaseInvoiceController extends Controller
             $purchaseInvoice->items()->delete();
             $purchaseInvoice->items()->createMany($lines);
 
-            $this->postStockAndItemMaster($purchaseInvoice, $lines);
+            if (! $isFromGrn) {
+                $this->postStockAndItemMaster($purchaseInvoice, $lines);
+            }
             $this->ledgerPosting->postPurchaseInvoice($purchaseInvoice);
 
-            $this->assertNoNegativeStockForInvoice($purchaseInvoice, $oldItemIds);
+            if (! $isFromGrn) {
+                $this->assertNoNegativeStockForInvoice($purchaseInvoice, $oldItemIds);
+            }
         });
 
         $returnFilters = $request->session()->get('purchase_invoices_filters', []);
@@ -698,6 +708,10 @@ class PurchaseInvoiceController extends Controller
         $where = ['i.status = 1'];
         $todayIndia = Carbon::now('Asia/Kolkata')->toDateString();
         $params = [$branchId];
+        if ($branchId > 0) {
+            $where[] = '(i.branch_id = ? OR i.branch_id IS NULL)';
+            $params[] = $branchId;
+        }
 
         $orderSql = 'i.name ASC';
         $orderParams = [];
@@ -940,13 +954,15 @@ class PurchaseInvoiceController extends Controller
         $exactMatchOnly = $request->boolean('exact_match_only');
 
         $item = null;
+        $branchScope = fn ($bq) => $branchId > 0 ? $bq->where('branch_id', $branchId)->orWhereNull('branch_id') : $bq;
         if (! empty($itemId)) {
-            $item = Item::where('status', true)->with('gstTax:id,percentage')->find($itemId);
+            $item = Item::where('status', true)->where($branchScope)->with('gstTax:id,percentage')->find($itemId);
         }
 
         if (! $item && $query !== '') {
             // Check exact item_code or ean_upc_code first (crucial for barcode / code inputs)
             $item = Item::where('status', true)
+                ->where($branchScope)
                 ->where(function ($q) use ($query) {
                     $q->where('item_code', $query)
                         ->orWhere('ean_upc_code', $query);
@@ -956,12 +972,12 @@ class PurchaseInvoiceController extends Controller
 
             // Check primary key only if numeric and not found by code/barcode
             if (! $item && is_numeric($query)) {
-                $item = Item::where('status', true)->with('gstTax:id,percentage')->find((int) $query);
+                $item = Item::where('status', true)->where($branchScope)->with('gstTax:id,percentage')->find((int) $query);
             }
 
             // Fallback to name search only if NOT exact_match_only
             if (! $item && ! $exactMatchOnly) {
-                $item = Item::where('status', true)->with('gstTax:id,percentage')
+                $item = Item::where('status', true)->where($branchScope)->with('gstTax:id,percentage')
                     ->where('name', 'like', "%{$query}%")
                     ->first();
             }
@@ -1008,6 +1024,7 @@ class PurchaseInvoiceController extends Controller
             'qty' => $stock,
             'exp_date' => $latestExpDate,
             'gst_percent' => (float) ($item->gstTax?->percentage ?? 0),
+            'units_per_box' => max(1, (int) ($item->units_per_box ?? 1)),
             'batch_expiry_details' => $item->batch_expiry_details ?? 'Not Required',
             'shelf_life_days' => $item->shelf_life_days ? (int) $item->shelf_life_days : null,
             'minimum_shelf_life_days' => $item->minimum_shelf_life_days ? (int) $item->minimum_shelf_life_days : null,
@@ -1027,6 +1044,7 @@ class PurchaseInvoiceController extends Controller
             'sell_price' => (float) ($item->sell_price ?? 0),
             'mrp' => (float) ($item->mrp ?? 0),
             'gst_percent' => (float) ($item->gstTax?->percentage ?? 0),
+            'units_per_box' => max(1, (int) ($item->units_per_box ?? 1)),
             'batch_expiry_details' => $item->batch_expiry_details ?? 'Not Required',
             'shelf_life_days' => $item->shelf_life_days ? (int) $item->shelf_life_days : null,
             'minimum_shelf_life_days' => $item->minimum_shelf_life_days ? (int) $item->minimum_shelf_life_days : null,
@@ -1070,7 +1088,9 @@ class PurchaseInvoiceController extends Controller
             : Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
 
         return [
-            'suppliers' => Supplier::where('status', true)->orderBy('name')->pluck('name', 'id'),
+            'suppliers' => Supplier::where('status', true)
+                ->when(session('active_branch_id') && session('active_branch_id') !== 'all' && is_numeric(session('active_branch_id')), fn ($sq) => $sq->where('branch_id', (int) session('active_branch_id')))
+                ->orderBy('name')->pluck('name', 'id'),
             'branches' => $branches,
             'items' => $items,
             'purchaseOrders' => $purchaseOrders,
@@ -1138,7 +1158,10 @@ class PurchaseInvoiceController extends Controller
             $allocatedExtraDeductions[$idx] = max(0, $extra);
         }
 
-        return collect($items)->map(function ($line, $idx) use ($itemsById, $isInterstate, $lineBases, $allocatedExtraDeductions, $existingInvoice) {
+        $branch = ! empty($header['branch_id']) ? Branch::find($header['branch_id']) : null;
+        $gstEnabled = $branch ? $branch->isGstBillingEnabled() : true;
+
+        return collect($items)->map(function ($line, $idx) use ($itemsById, $isInterstate, $lineBases, $allocatedExtraDeductions, $existingInvoice, $gstEnabled) {
             $qty = (float) $line['qty'];
             $costPrice = (float) $line['cost_price'];
             $item = $itemsById[$line['item_id']];
@@ -1147,7 +1170,7 @@ class PurchaseInvoiceController extends Controller
 
             // Historical GST rate preservation: if invoice already existed, retain the originally saved rate
             $existingGst = $existingInvoice?->items?->firstWhere('item_id', $line['item_id'])?->gst_percent;
-            $overrideGst = $existingGst !== null ? (float) $existingGst : null;
+            $overrideGst = ! $gstEnabled ? 0.0 : ($existingGst !== null ? (float) $existingGst : null);
 
             $tax = $this->taxEngine->calculate(
                 $qty,
@@ -1551,28 +1574,73 @@ class PurchaseInvoiceController extends Controller
                 $benchmarkCost = $landingCost > 0 ? $landingCost : $costPrice;
 
                 $mrp = (float) ($line['mrp'] ?? 0);
-                if (isset($line['sell_price']) && $line['sell_price'] !== null && $line['sell_price'] !== '') {
-                    $sellPrice = (float) $line['sell_price'];
-                    if ($benchmarkCost > 0 && $sellPrice <= $benchmarkCost) {
-                        $rowNum = $idx + 1;
-                        $v->errors()->add(
-                            "items.{$idx}.sell_price",
-                            "Item '{$itemModel->name}' (Row #{$rowNum}): Sell price (₹{$sellPrice}) must be greater than Landing Cost (₹".number_format($benchmarkCost, 2).').'
-                        );
-                    }
-                    if ($mrp > 0 && $sellPrice > $mrp) {
-                        $rowNum = $idx + 1;
-                        $v->errors()->add(
-                            "items.{$idx}.sell_price",
-                            "Item '{$itemModel->name}' (Row #{$rowNum}): Sell price (₹{$sellPrice}) must not exceed MRP (₹{$mrp}) (Sell price must be <= MRP)."
-                        );
-                    }
-                }
+                // Manual Sell Price allowed without MRP cap
             }
         });
 
         $validated = $validator->validate();
 
         return ['header' => $header, 'items' => $validated['items']];
+    }
+
+    public function quickItemStore(Request $request)
+    {
+        $branchId = (int) $this->resolveActiveBranchId($request);
+        $branchScope = fn ($q) => $q->where('branch_id', $branchId);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('items', 'name')->where($branchScope)],
+            'ean_upc_code' => ['nullable', 'string', 'max:100', \Illuminate\Validation\Rule::unique('items', 'ean_upc_code')->where($branchScope)],
+            'part_number' => ['nullable', 'string', 'max:100'],
+            'car_compatibility' => ['nullable', 'string', 'max:255'],
+            'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'cost_price' => ['required', 'numeric', 'min:0'],
+            'sell_price' => ['required', 'numeric', 'min:0'],
+            'mrp' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $mrp = ! empty($data['mrp']) ? (float) $data['mrp'] : (float) $data['sell_price'];
+
+        $seq = Item::where('branch_id', $branchId)->count() + 1;
+        $code = 'RCA-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        while (Item::where('branch_id', $branchId)->where('item_code', $code)->exists()) {
+            $seq++;
+            $code = 'RCA-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        }
+
+        $zeroGst = \App\Models\GstTax::where('percentage', 0)->first();
+
+        $item = Item::create([
+            'branch_id' => $branchId,
+            'item_code' => $code,
+            'name' => trim($data['name']),
+            'ean_upc_code' => ! empty($data['ean_upc_code']) ? trim($data['ean_upc_code']) : null,
+            'part_number' => ! empty($data['part_number']) ? trim($data['part_number']) : null,
+            'car_compatibility' => ! empty($data['car_compatibility']) ? trim($data['car_compatibility']) : null,
+            'warranty_months' => $data['warranty_months'] ?? null,
+            'product_type' => 'Standard',
+            'cost_price' => (float) $data['cost_price'],
+            'landing_cost' => (float) $data['cost_price'],
+            'sell_price' => (float) $data['sell_price'],
+            'mrp' => $mrp,
+            'gst_tax_id' => $zeroGst?->id,
+            'tax_inclusive' => true,
+            'allow_negative_stock' => false,
+            'status' => true,
+        ]);
+
+        return response()->json([
+            'message' => 'Item created successfully.',
+            'item' => [
+                'id' => $item->id,
+                'item_code' => $item->item_code,
+                'ean_upc_code' => $item->ean_upc_code,
+                'name' => $item->name,
+                'cost_price' => (float) $item->cost_price,
+                'sell_price' => (float) $item->sell_price,
+                'mrp' => (float) $item->mrp,
+                'gst_percent' => 0,
+            ],
+        ], 201);
     }
 }

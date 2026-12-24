@@ -42,6 +42,135 @@
             margin: 0 auto;
         }
 
+        /* ── 38x38mm 2-Up Thermal Roll (2 Stickers Across, 78mm) ──────────── */
+        .format-38x38_2up .labels-container {
+            width: 78mm;
+            margin: 0 auto;
+        }
+        .format-38x38_2up .barcode-label-pair {
+            width: 78mm;
+            height: 38mm;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 2mm auto;
+            page-break-inside: avoid;
+            break-inside: avoid;
+            box-sizing: border-box;
+        }
+        .format-38x38_2up .barcode-label-card {
+            width: 38mm;
+            height: 37mm;
+            max-height: 37mm;
+            padding: 1.5mm;
+            box-sizing: border-box;
+            border: 1px dashed #94a3b8;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            overflow: hidden;
+            text-align: center;
+            border-radius: 3px;
+        }
+        .format-38x38_2up .label-store-name {
+            font-size: 7pt;
+            font-weight: 800;
+            text-transform: uppercase;
+            line-height: 1.1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            width: 100%;
+            color: #000;
+        }
+        .format-38x38_2up .label-item-name {
+            font-size: 7.5pt;
+            font-weight: 700;
+            line-height: 1.15;
+            max-height: 6.5mm;
+            overflow: hidden;
+            width: 100%;
+            color: #0f172a;
+        }
+        .format-38x38_2up .label-barcode-svg {
+            max-width: 34mm;
+            max-height: 13mm;
+        }
+        .format-38x38_2up .label-prices {
+            font-size: 8pt;
+            font-weight: 800;
+            width: 100%;
+            line-height: 1.1;
+        }
+        .format-38x38_2up .label-sell {
+            font-size: 10pt;
+            font-weight: 900;
+            color: #000;
+        }
+
+        /* ── 38x38mm 1-Up Thermal Roll (Ramdev) ──────────────────────────── */
+        .format-38x38 .labels-container {
+            width: 38mm;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 2mm;
+            align-items: center;
+        }
+        .format-38x38 .barcode-label-card {
+            width: 38mm;
+            height: 38mm;
+            max-height: 38mm;
+            padding: 1.5mm;
+            box-sizing: border-box;
+            border: 1px dashed #94a3b8;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            overflow: hidden;
+            text-align: center;
+            border-radius: 3px;
+        }
+        .format-38x38 .label-store-name {
+            font-size: 7pt;
+            font-weight: 800;
+            text-transform: uppercase;
+            line-height: 1.1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            width: 100%;
+            color: #000;
+        }
+        .format-38x38 .label-item-name {
+            font-size: 7.5pt;
+            font-weight: 700;
+            line-height: 1.15;
+            max-height: 6.5mm;
+            overflow: hidden;
+            width: 100%;
+            color: #0f172a;
+        }
+        .format-38x38 .label-barcode-svg {
+            max-width: 34mm;
+            max-height: 13mm;
+        }
+        .format-38x38 .label-prices {
+            font-size: 8pt;
+            font-weight: 800;
+            width: 100%;
+            line-height: 1.1;
+        }
+        .format-38x38 .label-sell {
+            font-size: 10pt;
+            font-weight: 900;
+            color: #000;
+        }
+
         /* ── 50x25mm 2-Up (Standard Retail 2 Labels Across) ──────────────── */
         .format-50x25_2up .barcode-label-pair {
             width: 102mm;
@@ -568,6 +697,10 @@
             size: 102mm 64mm;
             @elseif($format === '50x25')
             size: 50mm 25mm;
+            @elseif($format === '38x38')
+            size: 38mm 38mm;
+            @elseif($format === '38x38_2up')
+            size: 78mm 38mm;
             @elseif(in_array($format, ['a4', 'a4_24', 'a4_40']))
             size: 210mm 297mm;
             @endif
@@ -764,6 +897,70 @@
                 break-after: auto !important;
             }
 
+            /* 38x38mm 2-Up Thermal Roll */
+            body.format-38x38_2up, .format-38x38_2up html, .format-38x38_2up body {
+                width: 78mm !important;
+            }
+            .format-38x38_2up .labels-container {
+                width: 78mm !important;
+                margin: 0 !important;
+            }
+            .format-38x38_2up .barcode-label-pair {
+                width: 78mm !important;
+                height: 37mm !important;
+                max-height: 37mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                display: flex !important;
+                justify-content: space-between !important;
+                align-items: center !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+            }
+            .format-38x38_2up .barcode-label-pair:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+            .format-38x38_2up .barcode-label-card {
+                width: 38mm !important;
+                height: 37mm !important;
+                max-height: 37mm !important;
+                margin: 0 !important;
+                padding: 1mm 1.5mm !important;
+                border: none !important;
+                box-sizing: border-box !important;
+                overflow: hidden !important;
+            }
+
+            /* 38x38mm 1-Up Thermal Roll */
+            .format-38x38 html, .format-38x38 body {
+                width: 38mm !important;
+            }
+            .format-38x38 .labels-container {
+                width: 38mm !important;
+                gap: 0 !important;
+            }
+            .format-38x38 .barcode-label-card {
+                width: 38mm !important;
+                height: 37mm !important;
+                max-height: 37mm !important;
+                margin: 0 auto !important;
+                padding: 1mm 1.5mm !important;
+                border: none !important;
+                box-sizing: border-box !important;
+                page-break-after: always !important;
+                break-after: page !important;
+                page-break-inside: avoid !important;
+                break-inside: avoid !important;
+                overflow: hidden !important;
+            }
+            .format-38x38 .barcode-label-card:last-child {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+
             /* A4 Sheet */
             .format-a4 .labels-container {
                 box-shadow: none !important;
@@ -813,6 +1010,20 @@
     <style>
         @page {
             size: 50mm 25mm;
+            margin: 0mm !important;
+        }
+    </style>
+    @elseif($format === '38x38')
+    <style>
+        @page {
+            size: 38mm 38mm;
+            margin: 0mm !important;
+        }
+    </style>
+    @elseif($format === '38x38_2up')
+    <style>
+        @page {
+            size: 78mm 38mm;
             margin: 0mm !important;
         }
     </style>
@@ -1080,6 +1291,7 @@
 
         function renderAllBarcodes() {
             const is102x64 = document.body.classList.contains('format-102x64');
+            const is38x38 = document.body.classList.contains('format-38x38') || document.body.classList.contains('format-38x38_2up');
             const is50x38 = document.body.classList.contains('format-50x38_2up');
             const is50x50 = document.body.classList.contains('format-50x50_2up');
             const isA4_24 = document.body.classList.contains('format-a4_24') || document.body.classList.contains('format-a4');
@@ -1095,6 +1307,10 @@
                 barWidth = 2.0;
                 barHeight = 58;
                 fontSize = 13;
+            } else if (is38x38) {
+                barWidth = isScaleXl ? 1.35 : (isScaleLarge ? 1.2 : 1.1);
+                barHeight = isScaleXl ? 42 : (isScaleLarge ? 36 : 30);
+                fontSize = isScaleXl ? 10.0 : (isScaleLarge ? 9.0 : 8.0);
             } else if (is50x38) {
                 barWidth = isScaleXl ? 1.5 : (isScaleLarge ? 1.35 : 1.25);
                 barHeight = isScaleXl ? 44 : (isScaleLarge ? 38 : 32);

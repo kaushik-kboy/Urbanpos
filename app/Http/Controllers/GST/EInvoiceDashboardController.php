@@ -42,10 +42,13 @@ class EInvoiceDashboardController extends Controller
         // -------------------------------------------------------------
         // 1. CALCULATE GST RETURNS METRICS (GSTR-1, GSTR-3B, GSTR-2, 9)
         // -------------------------------------------------------------
+        $gstBranchIds = Branch::where('gst_billing_enabled', true)->pluck('id');
+
         // Sales / Outward (GSTR-1)
         $salesQuery = SalesBill::whereDate('bill_date', '>=', $fromDate)
             ->whereDate('bill_date', '<=', $toDate)
-            ->where('status', '!=', 'Cancelled');
+            ->where('status', '!=', 'Cancelled')
+            ->whereIn('branch_id', $gstBranchIds);
 
         $gstr1Count = (clone $salesQuery)->count();
         $gstr1Total = (float) (clone $salesQuery)->sum('total');
@@ -57,6 +60,7 @@ class EInvoiceDashboardController extends Controller
                 ->whereDate('sales_bills.bill_date', '>=', $fromDate)
                 ->whereDate('sales_bills.bill_date', '<=', $toDate)
                 ->where('sales_bills.status', '!=', 'Cancelled')
+                ->whereIn('sales_bills.branch_id', $gstBranchIds)
                 ->sum('sales_bill_items.gst_tax_amount');
             $gstr1TaxCollected = (float) $itemGst > 0 ? (float) $itemGst : round($gstr1Total * 18 / 118, 2);
         }
@@ -65,7 +69,8 @@ class EInvoiceDashboardController extends Controller
         // Purchases / Inward (GSTR-2)
         $purQuery = PurchaseInvoice::whereDate('invoice_date', '>=', $fromDate)
             ->whereDate('invoice_date', '<=', $toDate)
-            ->where('status', '!=', 'Cancelled');
+            ->where('status', '!=', 'Cancelled')
+            ->whereIn('branch_id', $gstBranchIds);
 
         $gstr2Count = (clone $purQuery)->count();
         $gstr2Total = (float) (clone $purQuery)->sum('total');

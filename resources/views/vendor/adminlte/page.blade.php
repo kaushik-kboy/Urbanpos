@@ -132,10 +132,10 @@
             <footer class="main-footer">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <strong>Urban Pets</strong> &copy; {{ date('Y') }} POS / ERP System.
+                        <strong>Ramdev Car Accessories</strong> &copy; {{ date('Y') }} POS / ERP System.
                     </div>
                     <div class="d-none d-sm-inline-block">
-                        <span class="up-footer-pill">Urban Pets UI 2.0</span>
+                        <span class="up-footer-pill">Ramdev Auto POS</span>
                     </div>
                 </div>
             </footer>

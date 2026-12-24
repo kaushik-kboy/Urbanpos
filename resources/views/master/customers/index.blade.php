@@ -107,7 +107,7 @@
             </a>
         </div>
 
-        <div class="col-lg-3 col-sm-6 col-12 mb-3">
+        <div class="col-lg-3 col-sm-6 col-12 mb-3 d-none">
             <a href="{{ route('master.customers.index', array_merge(request()->except('filter', 'page'), ['filter' => 'total_pets'])) }}" class="text-decoration-none">
                 <div class="info-stat-card d-flex align-items-center p-3 shadow-sm {{ $filter === 'total_pets' ? 'card-active' : '' }}" style="{{ $filter === 'total_pets' ? 'border-color: #f59e0b !important; background: #fffbeb !important;' : '' }}">
                     <div class="stat-icon-wrapper d-flex align-items-center justify-content-center text-white mr-3" style="background-color: #f59e0b;">
@@ -121,8 +121,8 @@
             </a>
         </div>
 
-        {{-- Row 2: Age / Pet Lifecycle Stages --}}
-        <div class="col-lg-3 col-sm-6 col-12 mb-3">
+        {{-- Row 2: Age / Pet Lifecycle Stages (Hidden for Automobile Accessories) --}}
+        <div class="col-12 d-none">
             <a href="{{ route('master.customers.index', array_merge(request()->except('filter', 'page'), ['filter' => 'baby'])) }}" class="text-decoration-none">
                 <div class="info-stat-card d-flex align-items-center p-3 shadow-sm {{ $filter === 'baby' ? 'card-active' : '' }}" style="{{ $filter === 'baby' ? 'border-color: #ec4899 !important; background: #fdf2f8 !important;' : '' }}">
                     <div class="stat-icon-wrapper d-flex align-items-center justify-content-center text-white mr-3" style="background-color: #ec4899;">

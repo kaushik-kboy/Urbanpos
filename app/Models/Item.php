@@ -11,11 +11,11 @@ class Item extends Model
     use HasFactory, \App\Traits\HasCustomFields;
 
     protected $fillable = [
-        'item_code', 'ean_upc_code', 'name', 'alias', 'brand_id', 'supplier_id', 'product_type',
+        'branch_id', 'item_code', 'ean_upc_code', 'name', 'alias', 'brand_id', 'supplier_id', 'product_type',
         'cost_price', 'landing_cost', 'sell_price', 'mrp', 'status', 'store_pickup',
         'tax_inclusive', 'batch_expiry_details', 'shelf_life_days', 'minimum_shelf_life_days',
         'allow_negative_stock', 'department_value_id', 'category_value_id', 'brand_value_id',
-        'gst_tax_id', 'hsn_code', 'part_number', 'car_compatibility', 'warranty_months',
+        'gst_tax_id', 'hsn_code', 'part_number', 'car_compatibility', 'warranty_months', 'units_per_box',
     ];
 
     protected $casts = [
@@ -32,8 +32,16 @@ class Item extends Model
     protected static function booted(): void
     {
         static::creating(function (Item $item) {
+            if (empty($item->branch_id)) {
+                $activeBranch = session('active_branch_id');
+                if ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch)) {
+                    $item->branch_id = (int) $activeBranch;
+                } elseif (auth()->user()?->branch_id) {
+                    $item->branch_id = (int) auth()->user()->branch_id;
+                }
+            }
             if (empty($item->item_code) || (is_string($item->item_code) && trim($item->item_code) === '')) {
-                $item->item_code = self::generateUniqueItemCode();
+                $item->item_code = self::generateUniqueItemCode($item->branch_id ? (int) $item->branch_id : null);
             }
         });
 
@@ -42,7 +50,7 @@ class Item extends Model
             if ($item->exists && !empty($item->getOriginal('item_code'))) {
                 $item->item_code = $item->getOriginal('item_code');
             } elseif (empty($item->item_code) || (is_string($item->item_code) && trim($item->item_code) === '')) {
-                $item->item_code = self::generateUniqueItemCode();
+                $item->item_code = self::generateUniqueItemCode($item->branch_id ? (int) $item->branch_id : null);
             }
 
             // If cost_price is null/empty, fallback to landing_cost or 0
@@ -92,21 +100,25 @@ class Item extends Model
         });
     }
 
-    public static function generateUniqueItemCode(): string
+    public static function generateUniqueItemCode(?int $branchId = null): string
     {
         $driver = \Illuminate\Support\Facades\DB::connection()->getDriverName();
         $rawCast = $driver === 'sqlite' ? 'CAST(item_code AS INTEGER)' : 'CAST(item_code AS UNSIGNED)';
-        $maxNumeric = (int) self::whereNotNull('item_code')->max(\Illuminate\Support\Facades\DB::raw($rawCast));
+        $maxQuery = self::whereNotNull('item_code');
+        if ($branchId !== null) {
+            $maxQuery->where('branch_id', $branchId);
+        }
+        $maxNumeric = (int) $maxQuery->max(\Illuminate\Support\Facades\DB::raw($rawCast));
         $next = max($maxNumeric + 1, 1);
 
-        while (self::where('item_code', (string) $next)->exists()) {
+        while (self::where('item_code', (string) $next)->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))->exists()) {
             $next++;
         }
 
         return (string) $next;
     }
 
-    public static function generateUniqueEanUpc(): string
+    public static function generateUniqueEanUpc(?int $branchId = null): string
     {
         do {
             $digits = '890' . str_pad((string) random_int(0, 999999999), 9, '0', STR_PAD_LEFT);
@@ -116,7 +128,7 @@ class Item extends Model
             }
             $checkDigit = (10 - ($sum % 10)) % 10;
             $code = $digits . $checkDigit;
-        } while (self::where('ean_upc_code', $code)->exists());
+        } while (self::where('ean_upc_code', $code)->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))->exists());
 
         return $code;
     }
@@ -125,6 +137,20 @@ class Item extends Model
     {
         return in_array($this->product_type, ['Service', 'Service Component', 'Service Item', 'Non-Inventory'], true)
             || stripos($this->name ?? '', 'Pickup and Drop Service') !== false;
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function scopeForBranch($query, int|string|null $branchId)
+    {
+        if ($branchId !== null && $branchId !== '' && $branchId !== 'all' && is_numeric($branchId)) {
+            $query->where('branch_id', (int) $branchId);
+        }
+
+        return $query;
     }
 
     public function brand(): BelongsTo

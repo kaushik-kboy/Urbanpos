@@ -23,7 +23,7 @@
                     <div class="col-md-3 col-sm-6 mb-3">
                         <div class="card border-dark shadow-sm h-100" style="border: 2px solid #333 !important;">
                             <div class="card-header bg-dark text-white text-center py-1 font-weight-bold" style="font-size: 0.85rem;">
-                                {{ config('app.name', 'URBAN PETS') }}
+                                {{ config('app.name', 'RAMDEV CAR ACCESSORIES') }}
                             </div>
                             <div class="card-body text-center p-2">
                                 <h6 class="font-weight-bold mb-1" style="min-height: 38px;">{{ $item->name }}</h6>

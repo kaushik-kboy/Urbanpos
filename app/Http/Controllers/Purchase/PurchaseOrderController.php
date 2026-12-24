@@ -93,7 +93,7 @@ class PurchaseOrderController extends Controller
 
         $purchaseOrders = $query->paginate(20)->withQueryString();
         $branches = Branch::orderBy('name')->get();
-        $suppliers = Supplier::orderBy('name')->get();
+        $suppliers = Supplier::forBranch(session('active_branch_id'))->orderBy('name')->get();
         $statuses = PurchaseOrder::select('status')->distinct()->whereNotNull('status')->pluck('status');
 
         return view('purchase.purchase-orders.index', compact('purchaseOrders', 'branches', 'suppliers', 'statuses', 'branchFilter'));
@@ -361,7 +361,7 @@ class PurchaseOrderController extends Controller
             : collect();
 
         return [
-            'suppliers' => Supplier::where('status', true)->orderBy('name')->pluck('name', 'id'),
+            'suppliers' => Supplier::forBranch($purchaseOrder?->branch_id ?: session('active_branch_id'))->where('status', true)->orderBy('name')->pluck('name', 'id'),
             'branches' => Branch::where('status', true)->orderBy('name')->pluck('name', 'id'),
             'items' => $items,
         ];

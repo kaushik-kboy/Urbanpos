@@ -111,7 +111,7 @@ class PurchaseReturnController extends Controller
 
         $purchaseReturns = $query->paginate(20)->withQueryString();
         $branches = Branch::where('status', true)->orderBy('name')->pluck('name', 'id');
-        $suppliers = Supplier::where('status', true)->orderBy('name')->pluck('name', 'id');
+        $suppliers = Supplier::forBranch(session('active_branch_id'))->where('status', true)->orderBy('name')->pluck('name', 'id');
 
         return view('purchase.purchase-returns.index', compact('purchaseReturns', 'branches', 'suppliers'));
     }
@@ -751,7 +751,7 @@ class PurchaseReturnController extends Controller
         }
 
         return [
-            'suppliers' => Supplier::where('status', true)->orderBy('name')->pluck('name', 'id'),
+            'suppliers' => Supplier::forBranch($activeBranchId)->where('status', true)->orderBy('name')->pluck('name', 'id'),
             'branches' => Branch::where('status', true)->orderBy('name')->pluck('name', 'id'),
             'items' => $items,
             'purchaseInvoices' => $invoiceQuery->take(100)->pluck('invoice_number', 'id'),

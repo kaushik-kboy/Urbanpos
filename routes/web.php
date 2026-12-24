@@ -122,6 +122,44 @@ Route::get('/home', [HomeController::class, 'index'])->name('home');
 
 Route::middleware('auth')->get('switch-branch/{branch}', [\App\Http\Controllers\SwitchBranchController::class, 'switch'])->name('switch-branch');
 
+Route::middleware('auth')->group(function () {
+    Route::get('user-guide', function () {
+        $user = auth()->user();
+        $isSuper = $user && ($user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $user->email === 'admin@urbanpos.com');
+
+        $chapterPerms = [
+            'ch1' => [],
+            'ch2' => ['sales-bills.create'],
+            'ch3' => ['sales-bills.create', 'sales-bills.view', 'sales-returns.create'],
+            'ch4' => ['purchase-invoices.create', 'purchase-invoices.view'],
+            'ch5' => ['items.create', 'items.view', 'customers.create', 'customers.view', 'suppliers.create', 'branches.create'],
+            'ch6' => ['opening-stocks.create', 'stock-updates.create', 'damage-stocks.create'],
+            'ch7' => ['ledgers.create', 'vouchers.create', 'bill-settlements.create'],
+            'ch8' => ['reports-sales.view', 'reports-inventory.view', 'reports-finance.view'],
+            'ch9' => ['sales-quotations.create', 'sales-orders.create'],
+            'ch10' => ['purchase-orders.create', 'purchase-returns.create'],
+            'ch11' => ['stock-transfers.create', 'change-selling.create', 'kit-recipes.create'],
+            'ch12' => ['reports-finance.view'],
+            'ch13' => ['reports-smart-analytics.view', 'users.create', 'roles.create'],
+            'ch14' => ['receipt-designer.edit', 'whatsapp-settings.edit', 'database-backups.create'],
+        ];
+
+        $allowedChapterIds = [];
+        foreach ($chapterPerms as $cid => $perms) {
+            if ($isSuper || empty($perms) || ($user && $user->canAny($perms))) {
+                $allowedChapterIds[] = $cid;
+            }
+        }
+
+        return view('user-guide.index', compact('allowedChapterIds'));
+    })->name('user-guide.index');
+    Route::get('user-guide/screenshot/{file}', function (string $file) {
+        $path = storage_path('app/user-guide/screenshots/' . basename($file));
+        abort_unless(file_exists($path), 404);
+        return response()->file($path);
+    })->where('file', '[A-Za-z0-9\-_]+\.png')->name('user-guide.screenshot');
+});
+
 Route::middleware('auth')->prefix('master')->name('master.')->group(function () use ($gatedResource) {
     $masterResources = [
         'item-categories' => ItemCategoryController::class,
@@ -207,6 +245,7 @@ Route::middleware('auth')->prefix('purchase')->name('purchase.')->group(function
     Route::get('purchase-invoices/supplier-invoices/{supplier}', [PurchaseInvoiceController::class, 'supplierInvoices'])->name('purchase-invoices.supplier-invoices');
     Route::get('purchase-invoices/item-list', [PurchaseInvoiceController::class, 'itemList'])->name('purchase-invoices.item-list');
     Route::get('purchase-invoices/lookup-item', [PurchaseInvoiceController::class, 'lookupItem'])->name('purchase-invoices.lookup-item');
+    Route::post('purchase-invoices/quick-item', [PurchaseInvoiceController::class, 'quickItemStore'])->name('purchase-invoices.quick-item');
     Route::get('purchase-invoices/item-details/{item}', [PurchaseInvoiceController::class, 'itemDetails'])->name('purchase-invoices.item-details');
     Route::get('purchase-indents/item-stock', [PurchaseIndentController::class, 'itemStock'])->name('purchase-indents.item-stock');
     Route::get('purchase-indents/mbq-deficits', [PurchaseIndentController::class, 'mbqDeficits'])->name('purchase-indents.mbq-deficits');
@@ -525,6 +564,7 @@ Route::middleware('auth')->prefix('reports')->name('reports.')->group(function (
     Route::get('sales-return-summary', [ReportController::class, 'salesReturnSummary'])->name('sales-return-summary');
     Route::get('customer-master', [ReportController::class, 'customerMaster'])->name('customer-master');
     Route::get('customer-pet-details', [ReportController::class, 'customerPetDetails'])->name('customer-pet-details');
+    Route::get('vehicle-sales', [ReportController::class, 'vehicleSales'])->name('vehicle-sales');
     Route::get('eod', [ReportController::class, 'eod'])->name('eod');
     Route::get('item-master', [ReportController::class, 'itemMaster'])->name('item-master');
     Route::get('supplier-master', [ReportController::class, 'supplierMaster'])->name('supplier-master');

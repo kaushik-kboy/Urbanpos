@@ -804,11 +804,7 @@ $(function() {
                 $qtyFeedback.text('').css('display', 'none');
             }
 
-            if (mrp > 0 && price > mrp) {
-                $priceInput.addClass('is-invalid border-danger text-danger').attr('title', `Selling price cannot exceed MRP (₹${mrp})`);
-            } else {
-                $priceInput.removeClass('is-invalid border-danger text-danger').attr('title', '');
-            }
+            $priceInput.removeClass('is-invalid border-danger text-danger').attr('title', '');
 
             let isDiscPctInvalid = discPct < 0 || discPct > 100;
             let isDiscAmtInvalid = discAmt < 0 || (base > 0 && discAmt > base);
@@ -897,10 +893,6 @@ $(function() {
                 if (q <= 0) {
                     hasError = true;
                     if (!reason) reason = `Row #${idx + 1}: Quantity must be greater than 0.`;
-                }
-                if (m > 0 && p > m) {
-                    hasError = true;
-                    if (!reason) reason = `Row #${idx + 1}: Selling price cannot exceed MRP.`;
                 }
                 validRows++;
             }

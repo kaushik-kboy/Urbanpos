@@ -118,6 +118,84 @@ class BarcodePrintController extends Controller
             return '';
         }
 
+        if ($format === '38x38_2up') {
+            $output = "SIZE 78 mm, 38 mm\r\n";
+            $output .= "GAP 2 mm, 0 mm\r\n";
+            $output .= "DIRECTION 1\r\n";
+            $output .= "REFERENCE 0,0\r\n";
+            $output .= "OFFSET 0 mm\r\n";
+            $output .= "SET PEEL OFF\r\n";
+            $output .= "SET CUTTER OFF\r\n";
+            $output .= "SET TEAR ON\r\n";
+
+            $build38Label = function (array $lbl, int $offsetX) use ($storeName): string {
+                $cleanStore = substr(preg_replace('/[^A-Za-z0-9 \-]/', '', $storeName), 0, 18);
+                $cleanName  = substr(trim(preg_replace('/[^A-Za-z0-9 \-\.\,\&\/]/', '', $lbl['name'])), 0, 20);
+                $cleanCode  = preg_replace('/[^A-Za-z0-9]/', '', $lbl['barcode']);
+                $mrpDec     = ($lbl['mrp'] == (int)$lbl['mrp']) ? 0 : 2;
+                $sellDec    = ($lbl['sell_price'] == (int)$lbl['sell_price']) ? 0 : 2;
+                $mrpText    = 'MRP: Rs.' . number_format($lbl['mrp'], $mrpDec);
+                $sellText   = 'Rs. ' . number_format($lbl['sell_price'], $sellDec);
+
+                $t  = "TEXT " . ($offsetX + 12) . ",12,\"2\",0,1,1,\"{$cleanStore}\"\r\n";
+                $t .= "TEXT " . ($offsetX + 12) . ",42,\"2\",0,1,1,\"{$cleanName}\"\r\n";
+                $t .= "BARCODE " . ($offsetX + 14) . ",78,\"128\",78,1,0,2,2,\"{$cleanCode}\"\r\n";
+                if ($lbl['mrp'] > $lbl['sell_price']) {
+                    $t .= "TEXT " . ($offsetX + 12) . ",195,\"2\",0,1,1,\"{$mrpText}\"\r\n";
+                    $t .= "TEXT " . ($offsetX + 12) . ",225,\"3\",0,1,1,\"SALE: {$sellText}\"\r\n";
+                } else {
+                    $t .= "TEXT " . ($offsetX + 12) . ",205,\"3\",0,1,1,\"{$sellText}\"\r\n";
+                }
+                return $t;
+            };
+
+            $chunks = array_chunk($labels, 2);
+            foreach ($chunks as $pair) {
+                $output .= "CLS\r\n";
+                $output .= $build38Label($pair[0], 0);
+                $rightLbl = $pair[1] ?? $pair[0];
+                $output .= $build38Label($rightLbl, 320);
+                $output .= "PRINT 1\r\n";
+            }
+
+            return $output;
+        }
+
+        if ($format === '38x38') {
+            $output = "SIZE 38 mm, 38 mm\r\n";
+            $output .= "GAP 2 mm, 0 mm\r\n";
+            $output .= "DIRECTION 1\r\n";
+            $output .= "REFERENCE 0,0\r\n";
+            $output .= "OFFSET 0 mm\r\n";
+            $output .= "SET PEEL OFF\r\n";
+            $output .= "SET CUTTER OFF\r\n";
+            $output .= "SET TEAR ON\r\n";
+
+            foreach ($labels as $lbl) {
+                $cleanStore = substr(preg_replace('/[^A-Za-z0-9 \-]/', '', $storeName), 0, 20);
+                $cleanName  = substr(trim(preg_replace('/[^A-Za-z0-9 \-\.\,\&\/]/', '', $lbl['name'])), 0, 22);
+                $cleanCode  = preg_replace('/[^A-Za-z0-9]/', '', $lbl['barcode']);
+                $mrpDec     = ($lbl['mrp'] == (int)$lbl['mrp']) ? 0 : 2;
+                $sellDec    = ($lbl['sell_price'] == (int)$lbl['sell_price']) ? 0 : 2;
+                $mrpText    = 'MRP: Rs.' . number_format($lbl['mrp'], $mrpDec);
+                $sellText   = 'Rs. ' . number_format($lbl['sell_price'], $sellDec);
+
+                $output .= "CLS\r\n";
+                $output .= "TEXT 12,12,\"2\",0,1,1,\"{$cleanStore}\"\r\n";
+                $output .= "TEXT 12,42,\"2\",0,1,1,\"{$cleanName}\"\r\n";
+                $output .= "BARCODE 16,78,\"128\",80,1,0,2,2,\"{$cleanCode}\"\r\n";
+                if ($lbl['mrp'] > $lbl['sell_price']) {
+                    $output .= "TEXT 12,195,\"2\",0,1,1,\"{$mrpText}\"\r\n";
+                    $output .= "TEXT 12,225,\"3\",0,1,1,\"SALE: {$sellText}\"\r\n";
+                } else {
+                    $output .= "TEXT 12,205,\"3\",0,1,1,\"{$sellText}\"\r\n";
+                }
+                $output .= "PRINT 1\r\n";
+            }
+
+            return $output;
+        }
+
         if ($format === '102x64') {
             $output = "SIZE 102 mm, 63.5 mm\r\n";
             $output .= "GAP 2 mm, 0 mm\r\n";
@@ -272,8 +350,8 @@ class BarcodePrintController extends Controller
      */
     private function resolveLabelsAndStore(Request $request): array
     {
-        $format = $request->query('format', $request->input('format', '50x38_2up'));
-        $storeName = config('app.name', 'UrbanPOS');
+        $format = $request->query('format', $request->input('format', '38x38_2up'));
+        $storeName = 'RAMDEV CAR';
         $labels = [];
         $branchId = $request->input('branch_id');
 

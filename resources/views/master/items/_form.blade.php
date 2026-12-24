@@ -92,6 +92,9 @@
                 <x-field name="warranty_months" label="Warranty (Months)" type="number" :value="old('warranty_months', $i->warranty_months ?? '')" placeholder="e.g. 12" hint="Warranty period in months (Optional)" />
             </div>
             @endif
+            <div class="field-wrapper col-md-6" data-field="units_per_box" data-label="Units per Box" data-default-order="16">
+                <x-field name="units_per_box" label="Units per Box (Pack Qty)" type="number" min="1" :value="old('units_per_box', $i->units_per_box ?? 1)" placeholder="e.g. 12" hint="1 Box = how many units/pieces (default 1)" />
+            </div>
         </div>
     </div>
 
@@ -121,13 +124,13 @@
             />
         </div>
         <div class="row g-2 form-fields-grid" id="item-sales-fields-grid">
-            <div class="field-wrapper col-md-6" data-field="batch_expiry_details" data-label="Batch/Expiry Details" data-default-order="1">
+            <div class="field-wrapper col-md-6 d-none" data-field="batch_expiry_details" data-label="Batch/Expiry Details" data-default-order="1">
                 <x-select name="batch_expiry_details" label="Batch/Expiry Details" :options="['Not Required' => 'Not Required', 'Optional' => 'Optional', 'Mandatory' => 'Mandatory', 'Days' => 'Days', 'Month' => 'Month']" :selected="$i->batch_expiry_details ?? 'Not Required'" />
             </div>
-            <div class="field-wrapper col-md-6" data-field="shelf_life_days" data-label="Shelf Life (days)" data-default-order="2">
+            <div class="field-wrapper col-md-6 d-none" data-field="shelf_life_days" data-label="Shelf Life (days)" data-default-order="2">
                 <x-field name="shelf_life_days" label="Shelf Life (days)" type="number" :value="$i->shelf_life_days ?? ''" />
             </div>
-            <div class="field-wrapper col-md-6" data-field="minimum_shelf_life_days" data-label="Minimum Shelf Life (days)" data-default-order="3">
+            <div class="field-wrapper col-md-6 d-none" data-field="minimum_shelf_life_days" data-label="Minimum Shelf Life (days)" data-default-order="3">
                 <x-field name="minimum_shelf_life_days" label="Minimum Shelf Life (days)" type="number" :value="$i->minimum_shelf_life_days ?? ''" />
             </div>
             <div class="field-wrapper col-md-6" data-field="allow_negative_stock" data-label="Allow Negative Stock" data-default-order="4">

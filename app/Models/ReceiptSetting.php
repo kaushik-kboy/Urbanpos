@@ -18,6 +18,7 @@ class ReceiptSetting extends Model
         'header_layout',
         'accent_color',
         'store_name',
+        'store_name_size',
         'document_title',
         'header_office_title',
         'tagline',
@@ -63,6 +64,7 @@ class ReceiptSetting extends Model
     protected $casts = [
         'show_logo'              => 'boolean',
         'logo_width'             => 'integer',
+        'store_name_size'        => 'integer',
         'show_customer_pet_name' => 'boolean',
         'show_ship_to'           => 'boolean',
         'show_hsn_code'          => 'boolean',

@@ -13,7 +13,7 @@
             </div>
         </div>
         <div>
-            <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $purchaseInvoice->id, 'format' => '50x38_2up']) }}" target="_blank" class="btn btn-warning btn-sm font-weight-bold mr-1">
+            <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $purchaseInvoice->id, 'format' => '38x38_2up']) }}" target="_blank" class="btn btn-warning btn-sm font-weight-bold mr-1">
                 <i class="fas fa-barcode mr-1"></i> Print Stickers (TSC TE244)
             </a>
             <a href="{{ route('purchase.purchase-invoices.print', $purchaseInvoice) }}" target="_blank" class="btn btn-primary btn-sm mr-1">
@@ -77,6 +77,9 @@
 
     <div class="card card-outline card-secondary shadow-sm mb-3">
         <div class="card-header bg-light">
+            @php
+                $branchGstEnabled = $purchaseInvoice->branch ? $purchaseInvoice->branch->isGstBillingEnabled() : true;
+            @endphp
             <h5 class="card-title font-weight-bold mb-0"><i class="fas fa-boxes mr-1 text-primary"></i> Invoice Items</h5>
         </div>
         <div class="card-body p-0">
@@ -87,7 +90,6 @@
                             <th class="text-center" style="width: 40px;">#</th>
                             <th>Code</th>
                             <th>Description</th>
-                            <th class="text-center">Exp Date</th>
                             <th class="text-right">Qty</th>
                             <th class="text-right">Free</th>
                             <th class="text-right">Cost Price</th>
@@ -95,8 +97,10 @@
                             <th class="text-right">Sell Price</th>
                             <th class="text-right">MRP</th>
                             <th class="text-right">Disc Amt</th>
-                            <th class="text-right">GST %</th>
-                            <th class="text-right">GST Tax Amt</th>
+                            @if ($branchGstEnabled)
+                                <th class="text-right">GST %</th>
+                                <th class="text-right">GST Tax Amt</th>
+                            @endif
                             <th class="text-right">Net Amount</th>
                         </tr>
                     </thead>
@@ -114,7 +118,6 @@
                                 <td class="font-weight-bold">
                                     {{ $line->item?->name }}
                                 </td>
-                                <td class="text-center">{{ optional($line->exp_date)->format('d-m-Y') ?: '—' }}</td>
                                 <td class="text-right font-weight-bold text-primary">{{ number_format($line->qty, 0) }}</td>
                                 <td class="text-right">{{ $line->free_qty > 0 ? number_format($line->free_qty, 0) : '—' }}</td>
                                 <td class="text-right">₹{{ number_format($line->cost_price, 2) }}</td>
@@ -122,8 +125,10 @@
                                 <td class="text-right">₹{{ number_format($line->sell_price, 2) }}</td>
                                 <td class="text-right">₹{{ number_format($line->mrp, 2) }}</td>
                                 <td class="text-right">{{ $line->disc_amount > 0 ? '₹' . number_format($line->disc_amount, 2) : '—' }}</td>
-                                <td class="text-right">{{ number_format($line->gst_percent, 2) }}%</td>
-                                <td class="text-right">₹{{ number_format($line->gst_tax_amount, 2) }}</td>
+                                @if ($branchGstEnabled)
+                                    <td class="text-right">{{ number_format($line->gst_percent, 2) }}%</td>
+                                    <td class="text-right">₹{{ number_format($line->gst_tax_amount, 2) }}</td>
+                                @endif
                                 <td class="text-right font-weight-bold text-success">₹{{ number_format($line->net_amount, 2) }}</td>
                             </tr>
                         @empty
@@ -134,7 +139,6 @@
                                     Purchase Goods (Migrated Invoice - {{ $purchaseInvoice->invoice_number }})
                                     <div class="text-muted small font-weight-normal mt-1"><i class="fas fa-check-circle text-success mr-1"></i>Ledger &amp; supplier balance reconciled.</div>
                                 </td>
-                                <td class="text-center">—</td>
                                 <td class="text-right font-weight-bold text-primary">{{ number_format($purchaseInvoice->total_qty ?: 1, 0) }}</td>
                                 <td class="text-right">—</td>
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total_taxable ?: ($purchaseInvoice->total - $purchaseInvoice->total_gst), 2) }}</td>
@@ -142,20 +146,24 @@
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total, 2) }}</td>
                                 <td class="text-right">₹{{ number_format($purchaseInvoice->total, 2) }}</td>
                                 <td class="text-right">{{ ($purchaseInvoice->disc_amount ?? 0) > 0 ? '₹' . number_format($purchaseInvoice->disc_amount, 2) : '—' }}</td>
-                                <td class="text-right">{{ $purchaseInvoice->total_taxable > 0 && $purchaseInvoice->total_gst > 0 ? round(($purchaseInvoice->total_gst / $purchaseInvoice->total_taxable) * 100) . '%' : '—' }}</td>
-                                <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst ?? 0, 2) }}</td>
+                                @if ($branchGstEnabled)
+                                    <td class="text-right">{{ $purchaseInvoice->total_taxable > 0 && $purchaseInvoice->total_gst > 0 ? round(($purchaseInvoice->total_gst / $purchaseInvoice->total_taxable) * 100) . '%' : '—' }}</td>
+                                    <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst ?? 0, 2) }}</td>
+                                @endif
                                 <td class="text-right font-weight-bold text-success">₹{{ number_format($purchaseInvoice->total, 2) }}</td>
                             </tr>
                         @endforelse
                     </tbody>
                     <tfoot class="bg-light font-weight-bold">
                         <tr>
-                            <td colspan="4" class="text-right">Totals:</td>
+                            <td colspan="3" class="text-right">Totals:</td>
                             <td class="text-right text-primary">{{ number_format($purchaseInvoice->items->sum(fn($i) => (float)$i->qty + (float)$i->free_qty) ?: ($purchaseInvoice->total_qty ?? 0), 3) }}</td>
                             <td colspan="5"></td>
                             <td class="text-right text-danger">₹{{ number_format($purchaseInvoice->items->sum('disc_amount') ?: ($purchaseInvoice->disc_amount ?? 0), 2) }}</td>
-                            <td></td>
-                            <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst, 2) }}</td>
+                            @if ($branchGstEnabled)
+                                <td></td>
+                                <td class="text-right">₹{{ number_format($purchaseInvoice->total_gst, 2) }}</td>
+                            @endif
                             <td class="text-right text-success">₹{{ number_format($purchaseInvoice->items->sum('net_amount') ?: ($purchaseInvoice->total ?? 0), 2) }}</td>
                         </tr>
                     </tfoot>

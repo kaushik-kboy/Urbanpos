@@ -76,10 +76,18 @@
     </td>
     <td style="width: 85px;" data-col-key="qty">
         <input type="number" step="1" min="1" name="items[{{ $index }}][qty]" value="{{ $qtyVal }}" class="form-control form-control-sm sb-qty font-weight-bold text-right" autocomplete="off" placeholder="Qty">
+        <button type="button"
+                class="btn btn-xs btn-outline-info btn-block mt-1 py-0 sb-box-btn"
+                data-pack="{{ max(1, (int)($selectedItem->units_per_box ?? 1)) }}"
+                tabindex="-1"
+                style="font-size: 0.66rem; line-height: 1.25;"
+                title="Enter Box Qty & Box/Unit Price">
+            <i class="fas fa-box"></i> Box{{ ($selectedItem?->units_per_box ?? 1) > 1 ? ' ×'.(int)$selectedItem->units_per_box : '' }}
+        </button>
         <div class="sb-qty-error-msg text-danger font-weight-bold mt-1 text-center" style="font-size: 10px; line-height: 1.1; display: none;"></div>
     </td>
     <td style="width: 100px;" data-col-key="sell_price">
-        <input type="number" step="0.01" name="items[{{ $index }}][sell_price]" value="{{ $sellPriceVal }}" readonly tabindex="-1" class="form-control form-control-sm sb-sell-price text-right bg-light" autocomplete="off" placeholder="0.00" title="Sell Price (Read-only)">
+        <input type="number" step="0.01" min="0" name="items[{{ $index }}][sell_price]" value="{{ $sellPriceVal }}" class="form-control form-control-sm sb-sell-price text-right" autocomplete="off" placeholder="0.00" title="Sell Price">
     </td>
     <td style="width: 100px;" data-col-key="mrp">
         <input type="number" step="0.01" name="items[{{ $index }}][mrp]" value="{{ $mrpPriceVal }}" readonly tabindex="-1" class="form-control form-control-sm sb-mrp text-right bg-light" autocomplete="off" placeholder="0.00" title="MRP (Read-only)">

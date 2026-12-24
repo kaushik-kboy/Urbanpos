@@ -35,7 +35,7 @@
     <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#tab-general">General</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-contact"><i class="fas fa-address-book text-primary mr-1"></i> Contact & Addresses (<span id="address-count-badge">{{ count($existingAddresses) }}</span>)</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-others">Others</a></li>
-    <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-pets">Pet Details</a></li>
+    <li class="nav-item d-none"><a class="nav-link" data-toggle="tab" href="#tab-pets">Pet Details</a></li>
     <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-custom-fields"><i class="fas fa-sliders-h text-primary mr-1"></i> Custom Fields</a></li>
 </ul>
 

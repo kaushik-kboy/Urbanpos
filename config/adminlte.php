@@ -23,7 +23,7 @@ return [
     |
     */
 
-    'title' => 'Urbanpos',
+    'title' => 'Ramdev Car Accessories',
     'title_prefix' => '',
     'title_postfix' => '',
 
@@ -72,8 +72,8 @@ return [
     |
     */
 
-    'logo' => '<b>URBAN</b> PETS',
-    'logo_img' => 'vendor/adminlte/dist/img/AdminLTELogo.png',
+    'logo' => '<b>RAMDEV</b> AUTO',
+    'logo_img' => 'images/ramdev-logo.jpg',
     'logo_img_class' => 'brand-image img-circle elevation-3',
     'logo_img_xl' => null,
     'logo_img_xl_class' => 'brand-image-xs',
@@ -370,12 +370,12 @@ return [
                         ['text' => 'Loyalty Program Info', 'url' => 'master/loyalty-programs', 'icon' => 'fas fa-fw fa-award', 'can' => 'loyalty-programs.create'],
                         ['text' => 'Loyalty Points Update', 'url' => 'master/loyalty-points', 'icon' => 'fas fa-fw fa-star', 'can' => 'loyalty-programs.create'],
                         [
-                            'text' => 'Pet Masters',
-                            'icon' => 'fas fa-fw fa-paw',
+                            'text' => 'Vehicle Masters',
+                            'icon' => 'fas fa-fw fa-car',
                             'can' => ['pet-types.create', 'breeds.create', 'colors.create'],
                             'submenu' => [
-                                ['text' => 'Pet Types', 'url' => 'master/pet-types', 'icon' => 'fas fa-fw fa-dog', 'can' => 'pet-types.create'],
-                                ['text' => 'Breed Master', 'url' => 'master/breeds', 'icon' => 'fas fa-fw fa-bone', 'can' => 'breeds.create'],
+                                ['text' => 'Car Makes', 'url' => 'master/pet-types', 'icon' => 'fas fa-fw fa-industry', 'can' => 'pet-types.create'],
+                                ['text' => 'Car Models', 'url' => 'master/breeds', 'icon' => 'fas fa-fw fa-car-side', 'can' => 'breeds.create'],
                                 ['text' => 'Color Master', 'url' => 'master/colors', 'icon' => 'fas fa-fw fa-palette', 'can' => 'colors.create'],
                             ],
                         ],
@@ -499,20 +499,6 @@ return [
                     'icon' => 'fas fa-fw fa-user-check',
                     'active' => ['sales/aux/order-approval*'],
                     'can' => 'sales-orders.create',
-                ],
-                [
-                    'text' => 'Delivery Note',
-                    'url' => 'sales/delivery-notes/create',
-                    'icon' => 'fas fa-fw fa-truck',
-                    'active' => ['sales/delivery-notes*'],
-                    'can' => 'sales-delivery-notes.create',
-                ],
-                [
-                    'text' => 'Delivery Note Return',
-                    'url' => 'sales/aux/delivery-note-returns',
-                    'icon' => 'fas fa-fw fa-truck-loading',
-                    'active' => ['sales/aux/delivery-note-returns*'],
-                    'can' => 'sales-delivery-notes.create',
                 ],
                 [
                     'text' => 'More Sales',
@@ -793,7 +779,6 @@ return [
                         ['text' => 'Kit Mapping', 'url' => 'reports/view/kit-mapping', 'icon' => 'fas fa-fw fa-box-open', 'can' => ['reports-sales.view', 'reports-kit-mapping.view']],
                         ['text' => 'Customer Parent List', 'url' => 'reports/view/customer-parent-list', 'icon' => 'fas fa-fw fa-user-friends', 'can' => ['reports-sales.view', 'reports-customer-parent-list.view']],
                         ['text' => 'Customer Loyalty Details', 'url' => 'reports/customer-loyalty', 'icon' => 'fas fa-fw fa-star', 'can' => ['reports-finance.view', 'reports-customer-loyalty.view']],
-                        ['text' => 'Customer Pet Details', 'url' => 'reports/customer-pet-details', 'icon' => 'fas fa-fw fa-paw', 'can' => ['reports-sales.view', 'reports-customer-pet-details.view']],
                         ['text' => 'Supplier Master', 'url' => 'reports/supplier-master', 'icon' => 'fas fa-fw fa-truck-loading', 'can' => ['reports-sales.view', 'reports-supplier-master.view']],
                         ['text' => 'Brand Master', 'url' => 'reports/view/brand-master', 'icon' => 'fas fa-fw fa-tag', 'can' => ['reports-sales.view', 'reports-brand-master.view']],
                         ['text' => 'Tax Master', 'url' => 'reports/view/tax-master', 'icon' => 'fas fa-fw fa-percentage', 'can' => ['reports-sales.view', 'reports-tax-master.view']],
@@ -878,6 +863,7 @@ return [
                                 ['text' => 'Daily Sales Summary [Till Wise]', 'url' => 'reports/view/daily-sales-summary-tillwise', 'icon' => 'fas fa-fw fa-cash-register', 'can' => ['reports-sales.view', 'reports-daily-sales-summary-tillwise.view']],
                                 ['text' => 'Daily Sales [Bill No Wise]', 'url' => 'reports/view/daily-sales-billwise', 'icon' => 'fas fa-fw fa-file-invoice', 'can' => ['reports-sales.view', 'reports-daily-sales-billwise.view']],
                                 ['text' => 'Billwise Itemwise Sales Detail', 'url' => 'reports/billwise-sales', 'icon' => 'fas fa-fw fa-receipt', 'can' => ['reports-sales.view', 'reports-billwise-sales.view']],
+                                ['text' => 'Vehicle & Mechanic Sales', 'url' => 'reports/vehicle-sales', 'icon' => 'fas fa-fw fa-car', 'can' => 'reports-sales.view'],
                                 ['text' => 'Daily Sales [Bill No Wise With Timefilter]', 'url' => 'reports/view/daily-sales-timefilter', 'icon' => 'fas fa-fw fa-clock', 'can' => ['reports-sales.view', 'reports-daily-sales-timefilter.view']],
                                 ['text' => 'Offline Sales Bill Details', 'url' => 'reports/view/offline-sales-bill-details', 'icon' => 'fas fa-fw fa-wifi-slash', 'can' => ['reports-sales.view', 'reports-offline-sales-bill-details.view']],
                                 ['text' => 'Billwise Itemwise Sales Detail Serialwise', 'url' => 'reports/view/billwise-sales-serialwise', 'icon' => 'fas fa-fw fa-list-ol', 'can' => ['reports-sales.view', 'reports-billwise-sales-serialwise.view']],
@@ -904,18 +890,6 @@ return [
                                 ['text' => 'Sales Order Summary', 'url' => 'reports/view/sales-order-summary', 'icon' => 'fas fa-fw fa-shopping-basket', 'can' => ['reports-sales.view', 'reports-sales-order-summary.view']],
                                 ['text' => 'Sales Order Detail', 'url' => 'reports/view/sales-order-detail', 'icon' => 'fas fa-fw fa-list-alt', 'can' => ['reports-sales.view', 'reports-sales-order-detail.view']],
                                 ['text' => 'Sales Order Stock Status', 'url' => 'reports/view/sales-order-stock-status', 'icon' => 'fas fa-fw fa-boxes', 'can' => ['reports-sales.view', 'reports-sales-order-stock-status.view']],
-                            ],
-                        ],
-                        [
-                            'text' => 'Delivery Reports',
-                            'icon' => 'fas fa-fw fa-truck',
-                            'submenu' => [
-                                ['text' => 'Sales DeliveryNote Summary', 'url' => 'reports/view/sales-deliverynote-summary', 'icon' => 'fas fa-fw fa-clipboard-check', 'can' => ['reports-sales.view', 'reports-sales-deliverynote-summary.view']],
-                                ['text' => 'Sales DeliveryNote Detail', 'url' => 'reports/view/sales-deliverynote-detail', 'icon' => 'fas fa-fw fa-dolly-flatbed', 'can' => ['reports-sales.view', 'reports-sales-deliverynote-detail.view']],
-                                ['text' => 'Kitchen Preparation Report', 'url' => 'reports/view/kitchen-preparation-report', 'icon' => 'fas fa-fw fa-utensils', 'can' => ['reports-sales.view', 'reports-kitchen-preparation-report.view']],
-                                ['text' => 'Delivery Bill Summary Report', 'url' => 'reports/view/delivery-bill-summary', 'icon' => 'fas fa-fw fa-file-invoice', 'can' => ['reports-sales.view', 'reports-delivery-bill-summary.view']],
-                                ['text' => 'Delivery Bill Detail Report', 'url' => 'reports/view/delivery-bill-detail', 'icon' => 'fas fa-fw fa-list', 'can' => ['reports-sales.view', 'reports-delivery-bill-detail.view']],
-                                ['text' => 'Kitchen Preparation Report [Timewise]', 'url' => 'reports/view/kitchen-preparation-timewise', 'icon' => 'fas fa-fw fa-stopwatch', 'can' => ['reports-sales.view', 'reports-kitchen-preparation-timewise.view']],
                             ],
                         ],
                         [
@@ -1112,9 +1086,6 @@ return [
                     'submenu' => [
                         ['text' => 'Module & Menu Integration', 'url' => 'tools/module-integrations', 'icon' => 'fas fa-fw fa-toggle-on text-primary', 'active' => ['tools/module-integrations*'], 'can' => 'users.create'],
                         ['text' => 'WhatsApp Integration', 'url' => 'tools/whatsapp-settings', 'icon' => 'fab fa-fw fa-whatsapp text-success', 'active' => ['tools/whatsapp-settings*'], 'can' => ['whatsapp-settings.edit', 'whatsapp-settings.send']],
-                        ['text' => 'UrbanPos Alert', 'url' => 'tools/integrations-alert', 'icon' => 'fas fa-fw fa-bell', 'can' => 'users.create'],
-                        ['text' => 'GST Efiling', 'url' => 'tools/integrations-gst', 'icon' => 'fas fa-fw fa-cloud-upload-alt', 'can' => ['einvoices.view', 'gst-returns.view']],
-                        ['text' => 'UrbanPos Gosure', 'url' => 'tools/integrations-gosure', 'icon' => 'fas fa-fw fa-shield-alt', 'can' => 'users.create'],
                     ],
                 ],
                 [
@@ -1173,12 +1144,6 @@ return [
                     'can' => 'system-health.view',
                 ],
                 [
-                    'text' => 'UrbanPos TruePOS Sync',
-                    'url' => 'tools/gofrugal-sync',
-                    'icon' => 'fas fa-fw fa-sync-alt text-success',
-                    'active' => ['tools/gofrugal-sync*'],
-                ],
-                [
                     'text' => 'Database Backups',
                     'url' => 'tools/backups',
                     'icon' => 'fas fa-fw fa-database text-primary',
@@ -1213,6 +1178,12 @@ return [
                     ],
                 ],
             ],
+        ],
+        [
+            'text' => 'Staff User Guide (Book)',
+            'url' => 'user-guide',
+            'target' => '_blank',
+            'icon' => 'fas fa-fw fa-book-open text-warning',
         ],
         [
             'text' => 'Finance & Accounts',

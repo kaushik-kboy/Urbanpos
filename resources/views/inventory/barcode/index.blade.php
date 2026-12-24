@@ -169,7 +169,9 @@
                                 <i class="fas fa-file-alt mr-1 text-primary"></i> Label Sheet / Roll Format:
                             </label>
                             <select name="format" id="formatSelect" class="form-control form-control-sm font-weight-bold">
-                                <option value="50x38_2up" selected>★ 50x38 mm (2-Up Thermal Roll - Standard TSC TE244)</option>
+                                <option value="38x38_2up" selected>★ 38x38 mm (2-Up Thermal Roll - Ramdev)</option>
+                                <option value="38x38">38x38 mm (1-Up Thermal Roll)</option>
+                                <option value="50x38_2up">50x38 mm (2-Up Thermal Roll - Standard TSC TE244)</option>
                             </select>
                         </div>
                         <div class="col-md-5 mb-2">

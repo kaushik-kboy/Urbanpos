@@ -1,9 +1,9 @@
 @extends('adminlte::page')
 
-@section('title', 'Edit Breed')
+@section('title', 'Edit Car Model')
 
 @section('content_header')
-    <h1>Edit Breed "{{ $breed->name }}"</h1>
+    <h1>Edit Car Model "{{ $breed->name }}"</h1>
 @stop
 
 @section('content')

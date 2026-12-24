@@ -231,6 +231,18 @@ class DynamicValidationService
                     }));
 
                     $uniqueRule = \Illuminate\Validation\Rule::unique($table, $column);
+                    if (in_array($table, ['items', 'suppliers', 'customers'], true) && Schema::hasColumn($table, 'branch_id')) {
+                        $branchId = request()?->input('branch_id');
+                        if (! is_numeric($branchId)) {
+                            $sessBranch = session('active_branch_id');
+                            $branchId = ($sessBranch && $sessBranch !== 'all' && is_numeric($sessBranch))
+                                ? (int) $sessBranch
+                                : (auth()->user()?->branch_id ? (int) auth()->user()->branch_id : null);
+                        }
+                        if ($branchId !== null) {
+                            $uniqueRule->where(fn ($q) => $q->where('branch_id', (int) $branchId));
+                        }
+                    }
                     if ($ignoreId) {
                         $uniqueRule->ignore($ignoreId);
                     }

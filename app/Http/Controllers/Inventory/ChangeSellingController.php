@@ -33,7 +33,8 @@ class ChangeSellingController extends Controller
             ->orderBy('name')
             ->pluck('name', 'id');
 
-        $query = Item::with(['stocks' => fn ($q) => $q->where('branch_id', $branchId), 'brand', 'categoryValue']);
+        $query = Item::with(['stocks' => fn ($q) => $q->where('branch_id', $branchId), 'brand', 'categoryValue'])
+            ->forBranch($branchId);
 
         if ($brandId) {
             $query->where('brand_id', $brandId);
@@ -94,11 +95,6 @@ class ChangeSellingController extends Controller
 
                 if ($sellPrice === null && $mrp === null) {
                     continue;
-                }
-
-                // If sell price exceeds MRP, clamp sell price to MRP
-                if ($mrp !== null && $mrp > 0 && $sellPrice !== null && $sellPrice > $mrp) {
-                    $sellPrice = $mrp;
                 }
 
                 $rawBatchNo = isset($data['raw_batch_no']) ? trim((string) $data['raw_batch_no']) : (isset($data['batch_no']) ? trim((string) $data['batch_no']) : null);

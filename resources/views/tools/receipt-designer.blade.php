@@ -371,12 +371,17 @@
                     </div>
                     <div class="card-body">
                         <div class="row">
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-3 mb-3">
                                 <label class="font-weight-bold text-secondary small text-uppercase">Store Name / Header Title</label>
-                                <input type="text" name="store_name" id="input_store_name" class="form-control" value="{{ old('store_name', $settings->store_name) }}" placeholder="e.g. URBAN PETS">
+                                <input type="text" name="store_name" id="input_store_name" class="form-control" value="{{ old('store_name', $settings->store_name) }}" placeholder="e.g. RAMDEV CAR ACCESSORIES">
                                 <small class="text-muted">Displays in bold capital letters at the top of every receipt.</small>
                             </div>
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-2 mb-3">
+                                <label class="font-weight-bold text-secondary small text-uppercase">Header Title Size (px)</label>
+                                <input type="number" name="store_name_size" id="input_store_name_size" class="form-control" min="12" max="60" value="{{ old('store_name_size', $settings->store_name_size ?: 24) }}" placeholder="24">
+                                <small class="text-muted">12px – 60px (Default: 24px).</small>
+                            </div>
+                            <div class="col-md-3 mb-3">
                                 <label class="font-weight-bold text-primary small text-uppercase"><i class="fas fa-heading mr-1"></i> Document Title (Header Title)</label>
                                 <input type="text" name="document_title" id="input_document_title" class="form-control font-weight-bold border-primary" value="{{ old('document_title', $settings->document_title ?: $settings->getDocumentTitle()) }}" placeholder="e.g. TAX INVOICE, CREDIT NOTE, DEBIT NOTE">
                                 <small class="text-muted">Heading printed on invoice (Tax Invoice, Credit Note, Debit Note, Stock Transfer).</small>
@@ -459,7 +464,7 @@
                                 <div class="custom-control custom-switch">
                                     <input type="checkbox" class="custom-control-input" id="input_show_customer_pet_name" name="show_customer_pet_name" value="1" {{ old('show_customer_pet_name', $settings->show_customer_pet_name) ? 'checked' : '' }}>
                                     <label class="custom-control-label font-weight-bold" for="input_show_customer_pet_name">
-                                        🐾 Customer Pet Name
+                                        🚗 Vehicle / Customer Ref
                                     </label>
                                     <div class="small text-muted pl-4">Prints pet name and breed under customer name (e.g. <em>Pet: Bruno</em>).</div>
                                 </div>
@@ -650,13 +655,13 @@
                             
                             {{-- Store Logo (Preview) --}}
                             <div id="prev_logo_container" class="text-center mb-2" style="{{ $settings->show_logo ? '' : 'display: none;' }}">
-                                <img id="prev_logo_img" src="{{ $settings->logo_path ?: asset('images/urbanpets-logo.png') }}" onerror="this.src='{{ asset('images/urbanpets-logo.png') }}'" alt="Store Logo" style="width: {{ $settings->logo_width ?? 120 }}px; max-width: 100%; height: auto; object-fit: contain;">
+                                <img id="prev_logo_img" src="{{ $settings->logo_path ?: asset('images/ramdev-logo.jpg') }}" onerror="this.src='{{ asset('images/ramdev-logo.jpg') }}'" alt="Store Logo" style="width: {{ $settings->logo_width ?? 120 }}px; max-width: 100%; height: auto; object-fit: contain;">
                             </div>
 
                             {{-- Store Header --}}
                             <div class="text-center">
                                 <div id="prev_store_name" style="font-size: 16px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase;">
-                                    {{ $settings->store_name ?: 'URBAN PETS' }}
+                                    {{ $settings->store_name ?: 'RAMDEV CAR ACCESSORIES' }}
                                 </div>
                                 <div id="prev_tagline" style="font-size: 11px; font-weight: bold; color: #444; {{ $settings->tagline ? '' : 'display: none;' }}">
                                     {{ $settings->tagline }}
@@ -1835,6 +1840,15 @@
         document.querySelectorAll('.prev_a4_store_name').forEach(el => el.textContent = val);
     });
 
+    document.getElementById('input_store_name_size')?.addEventListener('input', function() {
+        const px = Math.max(12, Math.min(60, parseInt(this.value || 24, 10) || 24));
+        const prevStore = document.getElementById('prev_store_name');
+        if (prevStore) prevStore.style.fontSize = Math.min(28, px) + 'px';
+        document.querySelectorAll('.prev_a4_store_name').forEach(el => {
+            if (el.tagName !== 'SPAN') el.style.fontSize = px + 'px';
+        });
+    });
+
     document.getElementById('input_document_title')?.addEventListener('input', function() {
         const val = (this.value || '').trim() || '{{ $settings->getDocumentTitle() }}';
         document.querySelectorAll('.prev_doc_title').forEach(el => el.textContent = val.toUpperCase());
@@ -2134,10 +2148,10 @@
         const setCheck = (id, val) => { const el = document.getElementById(id); if (el) el.checked = val; };
         const trigger = (id, ev = 'input') => { document.getElementById(id)?.dispatchEvent(new Event(ev)); };
 
-        setVal('input_store_name', 'URBAN PETS');
+        setVal('input_store_name', 'RAMDEV CAR ACCESSORIES');
         setVal('input_document_title', '{{ match($docType) { "sales_return" => "CREDIT NOTE", "purchase_invoice" => "PURCHASE INVOICE", "purchase_return" => "DEBIT NOTE", "stock_transfer" => "STOCK TRANSFER", default => "TAX INVOICE" } }}');
         setVal('input_header_office_title', 'REGISTERED OFFICE');
-        setVal('input_tagline', 'Complete Pet Care & Supplies');
+        setVal('input_tagline', 'Quality Car Accessories & Auto Parts');
         setCheck('input_show_logo', false);
         setVal('input_header_address', '');
         setVal('input_phone', '7383056626');
@@ -2150,12 +2164,12 @@
         setCheck('input_show_discount', true);
         setCheck('input_show_upi_qr', true);
         setVal('input_upi_id', '7383056626@okbizaxis');
-        setVal('input_upi_payee_name', 'Urban Pets');
+        setVal('input_upi_payee_name', 'Ramdev Car Accessories');
         setCheck('input_show_barcode', true);
         setVal('input_paper_size', '{{ $docType === "stock_transfer" ? "a4" : "80mm" }}');
         setVal('input_font_size', 'normal');
-        setVal('input_footer_policy', "{{ $docType === 'stock_transfer' ? 'Goods dispatched in sound condition.\nPlease inspect all items upon receipt.' : 'Exchange valid within 7 days with original bill.\nNo return on opened treats, medicines or frozen food.' }}");
-        setVal('input_footer_note', "{{ $docType === 'stock_transfer' ? 'Internal Transfer Note — Not For Commercial Sale' : 'Thank you for shopping at Urban Pets!\n*** Have an Awesome Day! ***' }}");
+        setVal('input_footer_policy', "{{ $docType === 'stock_transfer' ? 'Goods dispatched in sound condition.\nPlease inspect all items upon receipt.' : 'Exchange valid within 7 days with original bill.\nElectrical & LED items covered under brand warranty only.' }}");
+        setVal('input_footer_note', "{{ $docType === 'stock_transfer' ? 'Internal Transfer Note — Not For Commercial Sale' : 'Thank you for choosing Ramdev Car Accessories!\n*** Drive Safe! ***' }}");
 
         // A4 Defaults
         chooseHeaderLayout('logo_left_address_below');

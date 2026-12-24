@@ -68,6 +68,15 @@ class Customer extends Model
         return $this->belongsTo(CustomerCategory::class, 'customer_category_id');
     }
 
+    public function scopeForBranch($query, int|string|null $branchId)
+    {
+        if ($branchId !== null && $branchId !== '' && $branchId !== 'all' && is_numeric($branchId)) {
+            $query->where('branch_id', (int) $branchId);
+        }
+
+        return $query;
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
@@ -221,8 +230,20 @@ class Customer extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Customer $customer) {
+            if (empty($customer->branch_id)) {
+                $activeBranch = session('active_branch_id');
+                if ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch)) {
+                    $customer->branch_id = (int) $activeBranch;
+                } elseif (auth()->user()?->branch_id) {
+                    $customer->branch_id = (int) auth()->user()->branch_id;
+                }
+            }
+        });
+
         static::created(function (Customer $customer) {
             Ledger::create([
+                'branch_id' => $customer->branch_id,
                 'name' => $customer->name,
                 'ledger_group' => 'Sundry Debtors',
                 'customer_id' => $customer->id,

@@ -130,8 +130,16 @@
                value="{{ $qtyVal ? (int)$qtyVal : '' }}"
                class="form-control form-control-sm pinv-qty text-right px-1 {{ $minQty > 0 ? 'border-warning font-weight-bold' : '' }}"
                autocomplete="off"
-               title="{{ $minQty > 0 ? 'Minimum allowed quantity is ' . (int)$minQty . ' because units were already sold' : 'Quantity' }}"
+               title="{{ $minQty > 0 ? 'Minimum allowed quantity is ' . (int)$minQty . ' because units were already sold' : 'Quantity (in units)' }}"
                onkeypress="return event.charCode >= 48 && event.charCode <= 57">
+        <button type="button"
+                class="btn btn-xs btn-outline-info btn-block mt-1 py-0 pinv-box-btn"
+                data-pack="{{ max(1, (int)($selectedItem->units_per_box ?? 1)) }}"
+                tabindex="-1"
+                style="font-size: 0.66rem; line-height: 1.25;"
+                title="Enter Box Qty & Box/Unit Price">
+            <i class="fas fa-box"></i> Box{{ ($selectedItem?->units_per_box ?? 1) > 1 ? ' ×'.(int)$selectedItem->units_per_box : '' }}
+        </button>
     </td>
     {{-- Free --}}
     <td class="px-0" style="width:45px; min-width:45px;" data-col-key="free"><input type="number" step="1" min="0" name="items[{{ $index }}][free_qty]" value="{{ $freeQtyVal ? (int)$freeQtyVal : '' }}" class="form-control form-control-sm pinv-free-qty text-right px-1" autocomplete="off" placeholder="0" title="Free Quantity" onkeypress="return event.charCode >= 48 && event.charCode <= 57"></td>
@@ -140,7 +148,7 @@
     {{-- Landing Cost --}}
     <td class="px-1" style="width:80px; min-width:80px;" data-col-key="landing_cost"><input type="text" readonly tabindex="-1" class="form-control form-control-sm pinv-landing-cost bg-light text-right px-1 font-weight-bold text-info" value="{{ $landingCostVal !== null && $landingCostVal > 0 ? number_format($landingCostVal, 2) : '' }}" autocomplete="off" title="Landing Cost Price (Effective unit cost after free qty & discount)"></td>
     {{-- Sell Price --}}
-    <td class="px-1" style="width:80px; min-width:80px;" data-col-key="sell_price"><input type="number" step="0.01" name="items[{{ $index }}][sell_price]" value="{{ $sellPriceVal }}" class="form-control form-control-sm pinv-sell text-right px-1" autocomplete="off"></td>
+    <td class="px-1" style="width:80px; min-width:80px;" data-col-key="sell_price"><input type="number" step="0.01" min="0" name="items[{{ $index }}][sell_price]" value="{{ $sellPriceVal }}" class="form-control form-control-sm pinv-sell text-right px-1" autocomplete="off" placeholder="0.00" title="Sell Price (Manual)"></td>
     {{-- MRP --}}
     <td class="px-1" style="width:75px; min-width:75px;" data-col-key="mrp"><input type="number" step="0.01" name="items[{{ $index }}][mrp]" value="{{ $mrpPriceVal }}" class="form-control form-control-sm pinv-mrp text-right px-1" autocomplete="off"></td>
     {{-- Margin % --}}

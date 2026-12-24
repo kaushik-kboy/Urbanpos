@@ -129,7 +129,7 @@
                             <td>{{ $invoice->purchaseOrder?->po_number ?: '-' }}</td>
                             <td class="text-right">{{ number_format($invoice->total, 2) }}</td>
                             <td class="text-right text-nowrap">
-                                <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $invoice->id, 'format' => '50x38_2up']) }}" target="_blank" class="btn btn-xs btn-outline-warning mr-1" title="Print Barcode Stickers (TSC TE244)"><i class="fas fa-barcode"></i> Stickers</a>
+                                <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $invoice->id, 'format' => '38x38_2up']) }}" target="_blank" class="btn btn-xs btn-outline-warning mr-1" title="Print Barcode Stickers (38x38mm 2-Up)"><i class="fas fa-barcode"></i> Stickers</a>
                                 <a href="{{ route('purchase.purchase-invoices.show', array_merge(['purchase_invoice' => $invoice->id], request()->query())) }}" class="btn btn-xs btn-outline-info mr-1" title="View"><i class="fas fa-eye"></i> View</a>
                                 <a href="{{ route('purchase.purchase-invoices.print', $invoice) }}" target="_blank" class="btn btn-xs btn-outline-primary mr-1" title="Print"><i class="fas fa-print"></i> Print</a>
                                 <a href="{{ route('purchase.purchase-invoices.edit', array_merge(['purchase_invoice' => $invoice->id], request()->query())) }}" class="btn btn-xs btn-outline-secondary" title="Edit"><i class="fas fa-pen"></i> Edit</a>

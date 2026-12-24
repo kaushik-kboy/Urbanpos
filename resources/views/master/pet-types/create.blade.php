@@ -1,9 +1,9 @@
 @extends('adminlte::page')
 
-@section('title', 'Add Pet Type')
+@section('title', 'Add Car Make')
 
 @section('content_header')
-    <h1>Create Pet Type</h1>
+    <h1>Create Car Make</h1>
 @stop
 
 @section('content')

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -12,7 +13,7 @@ class Supplier extends Model
     use HasFactory, \App\Traits\HasCustomFields;
 
     protected $fillable = [
-        'name', 'currency', 'purchase_type', 'purchase_mode', 'credit_limit', 'credit_balance',
+        'branch_id', 'name', 'currency', 'purchase_type', 'purchase_mode', 'credit_limit', 'credit_balance',
         'credit_days', 'status', 'gst_type', 'mail_type', 'address', 'city', 'postal_code',
         'state', 'country', 'phone', 'email', 'mobile', 'aadhar_no', 'pan_no', 'gst_no',
     ];
@@ -22,6 +23,20 @@ class Supplier extends Model
         'credit_balance' => 'decimal:2',
         'status' => 'boolean',
     ];
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function scopeForBranch($query, int|string|null $branchId)
+    {
+        if ($branchId !== null && $branchId !== '' && $branchId !== 'all' && is_numeric($branchId)) {
+            $query->where('branch_id', (int) $branchId);
+        }
+
+        return $query;
+    }
 
     public function items(): HasMany
     {
@@ -72,8 +87,20 @@ class Supplier extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Supplier $supplier) {
+            if (empty($supplier->branch_id)) {
+                $activeBranch = session('active_branch_id');
+                if ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch)) {
+                    $supplier->branch_id = (int) $activeBranch;
+                } elseif (auth()->user()?->branch_id) {
+                    $supplier->branch_id = (int) auth()->user()->branch_id;
+                }
+            }
+        });
+
         static::created(function (Supplier $supplier) {
             Ledger::create([
+                'branch_id' => $supplier->branch_id,
                 'name' => $supplier->name,
                 'ledger_group' => 'Sundry Creditors',
                 'supplier_id' => $supplier->id,

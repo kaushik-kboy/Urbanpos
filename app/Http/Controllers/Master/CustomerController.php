@@ -142,6 +142,11 @@ class CustomerController extends Controller
 
         $query = Customer::query();
 
+        $activeBranch = session('active_branch_id');
+        if ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch)) {
+            $query->where('branch_id', (int) $activeBranch);
+        }
+
         $filter = $request->input('filter');
         if ($filter === 'today_birthdays') {
             $query->whereIn('id', !empty($filterIds['today_birthdays']) ? $filterIds['today_birthdays'] : [0]);
@@ -317,6 +322,11 @@ class CustomerController extends Controller
         $user = $request->user();
         if ($user && $user->branch_id !== null && ! $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) && $user->email !== 'admin@urbanpos.com') {
             $data['branch_id'] = $user->branch_id;
+        } elseif (empty($data['branch_id'])) {
+            $activeBranch = session('active_branch_id');
+            $data['branch_id'] = ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch))
+                ? (int) $activeBranch
+                : ($user?->branch_id ?? 1);
         }
         $customer = Customer::create($data);
         $this->syncPets($request, $customer);

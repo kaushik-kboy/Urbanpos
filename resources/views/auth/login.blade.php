@@ -1,6 +1,6 @@
 @extends('adminlte::master')
 
-@section('title', 'Login - Urban Pets')
+@section('title', 'Login - Ramdev Car Accessories')
 
 @section('classes_body', 'login-page up-login-screen')
 
@@ -28,7 +28,7 @@
             left: -10px;
             right: -10px;
             bottom: -10px;
-            background: #fff5ec url('{{ asset("images/login-bg.jpg") }}') no-repeat center center;
+            background: #fff5ec url('{{ asset("images/ramdev-login-bg.jpg") }}?v=20261212') no-repeat center center;
             background-size: cover;
             animation: upPetBreathing 7.5s ease-in-out infinite;
             transform-origin: 18% 78%; /* Centered on resting dog & cat */
@@ -724,23 +724,23 @@
 <div class="up-pet-particles">
     <div class="up-tennis-ball-pulse"></div>
     <div class="up-tennis-ring"></div>
-    <span class="up-pet-particle p1">🐾</span>
-    <span class="up-pet-particle p2">💖</span>
+    <span class="up-pet-particle p1">🚗</span>
+    <span class="up-pet-particle p2">🔧</span>
     <span class="up-pet-particle p3">✨</span>
-    <span class="up-pet-particle p4">🐾</span>
-    <span class="up-pet-particle p5">♡</span>
+    <span class="up-pet-particle p4">⚙️</span>
+    <span class="up-pet-particle p5">💡</span>
     <span class="up-pet-particle p6">✨</span>
 </div>
-<div class="up-pet-interactive-zone" id="pet-interactive-zone" title="Pet friendly zone ♡"></div>
+<div class="up-pet-interactive-zone" id="pet-interactive-zone" title="Ramdev Car Accessories"></div>
 <div class="up-auth-overlay">
     <div class="up-auth-container">
 
         {{-- Left Hero Section --}}
         <div class="up-hero-col">
-            <img src="{{ asset('images/urbanpets-logo.png') }}?v=20261013_trans" alt="urban pets" class="up-hero-logo">
+            <img src="{{ asset('images/ramdev-logo.jpg') }}?v=20261212" alt="Ramdev Car Accessories" class="up-hero-logo" style="border-radius: 14px; mix-blend-mode: multiply;">
             
-            <h1 class="up-hero-title">Smart retail system for pet business</h1>
-            <p class="up-hero-subtitle">Everything you need to manage, grow and automate your pet business — in one powerful system.</p>
+            <h1 class="up-hero-title">Smart retail system for car accessories</h1>
+            <p class="up-hero-subtitle">Everything you need to manage, grow and automate your automobile parts &amp; accessories business — in one powerful system.</p>
 
             {{-- Feature Badges Showcase --}}
             <div class="up-pills-wrap">
@@ -814,10 +814,10 @@
                 </div>
             </div>
 
-            {{-- Slogan above resting pets --}}
+            {{-- Slogan above automobile parts --}}
             <div class="up-slogan-wrap">
                 <span class="up-cursive-slogan">
-                    Happier Pets, Brighter Businesses <span class="heart-icon">♡</span>
+                    Quality Parts, Smarter Drives <span class="heart-icon">🚗</span>
                 </span>
             </div>
         </div>
@@ -827,11 +827,11 @@
             <div class="up-login-card">
 
                 <div class="up-card-logo-wrap">
-                    <img src="{{ asset('images/urbanpets-logo.png') }}?v=20261013_trans" alt="urban pets" class="up-card-logo">
+                    <img src="{{ asset('images/ramdev-logo.jpg') }}?v=20261212" alt="Ramdev Car Accessories" class="up-card-logo" style="border-radius: 12px;">
                 </div>
 
                 <h2 class="up-card-title">Welcome Back</h2>
-                <p class="up-card-sub">Log in to your Urban Pets account</p>
+                <p class="up-card-sub">Log in to your Ramdev Car Accessories account</p>
 
                 <form method="POST" action="{{ route('login') }}" autocomplete="on">
                     @csrf
@@ -909,7 +909,7 @@
 
                     {{-- Footer Message --}}
                     <div class="up-card-footer-msg">
-                        <span style="font-size: 1rem;">🐾</span> Let's make pet business better, together.
+                        <span style="font-size: 1rem;">🔧</span> Powering Ramdev Car Accessories, every day.
                     </div>
                 </form>
 
@@ -938,7 +938,7 @@
         const petZone = document.getElementById('pet-interactive-zone');
         if (petZone) {
             let lastSpawn = 0;
-            const petSymbols = ['🐾', '💖', '✨', '🐾', '♡'];
+            const petSymbols = ['🚗', '🔧', '⚙️', '✨', '💡'];
             petZone.addEventListener('mousemove', function(e) {
                 const now = Date.now();
                 if (now - lastSpawn < 160) return; // throttle

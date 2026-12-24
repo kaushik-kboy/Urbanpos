@@ -363,7 +363,7 @@ class PurchaseReceiptNoteController extends Controller
             : collect();
 
         return [
-            'suppliers'      => Supplier::where('status', true)->orderBy('name')->pluck('name', 'id'),
+            'suppliers'      => Supplier::forBranch($existingNote?->branch_id ?: session('active_branch_id'))->where('status', true)->orderBy('name')->pluck('name', 'id'),
             'branches'       => Branch::where('status', true)->orderBy('name')->pluck('name', 'id'),
             'items'          => $items,
             'purchaseOrders' => $purchaseOrders,

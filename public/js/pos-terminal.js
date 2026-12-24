@@ -1371,9 +1371,6 @@
         if (b.exp_date) item.exp_date = b.exp_date;
         if (b.sell_price && parseFloat(b.sell_price) > 0) item.sell_price = parseFloat(b.sell_price);
         if (b.mrp && parseFloat(b.mrp) > 0) item.mrp = parseFloat(b.mrp);
-        if (item.mrp > 0 && item.sell_price > item.mrp) {
-            item.sell_price = item.mrp;
-        }
     }
 
     function highlightPosBatchNavRow($row) {
@@ -2478,6 +2475,7 @@
         state.fulfillment = '';
         state.delivery_type = '';
         $('#posFulfillmentSelect').val('').removeClass('is-invalid border-danger');
+        $('#pos_vehicle_no, #pos_vehicle_model, #pos_mechanic_name').val('');
         setSalesType('');
         setPurchaseType(window.INITIAL_CUSTOMER?.purchase_type || 'Local');
 
@@ -2570,7 +2568,7 @@
             totalItems += qtyNum;
 
             // Included GST calculation
-            if (item.gst_percent > 0) {
+            if (window.BRANCH_GST_ENABLED !== false && item.gst_percent > 0) {
                 const taxPortion = lineNet - (lineNet / (1 + (item.gst_percent / 100)));
                 totalTax += taxPortion;
             }
@@ -2663,23 +2661,11 @@
                             ${batchBadge}
                         </div>
                     </td>
-                    <td class="text-center small text-nowrap ${item.exp_date ? 'font-weight-bold text-dark' : 'text-muted'}" style="width: 105px; white-space: nowrap;">
-                        ${expDisplay}
-                    </td>
                     <td class="text-center font-weight-bold text-dark pos-row-qty" data-idx="${idx}" tabindex="0" style="width: 70px; cursor: pointer;" title="Click or Tab to edit quantity">
                         ${qtyDisp}
                     </td>
                     <td class="text-right font-weight-bold text-dark pos-row-sell-price ${window.IS_SELL_PRICE_READONLY ? 'pos-sell-price-readonly' : ''}" data-idx="${idx}" ${window.IS_SELL_PRICE_READONLY ? '' : 'tabindex="0"'} style="width: 80px; ${window.IS_SELL_PRICE_READONLY ? 'cursor: default;' : 'cursor: pointer;'}" ${window.IS_SELL_PRICE_READONLY ? 'title="Selling price is read-only"' : 'title="Click or Tab to edit selling price"'}>
                         ₹ ${item.sell_price.toFixed(2)}
-                    </td>
-                    <td class="text-right text-muted small" style="width: 80px;">
-                        ₹ ${item.mrp.toFixed(2)}
-                    </td>
-                    <td class="text-right text-muted small pos-row-disc-pct" data-idx="${idx}" tabindex="0" style="width: 75px; cursor: pointer;" title="Click or Tab to edit discount %">
-                        ${discPctDisp}
-                    </td>
-                    <td class="text-right text-muted small pos-row-disc-amt" data-idx="${idx}" tabindex="0" style="width: 85px; cursor: pointer;" title="Click or Tab to edit discount amount">
-                        ${discAmtDisp}
                     </td>
                     <td class="text-right font-weight-bold text-success pos-row-net" data-idx="${idx}" style="width: 95px; font-size: 0.95rem;">
                         ₹ ${net.toFixed(2)}
@@ -2711,7 +2697,7 @@
         if (discountEl) discountEl.textContent = '- ₹ ' + (totals.itemDiscount !== undefined ? totals.itemDiscount : totals.discount).toFixed(2);
         if (gstEl) gstEl.textContent = '₹ ' + totals.tax.toFixed(2);
         const taxLabel = document.getElementById('posTaxLabel');
-        if (taxLabel) taxLabel.textContent = (state.purchase_type === 'Interstate' || state.sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)';
+        if (taxLabel) taxLabel.textContent = (window.BRANCH_GST_ENABLED === false) ? 'Tax (Without GST / Estimate)' : ((state.purchase_type === 'Interstate' || state.sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)');
         if (roundOffEl) roundOffEl.textContent = (totals.roundOff >= 0 ? '+ ₹ ' : '- ₹ ') + Math.abs(totals.roundOff).toFixed(2);
         if (grandTotalEl) grandTotalEl.textContent = '₹ ' + totals.grandTotal.toFixed(2);
         if (itemsCountBadge) itemsCountBadge.textContent = `${totals.totalItems} units`;
@@ -4633,6 +4619,9 @@
             customer_id: (state.edit_id && window.EDIT_BILL && window.EDIT_BILL.customer_id) ? window.EDIT_BILL.customer_id : state.customer_id,
             customer_address_id: state.customer_address_id || null,
             customer_pet_id: state.customer_pet_id || null,
+            vehicle_no: (document.getElementById('pos_vehicle_no')?.value || '').trim().toUpperCase() || null,
+            vehicle_model: (document.getElementById('pos_vehicle_model')?.value || '').trim() || null,
+            mechanic_name: (document.getElementById('pos_mechanic_name')?.value || '').trim() || null,
             branch_id: state.branch_id,
             user_id: document.getElementById('posBillerSelect')?.value || null,
             invoice_type: state.invoice_type,

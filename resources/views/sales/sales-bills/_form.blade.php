@@ -575,22 +575,22 @@
         </div>
     </div>
 
-    {{-- Delivery Type --}}
-    <div class="field-wrapper col-lg-3 col-md-3 col-sm-6" data-field="delivery_type" data-default-order="6">
+    {{-- Delivery Type (Hidden for shop-only counter billing) --}}
+    <div class="field-wrapper col-lg-3 col-md-3 col-sm-6 d-none" data-field="delivery_type" data-default-order="6">
         <div class="form-group mb-1">
             <label class="font-weight-bold mb-1" for="delivery_type">
                 <i class="fas fa-truck text-primary mr-1"></i> Delivery Type <span class="text-danger">*</span>
             </label>
-            <select name="delivery_type" id="delivery_type" class="form-control select2" required>
-                @foreach (['Delivered' => 'Delivered', 'Home Delivery' => 'Home Delivery', 'Pickup' => 'Pickup'] as $val => $txt)
-                    <option value="{{ $val }}" @selected(old('delivery_type', $bill->delivery_type ?? 'Delivered') == $val)>{{ $txt }}</option>
+            <select name="delivery_type" id="delivery_type" class="form-control select2">
+                @foreach (['Pickup' => 'Pickup', 'Delivered' => 'Delivered', 'Home Delivery' => 'Home Delivery'] as $val => $txt)
+                    <option value="{{ $val }}" @selected(old('delivery_type', $bill->delivery_type ?? 'Pickup') == $val)>{{ $txt }}</option>
                 @endforeach
             </select>
         </div>
     </div>
 
-    {{-- Delivery Time --}}
-    <div class="field-wrapper col-lg-3 col-md-3 col-sm-6" data-field="delivery_time" data-default-order="7">
+    {{-- Delivery Time (Hidden for shop-only counter billing) --}}
+    <div class="field-wrapper col-lg-3 col-md-3 col-sm-6 d-none" data-field="delivery_time" data-default-order="7">
         <div class="form-group mb-1">
             <label class="font-weight-bold mb-1" for="delivery_time">
                 <i class="far fa-clock text-primary mr-1"></i> Delivery Time
@@ -670,18 +670,19 @@
 @endif
 
 @php
+    $formBranchGst = \App\Models\Branch::find($selectedBranch ?? session('active_branch_id'))?->isGstBillingEnabled() ?? true;
     $sbItemColumns = [
         'seq'          => ['label' => '#', 'default' => true],
         'code'         => ['label' => 'Code / Barcode', 'default' => true],
         'item'         => ['label' => 'Item Description', 'default' => true],
-        'expiry'       => ['label' => 'Exp Date', 'default' => true],
+        'expiry'       => ['label' => 'Exp Date', 'default' => false],
         'qty'          => ['label' => 'Qty', 'default' => true],
         'sell_price'   => ['label' => 'Sell Price', 'default' => true],
         'mrp'          => ['label' => 'MRP', 'default' => true],
         'disc_percent' => ['label' => 'Disc %', 'default' => true],
         'disc_amt'     => ['label' => 'Disc Amt', 'default' => true],
-        'gst_percent'  => ['label' => 'GST %', 'default' => true],
-        'gst_amt'      => ['label' => 'GST Amt', 'default' => true],
+        'gst_percent'  => ['label' => 'GST %', 'default' => $formBranchGst],
+        'gst_amt'      => ['label' => 'GST Amt', 'default' => $formBranchGst],
         'net_amt'      => ['label' => 'Net Amount', 'default' => true],
         'actions'      => ['label' => 'Actions', 'default' => true],
     ];
@@ -987,9 +988,8 @@
                     <div class="col-6 mb-2">
                         <label class="small font-weight-bold mb-1">Sales Type</label>
                         <select id="qc-sales-type" class="form-control form-control-sm">
-                            @foreach($salesTypes ?? ['Local' => 'Local', 'Interstate' => 'Interstate'] as $qcStVal)
-                                <option value="{{ $qcStVal }}" @selected($qcStVal === 'Local')>{{ $qcStVal }}</option>
-                            @endforeach
+                            <option value="Local" selected>Local (Within State)</option>
+                            <option value="Interstate">Interstate (Outside State)</option>
                         </select>
                     </div>
                 </div>
@@ -2622,12 +2622,7 @@
                 }
 
                 let $sell = $row.find('.sb-sell-price');
-                if (mrp > 0 && sellPrice > mrp) {
-                    $sell.addClass('border-danger text-danger is-invalid')
-                         .attr('title', 'Selling price cannot exceed MRP (₹' + mrp + ')');
-                } else {
-                    $sell.removeClass('border-danger text-danger is-invalid').attr('title', '');
-                }
+                $sell.removeClass('border-danger text-danger is-invalid').attr('title', '');
 
                 let $discPctInput = $row.find('.sb-disc-percent');
                 let $discAmtInput = $row.find('.sb-disc-amount');
@@ -2825,14 +2820,7 @@
                         validItemCount++;
                     }
 
-                    if (mrp > 0 && sellPrice > mrp) {
-                        $row.find('.sb-sell-price').addClass('border-danger text-danger is-invalid');
-                        hasError = true;
-                        if (!firstErrorMsg) {
-                            firstErrorMsg = `Row #${idx + 1}: Selling price (₹${sellPrice}) cannot exceed MRP (₹${mrp}).`;
-                            firstErrorEl = $row.find('.sb-sell-price');
-                        }
-                    }
+                    // Manual Sell Price allowed regardless of placeholder MRP
 
                     if (exp && exp.substring(0, 10) < todayStr) {
                         $row.find('.sb-exp-date').addClass('border-danger bg-danger text-white is-invalid');
@@ -3288,6 +3276,8 @@
                     // Sync description display & hidden item id
                     $desc.val(item.name + (item.item_code ? ' [' + item.item_code + ']' : ''));
                     $select.val(item.id);
+                    let sbPack = Math.max(1, parseInt(item.units_per_box || 1, 10));
+                    $row.find('.sb-box-btn').attr('data-pack', sbPack).html('<i class="fas fa-box"></i> Box' + (sbPack > 1 ? ' ×' + sbPack : ''));
                     isSyncing = false;
 
                     // Display Other Branches' Available Stock badges
@@ -3323,12 +3313,17 @@
 
                     // Set Sell Price, MRP, GST %
                     if (!isInitial) {
-                        if (item.sell_price > 0 && (!$sell.val() || parseFloat($sell.val()) === 0)) {
+                        let prevLoadedId = String($row.attr('data-loaded-item-id') || '');
+                        let itemChanged = prevLoadedId !== String(item.id);
+                        $row.attr('data-loaded-item-id', String(item.id));
+                        if (item.sell_price > 0 && (itemChanged || !$sell.val() || parseFloat($sell.val()) === 0)) {
                             $sell.val(parseFloat(item.sell_price).toFixed(2));
                         }
-                        if (item.mrp > 0 && (!$mrp.val() || parseFloat($mrp.val()) === 0)) {
-                            $mrp.val(parseFloat(item.mrp).toFixed(2));
+                        if (itemChanged || !$mrp.val() || parseFloat($mrp.val()) === 0) {
+                            $mrp.val(parseFloat(item.mrp || 0).toFixed(2));
                         }
+                    } else {
+                        $row.attr('data-loaded-item-id', String(item.id));
                     }
                     if (item.gst_percent !== undefined && item.gst_percent !== null) {
                         $gst.val(formatDigits(item.gst_percent));
@@ -3566,7 +3561,15 @@
 
         // 4. Add Row (also triggered by F3)
         $('#sb-add-row').on('click', function () {
-            if (!canAddSbRow()) return false;
+            let $lastRow = $('#sb-items-body tr:last');
+            if ($lastRow.length && !$lastRow.find('.sb-item-select').val()) {
+                if ($lastRow.find('.sb-item-code').is(':visible')) {
+                    $lastRow.find('.sb-item-code').focus();
+                } else {
+                    openItemSearchModal($lastRow.find('.sb-item-code'));
+                }
+                return false;
+            }
             let html = $('#sb-row-template').html().replaceAll('__INDEX__', rowIndex);
             let $tbody = $('#sb-items-body');
             let $newRow = $(html);
@@ -3576,7 +3579,12 @@
             rowIndex++;
             updateRowNumbers();
             calculateTotals();
-            $newRow.find('.sb-item-code').focus();
+            if ($newRow.find('.sb-item-code').is(':visible')) {
+                $newRow.find('.sb-item-code').focus();
+            } else {
+                $newRow.find('.sb-item-desc').focus();
+                openItemSearchModal($newRow.find('.sb-item-code'));
+            }
         });
 
         // Item Search helper (F2) — focus the last empty code field or add a new row
@@ -4699,6 +4707,94 @@
         });
         $('.main-footer, footer.main-footer').remove();
 
+        // Box / Unit Price Converter Modal (Sales Bill)
+        let activeSbBoxRow = null;
+        function updateSbBoxPreview() {
+            const boxes = Math.max(1, parseInt($('#sb-box-count').val() || 1, 10));
+            const pack = Math.max(1, parseInt($('#sb-box-pack').val() || 1, 10));
+            const mode = $('#sb-box-price-mode').val();
+            const price = parseFloat($('#sb-box-price').val() || 0) || 0;
+            const totalUnits = boxes * pack;
+            const unitSell = (mode === 'box') ? (price / pack) : price;
+            const boxSell = unitSell * pack;
+            $('#sb-box-price-label').text(mode === 'box' ? '1 Box Total Price (₹)' : '1 Unit Sell Price (₹)');
+            $('#sb-box-preview').html(`Total Units: <span class="text-primary">${totalUnits}</span> | 1 Unit: <span class="text-success">₹${unitSell.toFixed(2)}</span> | 1 Box: ₹${boxSell.toFixed(2)}`);
+        }
+        $(document).on('click', '.sb-box-btn', function () {
+            activeSbBoxRow = $(this).closest('tr');
+            const name = activeSbBoxRow.find('.sb-item-desc').val() || 'Selected Item';
+            const pack = Math.max(1, parseInt($(this).attr('data-pack') || 1, 10));
+            const curQty = parseInt(activeSbBoxRow.find('.sb-qty').val() || 0, 10);
+            const curSell = parseFloat(activeSbBoxRow.find('.sb-sell-price').val() || 0) || 0;
+            $('#sb-box-item-label').text(name);
+            $('#sb-box-pack').val(pack);
+            $('#sb-box-count').val(curQty >= pack && pack > 1 ? Math.max(1, Math.round(curQty / pack)) : 1);
+            $('#sb-box-price-mode').val('unit');
+            $('#sb-box-price').val(curSell > 0 ? curSell.toFixed(2) : '');
+            updateSbBoxPreview();
+            $('#sb-box-modal').modal('show');
+            setTimeout(() => $('#sb-box-count').focus().select(), 220);
+        });
+        $(document).on('input change', '#sb-box-count, #sb-box-pack, #sb-box-price-mode, #sb-box-price', updateSbBoxPreview);
+        $(document).on('click', '#sb-box-apply-btn', function () {
+            if (!activeSbBoxRow) return;
+            const boxes = Math.max(1, parseInt($('#sb-box-count').val() || 1, 10));
+            const pack = Math.max(1, parseInt($('#sb-box-pack').val() || 1, 10));
+            const mode = $('#sb-box-price-mode').val();
+            const price = parseFloat($('#sb-box-price').val() || 0) || 0;
+            const totalUnits = boxes * pack;
+            const unitSell = (mode === 'box') ? (price / pack) : price;
+            activeSbBoxRow.find('.sb-qty').val(totalUnits).trigger('input');
+            if (price > 0) {
+                activeSbBoxRow.find('.sb-sell-price').val(unitSell.toFixed(2)).trigger('input');
+            }
+            activeSbBoxRow.find('.sb-box-btn').attr('data-pack', pack).html(`<i class="fas fa-box"></i> ${boxes}B×${pack}`);
+            $('#sb-box-modal').modal('hide');
+        });
+
     });
 </script>
+
+{{-- Box / Unit Price Converter Modal (Sales Bill) --}}
+<div class="modal fade" id="sb-box-modal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-info text-white py-2">
+                <h6 class="modal-title font-weight-bold"><i class="fas fa-box mr-1"></i> Box / Unit Entry</h6>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body p-3">
+                <div id="sb-box-item-label" class="small font-weight-bold text-primary mb-2 text-truncate"></div>
+                <div class="row">
+                    <div class="col-6 form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Boxes</label>
+                        <input type="number" id="sb-box-count" class="form-control form-control-sm" min="1" step="1" value="1">
+                    </div>
+                    <div class="col-6 form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Units / Box</label>
+                        <input type="number" id="sb-box-pack" class="form-control form-control-sm" min="1" step="1" value="12">
+                    </div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold mb-1">Price Input Mode</label>
+                    <select id="sb-box-price-mode" class="form-control form-control-sm">
+                        <option value="unit">1 Unit Sell Price (e.g. ₹100/pc)</option>
+                        <option value="box">1 Box Total Price (e.g. ₹1,200/box)</option>
+                    </select>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold mb-1" id="sb-box-price-label">1 Unit Sell Price (₹)</label>
+                    <input type="number" id="sb-box-price" class="form-control form-control-sm" min="0" step="0.01" placeholder="0.00">
+                </div>
+                <div class="alert alert-light border py-2 px-2 mb-0 small font-weight-bold text-dark" id="sb-box-preview">
+                    Total Units: 12 | Unit Price: ₹0.00
+                </div>
+            </div>
+            <div class="modal-footer bg-light py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button>
+                <button type="button" id="sb-box-apply-btn" class="btn btn-info btn-sm font-weight-bold">Apply to Row</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endpush

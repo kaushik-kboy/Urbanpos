@@ -14,15 +14,21 @@ class Branch extends Model
         'contact_person', 'phone', 'email', 'mobile', 'language', 'area_code', 'circle_code',
         'business_type', 'webstore', 'erp_code', 'country_code', 'license_id', 'cst',
         'website_link', 'social_media_link', 'enable_thirdparty_loyalty',
-        'gst_no', 'pan_no', 'gst_type', 'gst_filing', 'status',
+        'gst_no', 'pan_no', 'gst_type', 'gst_filing', 'gst_billing_enabled', 'status',
         'upi_id', 'upi_payee_name',
     ];
 
     protected $casts = [
         'webstore' => 'boolean',
         'enable_thirdparty_loyalty' => 'boolean',
+        'gst_billing_enabled' => 'boolean',
         'status' => 'boolean',
     ];
+
+    public function isGstBillingEnabled(): bool
+    {
+        return $this->gst_billing_enabled ?? true;
+    }
 
     public function stocks(): \Illuminate\Database\Eloquent\Relations\HasMany
     {

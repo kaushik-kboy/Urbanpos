@@ -158,12 +158,8 @@
                             <th class="text-center" style="width: 35px;">#</th>
                             <th class="text-center" style="width: 75px;">Code</th>
                             <th>Description</th>
-                            <th class="text-center" style="width: 105px; white-space: nowrap;">Exp Date</th>
                             <th class="text-center" style="width: 70px;" title="Click row cell to edit quantity">Qty</th>
                             <th class="text-right" style="width: 80px;" title="Click row cell to edit selling price">Sell</th>
-                            <th class="text-right" style="width: 80px;">MRP</th>
-                            <th class="text-right" style="width: 75px;" title="Click row cell to edit discount %">Dis %</th>
-                            <th class="text-right" style="width: 85px;" title="Click row cell to edit discount amount">Dis Amt</th>
                             <th class="text-right" style="width: 95px;">Net Amount</th>
                             <th class="text-center" style="width: 65px;"></th>
                         </tr>
@@ -184,7 +180,7 @@
             <!-- Bottom Quick Action Bar -->
             <footer class="pos-action-bar">
                 <div class="d-flex align-items-center">
-                    <button type="button" class="btn btn-outline-warning btn-sm mr-2 font-weight-bold shadow-sm text-dark" onclick="if(window.posTriggerAction) window.posTriggerAction('tag_pet');" title="Tag Pet to Sale (F1)">
+                    <button type="button" class="btn btn-outline-warning btn-sm mr-2 font-weight-bold shadow-sm text-dark d-none" onclick="if(window.posTriggerAction) window.posTriggerAction('tag_pet');" title="Tag Pet to Sale (F1)">
                         <i class="fas fa-paw mr-1 text-warning"></i> Pet (F1)
                     </button>
                     <button type="button" class="btn btn-outline-primary btn-sm mr-2 font-weight-bold shadow-sm" onclick="if(window.posTriggerAction) window.posTriggerAction('new_entry');" title="Create New Record (F3)">
@@ -301,8 +297,8 @@
                         </div>
                     </div>
 
-                    <!-- Customer Delivery / Multiple Addresses Section -->
-                    <div id="posSelectedCustAddresses" class="mt-2 pt-2 border-top" style="display: none;">
+                    <!-- Customer Delivery / Multiple Addresses Section (Hidden for shop-only billing) -->
+                    <div id="posSelectedCustAddresses" class="mt-2 pt-2 border-top d-none">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="text-muted small font-weight-bold">
                                 <i class="fas fa-map-marker-alt mr-1 text-danger"></i> Delivery Address:
@@ -329,7 +325,7 @@
                         $defaultPetSummary = $defaultCustomer && $defaultCustomer->pets ? $defaultCustomer->pets->map(fn($p) => $p->name ? ($p->breed?->name ? "{$p->name} ({$p->breed->name})" : ($p->petType?->name ? "{$p->name} ({$p->petType->name})" : $p->name)) : ($p->breed?->name ?? ($p->petType?->name ?? 'Pet')))->filter()->implode(', ') : '';
                         $activePetId = isset($editBill) ? $editBill->customer_pet_id : ($defaultCustomer && $defaultCustomer->pets && $defaultCustomer->pets->count() === 1 ? $defaultCustomer->pets->first()->id : null);
                     @endphp
-                    <div id="posSelectedCustPets" class="pos-selected-cust-pets mt-2 pt-2 border-top" style="{{ $defaultCustomer && $defaultCustomer->pets && $defaultCustomer->pets->count() > 0 ? '' : 'display: none;' }}">
+                    <div id="posSelectedCustPets" class="pos-selected-cust-pets mt-2 pt-2 border-top d-none">
                         <input type="hidden" id="posTaggedPetId" value="{{ $activePetId ?? '' }}">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <div class="d-flex align-items-center text-dark small font-weight-bold">
@@ -379,6 +375,25 @@
                                     @endforeach
                                 @endif
                             </select>
+                        </div>
+                    </div>
+
+                    <!-- Automobile Vehicle & Mechanic Quick Entry -->
+                    <div id="posVehicleDetailsBox" class="mt-2 pt-2 border-top">
+                        <div class="d-flex align-items-center text-dark small font-weight-bold mb-1">
+                            <i class="fas fa-car text-primary mr-1"></i>
+                            <span>Vehicle &amp; Mechanic Details</span>
+                        </div>
+                        <div class="row no-gutters" style="gap: 4px;">
+                            <div class="col">
+                                <input type="text" id="pos_vehicle_no" class="form-control form-control-sm text-uppercase" value="{{ $editBill->vehicle_no ?? '' }}" placeholder="Vehicle No (GJ-08-...)" style="font-size: 0.78rem;">
+                            </div>
+                            <div class="col">
+                                <input type="text" id="pos_vehicle_model" class="form-control form-control-sm" value="{{ $editBill->vehicle_model ?? '' }}" placeholder="Car Model (Bolero/Swift)" style="font-size: 0.78rem;">
+                            </div>
+                        </div>
+                        <div class="mt-1">
+                            <input type="text" id="pos_mechanic_name" class="form-control form-control-sm" value="{{ $editBill->mechanic_name ?? '' }}" placeholder="Mechanic / Fitter Name (Optional)" style="font-size: 0.78rem;">
                         </div>
                     </div>
                 </div>
@@ -439,7 +454,10 @@
                     </div>
                 </div>
                 <div class="pos-summary-line">
-                    <span id="posTaxLabel">{{ (isset($editBill) && $editBill->sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)' }}</span>
+                    @php
+                        $posBranchGst = $branch?->gst_billing_enabled ?? true;
+                    @endphp
+                    <span id="posTaxLabel">{{ !$posBranchGst ? 'Tax (Without GST / Estimate)' : ((isset($editBill) && $editBill->sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)') }}</span>
                     <span id="posGst" class="text-muted">₹ 0.00</span>
                 </div>
                 <div class="pos-summary-line">
@@ -457,8 +475,8 @@
                 <input type="text" id="posRemarks" class="form-control form-control-sm" placeholder="Enter remarks or special instructions..." value="{{ isset($editBill) ? ($editBill->remarks ?? '') : '' }}" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }} maxlength="255">
             </div>
 
-            <!-- Fulfillment & Sales Type Selection (Compulsory / Mandatory) -->
-            <div class="pos-fulfillment-salestype-card p-2 bg-white rounded border mb-2 shadow-sm">
+            <!-- Fulfillment & Sales Type Selection (Hidden for Automobile Store) -->
+            <div class="pos-fulfillment-salestype-card p-2 bg-white rounded border mb-2 shadow-sm d-none">
                 <div class="form-row">
                     <div class="col-6 pr-1">
                         <label for="posFulfillmentSelect" class="small font-weight-bold text-muted mb-1 d-flex align-items-center" style="font-size: 0.75rem;">
@@ -467,7 +485,7 @@
                         <select id="posFulfillmentSelect" class="form-control form-control-sm font-weight-bold text-dark" style="height: 30px; font-size: 0.80rem; border-radius: 6px;" {{ (isset($isViewOnly) && $isViewOnly) ? 'disabled' : '' }}>
                             <option value="">-- Select Fulfillment --</option>
                             <option value="Delivery" @selected(isset($editBill) && in_array($editBill->delivery_type ?? ($editBill->fulfillment ?? ''), ['Delivery', 'Delivered']))>Delivery</option>
-                            <option value="Pick Up" @selected(isset($editBill) && in_array($editBill->delivery_type ?? ($editBill->fulfillment ?? ''), ['Pick Up', 'Store Pickup']))>Pick Up</option>
+                            <option value="Pick Up" @selected(!isset($editBill) || in_array($editBill->delivery_type ?? ($editBill->fulfillment ?? ''), ['Pick Up', 'Store Pickup']))>Pick Up</option>
                             <option value="Other" @selected(isset($editBill) && ($editBill->delivery_type ?? ($editBill->fulfillment ?? '')) === 'Other')>Other</option>
                         </select>
                     </div>
@@ -650,7 +668,7 @@
                                 <i class="fas fa-sliders-h mr-1 text-info"></i> Others
                             </a>
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-none">
                             <a class="nav-link" id="pos-tab-pets-link" data-toggle="tab" href="#pos-tab-pets" role="tab">
                                 <i class="fas fa-paw mr-1 text-warning"></i> Pet Details
                             </a>
@@ -1586,7 +1604,8 @@
     window.STORE_NAME = "{{ config('app.name', 'UrbanPOS') }}";
     window.POS_LOCK_VERIFY_URL = "{{ route('pos.verify-pin') }}";
     window.BRANCH_UPI_ID = "{{ $branch->upi_id ?? '' }}";
-    window.BRANCH_UPI_NAME = "{{ $branch->upi_payee_name ?? ($branch->name ?? 'UrbanPOS') }}";
+    window.BRANCH_UPI_NAME = "{{ $branch->upi_payee_name ?? ($branch->name ?? 'Ramdev Car Accessories') }}";
+    window.BRANCH_GST_ENABLED = {{ ($branch?->gst_billing_enabled ?? true) ? 'true' : 'false' }};
     window.ISL_URL = "{{ route('sales.sales-bills.item-list') }}";
     window.CUSTOMER_SEARCH_URL = "{{ route('sales.sales-bills.customer-search') }}";
     window.CUSTOMER_INVOICES_URL = "{{ url('sales/sales-bills/customer-invoices') }}";

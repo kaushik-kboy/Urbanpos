@@ -847,6 +847,58 @@ class ReportController extends Controller
         return view('reports.customer-master', compact('customers', 'categories', 'branches', 'branchId'));
     }
 
+    public function vehicleSales(Request $request)
+    {
+        $from = $request->input('from_date', now()->startOfMonth()->toDateString());
+        $to = $request->input('to_date', now()->toDateString());
+        $branchId = $this->resolveReportBranchId($request);
+
+        $query = SalesBill::with(['customer', 'branch'])
+            ->whereDate('bill_date', '>=', $from)
+            ->whereDate('bill_date', '<=', $to)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($request->filled('vehicle_no'), fn ($q) => $q->where('vehicle_no', 'like', '%' . trim($request->vehicle_no) . '%'))
+            ->when($request->filled('mechanic_name'), fn ($q) => $q->where('mechanic_name', 'like', '%' . trim($request->mechanic_name) . '%'))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $s = trim($request->search);
+                $q->where(function ($sub) use ($s) {
+                    $sub->where('bill_number', 'like', "%{$s}%")
+                        ->orWhere('vehicle_no', 'like', "%{$s}%")
+                        ->orWhere('vehicle_model', 'like', "%{$s}%")
+                        ->orWhere('mechanic_name', 'like', "%{$s}%")
+                        ->orWhereHas('customer', fn ($cq) => $cq->where('name', 'like', "%{$s}%"));
+                });
+            });
+
+        if (in_array($request->query('export'), ['excel', 'xlsx', 'csv'])) {
+            return $this->exportQueryOrData(
+                (clone $query)->orderByDesc('bill_date'),
+                ['Bill No', 'Bill Date', 'Customer', 'Vehicle No', 'Car Model', 'Odometer KM', 'Mechanic', 'Total Amount'],
+                fn ($b) => [
+                    $b->bill_number,
+                    optional($b->bill_date)->format('d-m-Y') ?? (string) $b->bill_date,
+                    $b->customer?->name ?? 'Walk-in',
+                    $b->vehicle_no ?? '-',
+                    $b->vehicle_model ?? '-',
+                    $b->odometer_km ?? '-',
+                    $b->mechanic_name ?? '-',
+                    number_format((float) $b->total, 2, '.', ''),
+                ],
+                'vehicle_mechanic_sales_' . date('Ymd_His')
+            );
+        }
+
+        $summary = [
+            'total_bills' => (clone $query)->count(),
+            'vehicle_bills' => (clone $query)->whereNotNull('vehicle_no')->where('vehicle_no', '!=', '')->count(),
+            'total_amount' => (float) (clone $query)->sum('total'),
+        ];
+
+        $bills = $query->orderByDesc('bill_date')->orderByDesc('id')->paginate(25)->withQueryString();
+
+        return view('reports.vehicle-sales', compact('bills', 'from', 'to', 'summary'));
+    }
+
     public function customerPetDetails(Request $request)
     {
         $query = Customer::with(['pets.petType', 'pets.breed'])

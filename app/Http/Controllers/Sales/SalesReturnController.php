@@ -89,7 +89,7 @@ class SalesReturnController extends Controller
 
         $salesReturns = $query->paginate(20)->withQueryString();
         $branches = Branch::orderBy('name')->pluck('name', 'id');
-        $customers = Customer::where('status', true)->orderBy('name')->limit(30)->get(['id', 'name', 'mobile'])
+        $customers = Customer::forBranch(session('active_branch_id'))->where('status', true)->orderBy('name')->limit(30)->get(['id', 'name', 'mobile'])
             ->mapWithKeys(fn ($c) => [$c->id => $c->mobile ? "{$c->name} ({$c->mobile})" : $c->name]);
         $returnModes = ['Cash', 'Credit Note', 'Replacement'];
 
@@ -709,7 +709,7 @@ class SalesReturnController extends Controller
         $custId = old('customer_id', $salesReturn?->customer_id ?? $presetCustomerId);
         $branchId = old('branch_id', $salesReturn?->branch_id ?? $this->resolveActiveBranchId());
 
-        $customers = Customer::where('status', true)
+        $customers = Customer::forBranch($branchId)->where('status', true)
             ->orderBy('name')
             ->limit(50)
             ->get(['id', 'name', 'mobile'])

@@ -21,18 +21,19 @@ class ItemController extends Controller
 
     public function index(Request $request)
     {
-        $query = Item::with(['brand', 'supplier']);
+        $activeBranch = session('active_branch_id');
+        $query = Item::with(['brand', 'supplier'])->forBranch($activeBranch);
 
         if ($request->filled('name')) {
             $rawTerm = trim($request->input('name'));
 
             // 1. Exact Item Code Match Priority: If the query matches an exact item_code, show that item exclusively!
-            if (Item::where('item_code', $rawTerm)->exists()) {
+            if (Item::forBranch($activeBranch)->where('item_code', $rawTerm)->exists()) {
                 $query->where('item_code', $rawTerm);
-            } elseif (Item::where('ean_upc_code', $rawTerm)->exists()) {
+            } elseif (Item::forBranch($activeBranch)->where('ean_upc_code', $rawTerm)->exists()) {
                 // 2. Exact Barcode Match Priority
                 $query->where('ean_upc_code', $rawTerm);
-            } elseif (Item::where('part_number', $rawTerm)->exists()) {
+            } elseif (Item::forBranch($activeBranch)->where('part_number', $rawTerm)->exists()) {
                 // 3. Exact Part Number Match Priority
                 $query->where('part_number', $rawTerm);
             } else {
@@ -117,7 +118,7 @@ class ItemController extends Controller
         $this->applySorting($query, $allowedSorts, ['name' => 'asc']);
 
         $items = $query->paginate($this->perPage())->withQueryString();
-        $suppliers = Supplier::orderBy('name')->pluck('name', 'id');
+        $suppliers = Supplier::forBranch($activeBranch)->orderBy('name')->pluck('name', 'id');
         $brands = Brand::orderBy('name')->pluck('name', 'id');
         $categories = $this->categoryValues(['CATEGORY', 'Category', 'category', 'Categories', 'CAT'], 'CATEGORY')['values'];
 
@@ -126,6 +127,7 @@ class ItemController extends Controller
 
     public function create(Request $request)
     {
+        $activeBranchId = $this->resolveBranchIdForMaster($request);
         $item = null;
         if ($request->filled('copy_from')) {
             $source = Item::find($request->input('copy_from'));
@@ -136,13 +138,13 @@ class ItemController extends Controller
                 $baseName = trim(preg_replace('/\s*\(Copy(\s+\d+)?\)$/i', '', $source->name));
                 $copyName = $baseName . ' (Copy)';
                 $counter = 2;
-                while (Item::where('name', $copyName)->exists()) {
+                while (Item::forBranch($activeBranchId)->where('name', $copyName)->exists()) {
                     $copyName = $baseName . ' (Copy ' . $counter . ')';
                     $counter++;
                 }
                 $item->name = $copyName;
-                $item->ean_upc_code = Item::generateUniqueEanUpc();
-                $item->item_code = Item::generateUniqueItemCode();
+                $item->ean_upc_code = Item::generateUniqueEanUpc($activeBranchId);
+                $item->item_code = Item::generateUniqueItemCode($activeBranchId);
 
                 // Ensure referenced foreign keys are still valid
                 if ($item->brand_id && !Brand::where('id', $item->brand_id)->exists()) {
@@ -180,30 +182,37 @@ class ItemController extends Controller
             }
         }
 
-        $suggestedItemCode = $item?->item_code ?: Item::generateUniqueItemCode();
+        $suggestedItemCode = $item?->item_code ?: Item::generateUniqueItemCode($activeBranchId);
 
         return view('master.items.create', array_merge(['item' => $item, 'suggestedItemCode' => $suggestedItemCode], $this->formOptions()));
     }
 
-    public function generateItemCode()
+    public function generateItemCode(Request $request)
     {
+        $branchId = $this->resolveBranchIdForMaster($request);
+
         return response()->json([
             'success' => true,
-            'item_code' => Item::generateUniqueItemCode(),
+            'item_code' => Item::generateUniqueItemCode($branchId),
         ]);
     }
 
-    public function generateBarcode()
+    public function generateBarcode(Request $request)
     {
+        $branchId = $this->resolveBranchIdForMaster($request);
+
         return response()->json([
             'success' => true,
-            'barcode' => Item::generateUniqueEanUpc(),
+            'barcode' => Item::generateUniqueEanUpc($branchId),
         ]);
     }
 
     public function store(Request $request)
     {
         $data = $this->sanitizeItemData($this->validateData($request));
+        if (empty($data['branch_id'])) {
+            $data['branch_id'] = $this->resolveBranchIdForMaster($request);
+        }
         $item = Item::create($data);
         if ($request->has('custom_fields')) {
             $item->syncCustomFields($request->input('custom_fields', []));
@@ -265,7 +274,7 @@ class ItemController extends Controller
             'brand_id', 'supplier_id', 'department_value_id', 'category_value_id',
             'brand_value_id', 'gst_tax_id', 'shelf_life_days', 'minimum_shelf_life_days',
             'hsn_code', 'alias', 'ean_upc_code', 'item_code',
-            'part_number', 'car_compatibility', 'warranty_months'
+            'part_number', 'car_compatibility', 'warranty_months', 'units_per_box'
         ];
         foreach ($nullableFields as $field) {
             if (array_key_exists($field, $data) && ($data[$field] === '' || (is_string($data[$field]) && trim($data[$field]) === ''))) {
@@ -289,7 +298,7 @@ class ItemController extends Controller
 
         return [
             'brands' => Brand::where('status', true)->orderBy('name')->pluck('name', 'id'),
-            'suppliers' => Supplier::where('status', true)->orderBy('name')->pluck('name', 'id'),
+            'suppliers' => Supplier::forBranch(session('active_branch_id'))->where('status', true)->orderBy('name')->pluck('name', 'id'),
             'gstTaxes' => GstTax::where('status', true)->orderBy('description')->pluck('description', 'id'),
             'productTypes' => \App\Models\ProductType::where('status', true)->orderBy('name')->pluck('name', 'name'),
             'departmentValues' => $dept['values'],
@@ -331,11 +340,31 @@ class ItemController extends Controller
         ];
     }
 
+    private function resolveBranchIdForMaster(Request $request): ?int
+    {
+        $raw = $request->input('branch_id');
+        if ($raw !== null && $raw !== '' && $raw !== 'all' && is_numeric($raw)) {
+            return (int) $raw;
+        }
+        $activeBranch = session('active_branch_id');
+        if ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch)) {
+            return (int) $activeBranch;
+        }
+
+        return $request->user()?->branch_id ? (int) $request->user()->branch_id : null;
+    }
+
     private function validateData(Request $request, ?Item $item = null): array
     {
-        $eanRule = $item
-            ? ['nullable', 'string', 'max:100', 'unique:items,ean_upc_code,'.$item->id]
-            : ['nullable', 'string', 'max:100', 'unique:items,ean_upc_code'];
+        $branchId = $item?->branch_id ?? $this->resolveBranchIdForMaster($request);
+        $branchScope = fn ($q) => $branchId ? $q->where('branch_id', $branchId) : $q->whereNull('branch_id');
+
+        $eanRule = [
+            'nullable',
+            'string',
+            'max:100',
+            \Illuminate\Validation\Rule::unique('items', 'ean_upc_code')->where($branchScope)->ignore($item?->id),
+        ];
 
         $landingRules = ['required', 'numeric', 'min:0'];
         if ($request->filled('cost_price')) {
@@ -366,9 +395,10 @@ class ItemController extends Controller
 
         $rules = [
             // General
-            'item_code' => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('items', 'item_code')->ignore($item?->id)],
+            'branch_id' => ['nullable', 'exists:branches,id'],
+            'item_code' => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('items', 'item_code')->where($branchScope)->ignore($item?->id)],
             'ean_upc_code' => $eanRule,
-            'name' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('items', 'name')->ignore($item?->id)],
+            'name' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('items', 'name')->where($branchScope)->ignore($item?->id)],
             'alias' => ['nullable', 'string', 'max:255'],
             'brand_id' => ['nullable', 'exists:brands,id'],
             'supplier_id' => ['nullable', 'exists:suppliers,id'],
@@ -402,6 +432,7 @@ class ItemController extends Controller
             'part_number' => ['nullable', 'string', 'max:100'],
             'car_compatibility' => ['nullable', 'string', 'max:255'],
             'warranty_months' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'units_per_box' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ];
 
         $messages = [
@@ -459,7 +490,10 @@ class ItemController extends Controller
                 : ['brand_id' => Brand::firstOrCreate(['name' => $v], ['status' => true])->id],
 
             'Supplier' => fn (string $v) => $v === '' ? ['supplier_id' => null]
-                : ['supplier_id' => Supplier::firstOrCreate(['name' => $v], [
+                : ['supplier_id' => Supplier::firstOrCreate([
+                    'name' => $v,
+                    'branch_id' => $this->resolveBranchIdForMaster(request()),
+                ], [
                     'currency' => 'INR', 'purchase_type' => 'Local', 'purchase_mode' => 'Credit',
                     'credit_limit' => 0, 'credit_balance' => 0, 'credit_days' => 0, 'status' => true,
                     'gst_type' => 'Un Register', 'mail_type' => 'None',

@@ -131,6 +131,7 @@
     </div>
 
     <div class="tab-pane" id="tab-gst">
+        <x-bool-select name="gst_billing_enabled" label="GST Billing Enabled" :value="$b->gst_billing_enabled ?? true" true-label="Yes (With GST / Tax Invoice)" false-label="No (Without GST / Estimate Mode)" />
         <x-field name="gst_no" label="GST No" :value="$b->gst_no ?? ''" maxlength="15" placeholder="e.g. 22AAAAA0000A1Z5" hint="Format: 2-digit state + 10-char PAN + 1 entity + Z + check (15 chars)" style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);" />
         <x-field name="pan_no" label="Pan No" :value="$b->pan_no ?? ''" />
         @php

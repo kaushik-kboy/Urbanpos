@@ -12,7 +12,7 @@ class Ledger extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'ledger_group', 'opening_balance', 'opening_balance_type',
+        'branch_id', 'name', 'ledger_group', 'opening_balance', 'opening_balance_type',
         'customer_id', 'supplier_id', 'status',
     ];
 
@@ -20,6 +20,20 @@ class Ledger extends Model
         'opening_balance' => 'decimal:2',
         'status' => 'boolean',
     ];
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function scopeForBranch($query, int|string|null $branchId)
+    {
+        if ($branchId !== null && $branchId !== '' && $branchId !== 'all' && is_numeric($branchId)) {
+            $query->where('branch_id', (int) $branchId);
+        }
+
+        return $query;
+    }
 
     public function customer(): BelongsTo
     {

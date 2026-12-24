@@ -1,9 +1,9 @@
 @extends('adminlte::page')
 
-@section('title', 'Breed Master')
+@section('title', 'Car Models')
 
 @section('content_header')
-    <h1>Breed Master</h1>
+    <h1>Car Models</h1>
 @stop
 
 @section('content')
@@ -15,21 +15,21 @@
 
     <div class="card card-primary card-outline">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <h3 class="card-title font-weight-bold mb-0"><i class="fas fa-dog mr-1"></i> Breed List</h3>
+            <h3 class="card-title font-weight-bold mb-0"><i class="fas fa-car-side mr-1"></i> Car Model List</h3>
             <div class="card-tools d-flex align-items-center ml-auto">
                 <a href="{{ route('master.breeds.create') }}" class="btn btn-primary btn-sm mr-2">
-                    <i class="fas fa-plus mr-1"></i> Add Breed
+                    <i class="fas fa-plus mr-1"></i> Add Car Model
                 </a>
                 <x-table-column-customizer table-key="master.breeds" table-id="breeds-table" button-class="btn btn-sm btn-outline-secondary mr-2" />
-                <x-import-button :import-route="route('master.breeds.import')" :sample-route="route('master.breeds.import-sample')" title="Breed" />
+                <x-import-button :import-route="route('master.breeds.import')" :sample-route="route('master.breeds.import-sample')" title="Car Model" />
             </div>
         </div>
         <div class="card-body p-0">
             <table id="breeds-table" class="table table-striped mb-0">
                 <thead>
                     <tr>
-                        <th>Breed Name</th>
-                        <th>Pet Type</th>
+                        <th>Car Model</th>
+                        <th>Car Make</th>
                         <th>Status</th>
                         <th class="text-right">Actions</th>
                     </tr>
@@ -45,7 +45,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="text-center text-muted py-3">No breeds yet.</td></tr>
+                        <tr><td colspan="4" class="text-center text-muted py-3">No car models yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>

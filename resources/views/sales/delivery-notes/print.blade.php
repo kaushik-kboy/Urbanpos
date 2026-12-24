@@ -68,7 +68,7 @@
     <table class="header-table" style="margin-bottom: 15px;">
         <tr>
             <td style="width: 60%;">
-                <div class="header-title">URBAN PETS POS</div>
+                <div class="header-title">RAMDEV CAR ACCESSORIES</div>
                 <div><strong>Dispatch Branch:</strong> {{ $salesDeliveryNote->branch?->name }}</div>
                 <div>{{ $salesDeliveryNote->branch?->address }}</div>
                 @if ($salesDeliveryNote->branch?->phone)
@@ -169,7 +169,7 @@
             Transporter / Driver's Signature
         </div>
         <div class="sign-line">
-            For URBAN PETS POS<br>(Authorized Signatory)
+            For RAMDEV CAR ACCESSORIES<br>(Authorized Signatory)
         </div>
     </div>
 </body>

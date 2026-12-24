@@ -21,6 +21,11 @@ class LedgerController extends Controller
     {
         $query = Ledger::query();
 
+        $activeBranch = session('active_branch_id');
+        if ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch)) {
+            $query->where('branch_id', (int) $activeBranch);
+        }
+
         if ($request->filled('search')) {
             $query->where('name', 'like', "%{$request->search}%");
         }
@@ -68,6 +73,12 @@ class LedgerController extends Controller
     public function store(Request $request)
     {
         $data = $this->validateData($request);
+        if (empty($data['branch_id'])) {
+            $activeBranch = session('active_branch_id');
+            $data['branch_id'] = ($activeBranch && $activeBranch !== 'all' && is_numeric($activeBranch))
+                ? (int) $activeBranch
+                : ($request->user()?->branch_id ?? 1);
+        }
         Ledger::create($data);
 
         return redirect()->route('finance.ledgers.index')->with('status', 'Ledger created successfully.');

@@ -1,14 +1,17 @@
 @php
+    $branchGstEnabled = $salesBill->branch ? $salesBill->branch->isGstBillingEnabled() : true;
+    $docTitle = !$branchGstEnabled ? 'ESTIMATE' : $receiptSettings->getDocumentTitle();
     $receiptSettings = $receiptSettings ?? \App\Models\ReceiptSetting::forDocument('sales_bill', $salesBill->branch_id ?? null);
     $accentColor = $receiptSettings->getAccentColor();
     $headerLayout = $receiptSettings->getHeaderLayout();
-    $storeName = $receiptSettings->store_name ?: ($salesBill->branch?->name ?: 'Urban Pets');
-    $tagline = $receiptSettings->tagline ?: 'Pet Care For A Happier Tomorrow';
-    $phone = $receiptSettings->phone ?: ($salesBill->branch?->phone ?: '9662825744');
-    $email = $receiptSettings->email ?: ($salesBill->branch?->email ?: 'support@urbanpets.in');
-    $gstin = $receiptSettings->gstin ?: ($salesBill->branch?->gst_number ?: '24ABCDE1234F1Z5');
-    $address = $receiptSettings->header_address ?: ($salesBill->branch?->address ?: 'Shop No. 1, Ahmedabad, Gujarat - 380015');
-    $logoUrl = $receiptSettings->logo_path ?: ($salesBill->branch?->logo_url ?? asset('images/urbanpets-logo.png'));
+    $storeName = $receiptSettings->store_name ?: ($salesBill->branch?->name ?: 'RAMDEV CAR ACCESSORIES');
+    $storeNameSize = max(12, min(60, (int) ($receiptSettings->store_name_size ?: 24)));
+    $tagline = $receiptSettings->tagline ?: 'Quality Car Accessories & Auto Parts';
+    $phone = $receiptSettings->phone ?: ($salesBill->branch?->phone ?: '');
+    $email = $receiptSettings->email ?: ($salesBill->branch?->email ?: '');
+    $gstin = $receiptSettings->gstin ?: ($salesBill->branch?->gst_no ?: '');
+    $address = $receiptSettings->header_address ?: ($salesBill->branch?->address_line1 ?: 'Deesa, Gujarat - 385535');
+    $logoUrl = $receiptSettings->logo_path ?: ($salesBill->branch?->logo_url ?? asset('images/ramdev-logo.jpg'));
     $logoWidth = $receiptSettings->logo_width ?: 120;
     $showLogo = $receiptSettings->show_logo && !empty($logoUrl);
 
@@ -79,23 +82,42 @@
     $paymentRefStr = $salesBill->posting_key ?: ($salesBill->bill_number ?: 'REF-' . $salesBill->id);
 @endphp
 
-<div class="a4-gst-invoice-root" style="--accent: {{ $accentColor }}; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #1e293b; line-height: 1.35; font-size: 11px;">
+<div class="a4-gst-invoice-root" style="--accent: {{ $accentColor }}; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; color: #0f172a; line-height: 1.42; font-size: 13.5px;">
     <style>
         .a4-gst-invoice-root {
             background: #fff;
             max-width: 820px;
+            min-height: 274mm;
             margin: 0 auto;
-            padding: 16px 20px;
+            padding: 18px 22px;
             border: 1px solid #cbd5e1;
             box-shadow: 0 4px 18px rgba(0,0,0,0.06);
             border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .a4-gst-invoice-root .a4-main-body {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .a4-gst-invoice-root .a4-items-wrap {
+            flex: 1;
+            border: 1px solid #94a3b8;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
         .a4-gst-invoice-root table {
             border-collapse: collapse;
             width: 100%;
         }
         .a4-gst-invoice-root th, .a4-gst-invoice-root td {
-            padding: 4px 6px;
+            padding: 7px 9px;
         }
         .a4-gst-invoice-root .border-box {
             border: 1px solid #cbd5e1;
@@ -120,10 +142,13 @@
                 background: #fff !important;
                 padding: 0 !important;
                 margin: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
             .a4-gst-invoice-root {
                 max-width: 100% !important;
                 width: 100% !important;
+                min-height: 276mm !important;
                 border: none !important;
                 box-shadow: none !important;
                 padding: 0 !important;
@@ -138,6 +163,7 @@
             }
         }
     </style>
+    <div class="a4-main-body">
 
     {{-- ── 1. HEADER SECTION (Based on $headerLayout) ────────────────────────── --}}
     @if($headerLayout === 'centered')
@@ -153,7 +179,7 @@
             @if($showLogo)
                 <img src="{{ $logoUrl }}" alt="Logo" style="width: {{ $logoWidth }}px; max-width: 100%; max-height: 140px; height: auto; object-fit: contain; margin-bottom: 4px;">
             @endif
-            <div style="font-size: 20px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--accent);">
+            <div style="font-size: {{ $storeNameSize }}px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; color: var(--accent);">
                 {{ $storeName }}
             </div>
             @if($tagline)
@@ -163,26 +189,30 @@
                 {!! nl2br(e($address)) !!}
             </div>
             <div style="font-size: 10.5px; color: #334155; margin-top: 2px;">
-                <strong>Phone:</strong> {{ $phone }} | <strong>Email:</strong> {{ $email }} | <strong>GSTIN:</strong> {{ $gstin }}
+                <strong>Phone:</strong> {{ $phone }}@if($email) | <strong>Email:</strong> {{ $email }}@endif @if($branchGstEnabled && $gstin) | <strong>GSTIN:</strong> {{ $gstin }}@endif
             </div>
 
             <div style="display: inline-block; background: #0f172a; color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 1.5px; padding: 4px 24px; border-radius: 4px; margin-top: 8px;">
-                {{ $receiptSettings->getDocumentTitle() }}
+                {{ $docTitle }}
             </div>
         </div>
 
         {{-- Meta Grid below centered header --}}
         <div style="display: flex; justify-content: space-between; font-size: 10.5px; margin-bottom: 10px; background: #f8fafc; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 4px;">
             <div style="width: 48%;">
-                <div><strong>Invoice No. :</strong> {{ $salesBill->bill_number }}</div>
-                <div><strong>Invoice Date :</strong> {{ $salesBill->bill_date ? $salesBill->bill_date->format('d/m/Y') : now()->format('d/m/Y') }}</div>
-                <div><strong>Customer Type :</strong> {{ $customerGstin !== 'Unregistered' ? 'B2B (Registered)' : 'Retail (B2C)' }}</div>
+                <div><strong>{{ $branchGstEnabled ? 'Invoice' : 'Bill' }} No. :</strong> {{ $salesBill->bill_number }}</div>
+                <div><strong>{{ $branchGstEnabled ? 'Invoice' : 'Bill' }} Date :</strong> {{ $salesBill->bill_date ? $salesBill->bill_date->format('d/m/Y') : now()->format('d/m/Y') }}</div>
+                @if($branchGstEnabled)
+                    <div><strong>Customer Type :</strong> {{ $customerGstin !== 'Unregistered' ? 'B2B (Registered)' : 'Retail (B2C)' }}</div>
+                @endif
             </div>
+            @if($branchGstEnabled)
             <div style="width: 48%; text-align: right;">
                 <div><strong>Place of Supply :</strong> {{ $salesBill->branch?->state ?: 'Gujarat (24)' }}</div>
                 <div><strong>GST Status :</strong> {{ $customerGstin !== 'Unregistered' ? 'Registered' : 'Unregistered' }}</div>
                 <div><strong>Reverse Charge :</strong> No</div>
             </div>
+            @endif
         </div>
 
     @elseif($headerLayout === 'logo_left_address_right')
@@ -192,37 +222,37 @@
                 @if($showLogo)
                     <img src="{{ $logoUrl }}" alt="Logo" style="width: {{ $logoWidth }}px; max-width: 100%; max-height: 140px; height: auto; object-fit: contain; margin-bottom: 4px;">
                 @endif
-                <div style="font-size: 20px; font-weight: 900; color: var(--accent); text-transform: uppercase;">
+                <div style="font-size: {{ $storeNameSize }}px; font-weight: 900; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px;">
                     {{ $storeName }}
                 </div>
                 @if($tagline)
-                    <div style="font-size: 9.5px; color: #64748b; font-weight: bold;">{{ $tagline }}</div>
+                    <div style="font-size: 11.5px; color: #475569; font-weight: 700;">{{ $tagline }}</div>
                 @endif
             </div>
-            <div style="width: 52%; text-align: right; font-size: 10px; color: #334155; line-height: 1.4;">
-                <div style="font-size: 9px; font-weight: 800; color: #64748b; letter-spacing: 0.5px; text-transform: uppercase;">{{ $headerOfficeTitle }}</div>
-                <div style="font-weight: bold; font-size: 12px; color: #0f172a;">{{ $storeName }}</div>
+            <div style="width: 52%; text-align: right; font-size: 12.5px; color: #1e293b; line-height: 1.45;">
+                <div style="font-size: 10.5px; font-weight: 800; color: #64748b; letter-spacing: 0.5px; text-transform: uppercase;">{{ $headerOfficeTitle }}</div>
+                <div style="font-weight: bold; font-size: 14px; color: #0f172a;">{{ $storeName }}</div>
                 <div>{!! nl2br(e($address)) !!}</div>
-                <div><strong>Phone:</strong> {{ $phone }} | <strong>Email:</strong> {{ $email }}</div>
-                <div><strong>GSTIN:</strong> {{ $gstin }}</div>
+                <div><strong>Phone:</strong> {{ $phone }}@if($email) | <strong>Email:</strong> {{ $email }}@endif</div>
+                @if($branchGstEnabled && $gstin)<div><strong>GSTIN:</strong> {{ $gstin }}</div>@endif
             </div>
         </div>
 
         {{-- Full-width Colored Banner --}}
-        <div style="background-color: var(--accent); color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 5px 12px; border-radius: 3px; font-weight: bold; margin-bottom: 10px;">
-            <span style="font-size: 13px; letter-spacing: 1px;">{{ $receiptSettings->getDocumentTitle() }}</span>
-            <span style="font-size: 10px; opacity: 0.9;">Original for Recipient</span>
+        <div style="background-color: var(--accent); color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 7px 14px; border-radius: 4px; font-weight: bold; margin-bottom: 12px;">
+            <span style="font-size: 16px; letter-spacing: 1.2px;">{{ $docTitle }}</span>
+            <span style="font-size: 11.5px; opacity: 0.95;">Original for Recipient</span>
         </div>
 
     @elseif($headerLayout === 'logo_right_address_left')
         {{-- Inverted Split: Address Left, Logo Right --}}
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
             <div style="width: 52%; font-size: 10px; color: #334155; line-height: 1.4;">
-                <div style="font-weight: 900; font-size: 18px; color: var(--accent); text-transform: uppercase;">{{ $storeName }}</div>
+                <div style="font-weight: 900; font-size: {{ $storeNameSize }}px; color: var(--accent); text-transform: uppercase;">{{ $storeName }}</div>
                 @if($tagline)<div style="font-size: 9.5px; color: #64748b; font-weight: bold; margin-bottom: 2px;">{{ $tagline }}</div>@endif
                 <div>{!! nl2br(e($address)) !!}</div>
-                <div><strong>Phone:</strong> {{ $phone }} | <strong>Email:</strong> {{ $email }}</div>
-                <div><strong>GSTIN:</strong> {{ $gstin }}</div>
+                <div><strong>Phone:</strong> {{ $phone }}@if($email) | <strong>Email:</strong> {{ $email }}@endif</div>
+                @if($branchGstEnabled && $gstin)<div><strong>GSTIN:</strong> {{ $gstin }}</div>@endif
             </div>
             <div style="width: 45%; text-align: right;">
                 @if($showLogo)
@@ -232,7 +262,7 @@
         </div>
 
         <div style="background-color: var(--accent); color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 5px 12px; border-radius: 3px; font-weight: bold; margin-bottom: 10px;">
-            <span style="font-size: 13px; letter-spacing: 1px;">{{ $receiptSettings->getDocumentTitle() }}</span>
+            <span style="font-size: 13px; letter-spacing: 1px;">{{ $docTitle }}</span>
             <span style="font-size: 10px; opacity: 0.9;">Original for Recipient</span>
         </div>
 
@@ -244,7 +274,7 @@
                 @if($showLogo)
                     <img src="{{ $logoUrl }}" alt="Logo" style="width: {{ $logoWidth }}px; max-width: 100%; max-height: 140px; height: auto; object-fit: contain; margin-bottom: 6px;">
                 @endif
-                <div style="font-size: 18px; font-weight: 800; color: var(--accent); text-transform: uppercase;">
+                <div style="font-size: {{ $storeNameSize }}px; font-weight: 800; color: var(--accent); text-transform: uppercase;">
                     {{ $storeName }}
                 </div>
                 @if($tagline)
@@ -252,25 +282,25 @@
                 @endif
                 <div style="font-size: 10px; color: #334155; line-height: 1.35; margin-top: 3px;">
                     <div>{!! nl2br(e($address)) !!}</div>
-                    <div><strong>GSTIN:</strong> {{ $gstin }}</div>
-                    <div><strong>Phone:</strong> {{ $phone }} | <strong>Email:</strong> {{ $email }}</div>
+                    @if($branchGstEnabled && $gstin)<div><strong>GSTIN:</strong> {{ $gstin }}</div>@endif
+                    <div><strong>Phone:</strong> {{ $phone }}@if($email) | <strong>Email:</strong> {{ $email }}@endif</div>
                 </div>
             </div>
 
-            {{-- Right Column: TAX INVOICE Box & Metadata Grid --}}
+            {{-- Right Column: TAX INVOICE / ESTIMATE Box & Metadata Grid --}}
             <div style="width: 42%;">
                 <div style="background: var(--accent); color: #fff; text-align: center; padding: 4px; border-radius: 3px 3px 0 0;">
-                    <div style="font-weight: 800; font-size: 13px; letter-spacing: 1px;">{{ $receiptSettings->getDocumentTitle() }}</div>
+                    <div style="font-weight: 800; font-size: 13px; letter-spacing: 1px;">{{ $docTitle }}</div>
                     <div style="font-size: 8.5px; opacity: 0.9; text-transform: uppercase;">Original for Recipient</div>
                 </div>
                 <div style="border: 1px solid var(--accent); border-top: none; padding: 4px 8px; font-size: 10px; background: #fff; border-radius: 0 0 3px 3px;">
                     <table style="width: 100%; border-collapse: collapse;">
-                        <tr><td style="color: #475569; width: 95px; padding: 2px 0;">Invoice No.</td><td style="padding: 2px 0;">: <strong>{{ $salesBill->bill_number }}</strong></td></tr>
-                        <tr><td style="color: #475569; padding: 2px 0;">Invoice Date</td><td style="padding: 2px 0;">: {{ $salesBill->bill_date ? $salesBill->bill_date->format('d/m/Y') : now()->format('d/m/Y') }}</td></tr>
-                        @if($receiptSettings->show_order_ref ?? true)
+                        <tr><td style="color: #475569; width: 95px; padding: 2px 0;">{{ $branchGstEnabled ? 'Invoice' : 'Bill' }} No.</td><td style="padding: 2px 0;">: <strong>{{ $salesBill->bill_number }}</strong></td></tr>
+                        <tr><td style="color: #475569; padding: 2px 0;">{{ $branchGstEnabled ? 'Invoice' : 'Bill' }} Date</td><td style="padding: 2px 0;">: {{ $salesBill->bill_date ? $salesBill->bill_date->format('d/m/Y') : now()->format('d/m/Y') }}</td></tr>
+                        @if($branchGstEnabled && ($receiptSettings->show_order_ref ?? true))
                             <tr><td style="color: #475569; padding: 2px 0;">Order Ref</td><td style="padding: 2px 0;">: {{ $salesBill->sales_delivery_note_id ? 'DN-' . $salesBill->sales_delivery_note_id : ($salesBill->posting_key ?: 'ORD-' . $salesBill->id) }}</td></tr>
                         @endif
-                        @if($receiptSettings->show_supply_details ?? true)
+                        @if($branchGstEnabled && ($receiptSettings->show_supply_details ?? true))
                             <tr><td style="color: #475569; padding: 2px 0;">Mode of Supply</td><td style="padding: 2px 0;">: {{ $customerGstin !== 'Unregistered' ? 'B2B Supply' : 'Retail Sale' }}</td></tr>
                             <tr><td style="color: #475569; padding: 2px 0;">Reverse Charge</td><td style="padding: 2px 0;">: No</td></tr>
                             <tr><td style="color: #475569; padding: 2px 0;">Place of Supply</td><td style="padding: 2px 0;">: {{ $salesBill->branch?->state ?: 'Gujarat (24)' }}</td></tr>
@@ -285,11 +315,11 @@
     {{-- ── 2. BILL TO, SHIP TO & INVOICE DETAILS SECTION ────────────────────────── --}}
     <div style="display: flex; justify-content: space-between; margin-bottom: 12px; gap: 10px; align-items: stretch;">
         {{-- Bill To Card --}}
-        <div style="flex: 1; border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; background: #fff;">
-            <div style="background: color-mix(in srgb, var(--accent) 10%, #f8fafc); border-bottom: 1px solid #cbd5e1; padding: 4px 8px; font-weight: bold; font-size: 10px; color: var(--accent); text-transform: uppercase;">
+        <div style="flex: 1; border: 1px solid #94a3b8; border-radius: 4px; overflow: hidden; background: #fff;">
+            <div style="background: color-mix(in srgb, var(--accent) 10%, #f8fafc); border-bottom: 1px solid #94a3b8; padding: 5px 10px; font-weight: bold; font-size: 12px; color: var(--accent); text-transform: uppercase;">
                 BILL TO:
             </div>
-            <div style="padding: 6px 8px; font-size: 10px; line-height: 1.45;">
+            <div style="padding: 8px 10px; font-size: 12.5px; line-height: 1.5;">
                 <table style="width: 100%;">
                     <tr><td style="width: 65px; color: #64748b;">Name</td><td>: <strong>{{ $customerName }}</strong></td></tr>
                     @if($customerMobile)
@@ -299,7 +329,7 @@
                         <tr><td style="color: #64748b;">Pet Name</td><td>: <strong>{{ $petName }}</strong></td></tr>
                     @endif
                     <tr><td style="color: #64748b; vertical-align: top;">Address</td><td>: {{ $customerAddress }}</td></tr>
-                    @if($hasValidGstin)
+                    @if($branchGstEnabled && $hasValidGstin)
                         <tr><td style="color: #64748b;">GSTIN</td><td>: <strong>{{ $customerGstin }}</strong></td></tr>
                     @endif
                 </table>
@@ -325,17 +355,19 @@
 
         @if($headerLayout !== 'logo_left_address_below')
             {{-- In Split / Centered layouts: Invoice Details card beside parties --}}
-            <div style="flex: 1; border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; background: #fff;">
-                <div style="background: color-mix(in srgb, var(--accent) 10%, #f8fafc); border-bottom: 1px solid #cbd5e1; padding: 4px 8px; font-weight: bold; font-size: 10px; color: var(--accent); text-transform: uppercase;">
-                    Invoice Details:
+            <div style="flex: 1; border: 1px solid #94a3b8; border-radius: 4px; overflow: hidden; background: #fff;">
+                <div style="background: color-mix(in srgb, var(--accent) 10%, #f8fafc); border-bottom: 1px solid #94a3b8; padding: 5px 10px; font-weight: bold; font-size: 12px; color: var(--accent); text-transform: uppercase;">
+                    {{ $branchGstEnabled ? 'Invoice' : 'Bill' }} Details:
                 </div>
-                <div style="padding: 6px 8px; font-size: 10px; line-height: 1.45;">
+                <div style="padding: 8px 10px; font-size: 12.5px; line-height: 1.5;">
                     <table style="width: 100%;">
-                        <tr><td style="width: 105px; color: #64748b;">Invoice No:</td><td><strong>{{ $salesBill->bill_number }}</strong></td></tr>
+                        <tr><td style="width: 105px; color: #64748b;">{{ $branchGstEnabled ? 'Invoice' : 'Bill' }} No:</td><td><strong>{{ $salesBill->bill_number }}</strong></td></tr>
                         <tr><td style="color: #64748b;">Date:</td><td>{{ $salesBill->bill_date ? $salesBill->bill_date->format('d/m/Y') : now()->format('d/m/Y') }}</td></tr>
-                        <tr><td style="color: #64748b;">Place of Supply:</td><td>{{ $salesBill->branch?->state ? ($salesBill->branch->state_code ? $salesBill->branch->state_code . ' - ' . $salesBill->branch->state : (str_contains($salesBill->branch->state, '-') ? $salesBill->branch->state : '24 - ' . $salesBill->branch->state)) : '24 - Gujarat' }}</td></tr>
-                        <tr><td style="color: #64748b;">GST Type:</td><td><strong>{{ $customerGstType }}</strong></td></tr>
-                        @if($salesBill->posting_key || $salesBill->sales_delivery_note_id)
+                        @if($branchGstEnabled)
+                            <tr><td style="color: #64748b;">Place of Supply:</td><td>{{ $salesBill->branch?->state ? ($salesBill->branch->state_code ? $salesBill->branch->state_code . ' - ' . $salesBill->branch->state : (str_contains($salesBill->branch->state, '-') ? $salesBill->branch->state : '24 - ' . $salesBill->branch->state)) : '24 - Gujarat' }}</td></tr>
+                            <tr><td style="color: #64748b;">GST Type:</td><td><strong>{{ $customerGstType }}</strong></td></tr>
+                        @endif
+                        @if($branchGstEnabled && ($salesBill->posting_key || $salesBill->sales_delivery_note_id))
                             <tr><td style="color: #64748b;">Order Ref:</td><td>{{ $salesBill->sales_delivery_note_id ? 'DN-' . $salesBill->sales_delivery_note_id : $salesBill->posting_key }}</td></tr>
                         @endif
                     </table>
@@ -345,34 +377,36 @@
     </div>
 
     @php
-        $leadCols = 2 + ($receiptSettings->show_hsn_code ? 1 : 0) + ($receiptSettings->show_item_code ? 1 : 0);
-        $totalCols = $leadCols + 1 + ($receiptSettings->show_mrp ? 1 : 0) + ($receiptSettings->show_discount ? 1 : 0) + 4;
+        $showHsnCol = $branchGstEnabled && ($receiptSettings->show_hsn_code ?? true);
+        $leadCols = 2 + ($showHsnCol ? 1 : 0) + ($receiptSettings->show_item_code ? 1 : 0);
+        $gstCols = $branchGstEnabled ? 3 : 0;
+        $totalCols = $leadCols + 2 + ($receiptSettings->show_discount ? 1 : 0) + $gstCols + 1;
     @endphp
 
     {{-- ── 3. ITEMS TABLE ──────────────────────────────────────────────────────── --}}
-    <div style="border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; margin-bottom: 12px;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 9.5px;">
+    <div class="a4-items-wrap">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
             <thead>
                 <tr style="background: var(--accent); color: #ffffff; text-align: left;">
-                    <th style="width: 25px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2);">Sr.</th>
-                    @if($receiptSettings->show_hsn_code ?? true)
-                        <th style="width: 55px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2);">HSN</th>
+                    <th style="width: 34px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2);">Sr.</th>
+                    @if($showHsnCol)
+                        <th style="width: 65px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2);">HSN</th>
                     @endif
                     @if($receiptSettings->show_item_code ?? true)
-                        <th style="width: 65px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2);">Item Code</th>
+                        <th style="width: 78px; text-align: center; border-right: 1px solid rgba(255,255,255,0.2);">Item Code</th>
                     @endif
-                    <th style="border-right: 1px solid rgba(255,255,255,0.2); padding-left: 6px;">Item Name</th>
-                    <th style="width: 38px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">Qty</th>
-                    @if($receiptSettings->show_mrp ?? true)
-                        <th style="width: 55px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">MRP (₹)</th>
-                    @endif
+                    <th style="border-right: 1px solid rgba(255,255,255,0.2); padding-left: 8px;">Item Name</th>
+                    <th style="width: 55px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">Qty</th>
+                    <th style="width: 82px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">Rate (₹)</th>
                     @if($receiptSettings->show_discount ?? true)
-                        <th style="width: 45px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">Disc %</th>
+                        <th style="width: 58px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">Disc %</th>
                     @endif
-                    <th style="width: 50px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">SGST (%)</th>
-                    <th style="width: 50px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">CGST (%)</th>
-                    <th style="width: 50px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">IGST (%)</th>
-                    <th style="width: 68px; text-align: right;">Amount (₹)</th>
+                    @if($branchGstEnabled)
+                        <th style="width: 55px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">SGST (%)</th>
+                        <th style="width: 55px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">CGST (%)</th>
+                        <th style="width: 55px; text-align: right; border-right: 1px solid rgba(255,255,255,0.2);">IGST (%)</th>
+                    @endif
+                    <th style="width: 96px; text-align: right;">Amount (₹)</th>
                 </tr>
             </thead>
             <tbody>
@@ -403,7 +437,7 @@
                     @endphp
                     <tr style="border-bottom: 1px solid #e2e8f0; {{ $idx % 2 == 1 ? 'background: #f8fafc;' : '' }}">
                         <td style="text-align: center; border-right: 1px solid #e2e8f0; color: #64748b;">{{ $idx + 1 }}</td>
-                        @if($receiptSettings->show_hsn_code ?? true)
+                        @if($showHsnCol)
                             <td style="text-align: center; border-right: 1px solid #e2e8f0; color: #475569;">{{ $hsnCode }}</td>
                         @endif
                         @if($receiptSettings->show_item_code ?? true)
@@ -411,22 +445,25 @@
                         @endif
                         <td style="border-right: 1px solid #e2e8f0; padding-left: 6px;">
                             <strong style="color: #0f172a;">{{ $itemName }}</strong>
+                            @if(!empty($itemObj?->warranty_months) && $itemObj->warranty_months > 0)
+                                <span style="font-size: 8px; color: #0369a1; margin-left: 4px; font-weight: 600;">[Warranty: {{ $itemObj->warranty_months }} Months]</span>
+                            @endif
                             @if($line->batch_no)
                                 <span style="font-size: 8px; color: #64748b; margin-left: 4px;">[Batch: {{ $line->batch_no }}@if($line->exp_date) Exp: {{ $line->exp_date->format('m/y') }}@endif]</span>
                             @endif
                         </td>
                         <td style="text-align: right; border-right: 1px solid #e2e8f0; font-weight: 600;">{{ number_format($qty, 0) }}</td>
-                        @if($receiptSettings->show_mrp ?? true)
-                            <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ number_format($mrp, 2) }}</td>
-                        @endif
+                        <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ number_format((float)($line->sell_price ?: $mrp), 2) }}</td>
                         @if($receiptSettings->show_discount ?? true)
                             <td style="text-align: right; border-right: 1px solid #e2e8f0; color: {{ $discPct > 0 ? '#b91c1c' : '#64748b' }};">
                                 {{ $discPct > 0 ? number_format($discPct, 1) . '%' : '-' }}
                             </td>
                         @endif
-                        <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ $sgstRate > 0 ? (float)$sgstRate . '%' : '-' }}</td>
-                        <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ $cgstRate > 0 ? (float)$cgstRate . '%' : '-' }}</td>
-                        <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ $igstRate > 0 ? (float)$igstRate . '%' : '-' }}</td>
+                        @if($branchGstEnabled)
+                            <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ $sgstRate > 0 ? (float)$sgstRate . '%' : '-' }}</td>
+                            <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ $cgstRate > 0 ? (float)$cgstRate . '%' : '-' }}</td>
+                            <td style="text-align: right; border-right: 1px solid #e2e8f0;">{{ $igstRate > 0 ? (float)$igstRate . '%' : '-' }}</td>
+                        @endif
                         <td style="text-align: right; font-weight: 700; color: #0f172a;">{{ number_format($amount, 2) }}</td>
                     </tr>
                 @empty
@@ -438,26 +475,32 @@
                 @endforelse
             </tbody>
             <tfoot>
-                <tr style="background: #f1f5f9; font-weight: 700; border-top: 1px solid #cbd5e1;">
+                <tr style="background: #f1f5f9; font-weight: 700; border-top: 1px solid #94a3b8;">
                     <td colspan="{{ $leadCols }}" style="text-align: right; padding-right: 8px;">Total:</td>
                     <td style="text-align: right;">{{ number_format($totalQty, 0) }}</td>
-                    @if(($receiptSettings->show_mrp ?? true) || ($receiptSettings->show_discount ?? true))
-                        <td colspan="{{ (($receiptSettings->show_mrp ?? true) ? 1 : 0) + (($receiptSettings->show_discount ?? true) ? 1 : 0) }}"></td>
+                    <td></td>
+                    @if($receiptSettings->show_discount ?? true)
+                        <td></td>
                     @endif
-                    <td style="text-align: right; color: #64748b;">-</td>
-                    <td style="text-align: right; color: #64748b;">-</td>
-                    <td style="text-align: right; color: #64748b;">-</td>
+                    @if($branchGstEnabled)
+                        <td style="text-align: right; color: #64748b;">-</td>
+                        <td style="text-align: right; color: #64748b;">-</td>
+                        <td style="text-align: right; color: #64748b;">-</td>
+                    @endif
                     <td style="text-align: right; font-weight: 800; color: var(--accent);">{{ number_format($salesBill->total, 2) }}</td>
                 </tr>
             </tfoot>
         </table>
+        <div style="flex: 1; background: #fff;"></div>
     </div>
+
+    <div class="a4-bottom-block">
 
     {{-- ── 4. SUMMARY SECTION (Tax Summary Left | Totals Right) ───────────────── --}}
     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; gap: 12px;">
         {{-- Left Column: Tax Rate Summary Box --}}
         <div style="width: 54%;">
-            @if($receiptSettings->show_tax_summary_table)
+            @if($branchGstEnabled && $receiptSettings->show_tax_summary_table)
                 <div style="border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; margin-bottom: 8px;">
                     <div style="background: color-mix(in srgb, var(--accent) 12%, #f8fafc); border-bottom: 1px solid #cbd5e1; padding: 3px 8px; font-weight: bold; font-size: 9.5px; color: var(--accent);">
                         Tax Summary (By GST Rate)
@@ -515,8 +558,8 @@
 
         {{-- Right Column: Invoice Totals Card --}}
         <div style="width: 44%;">
-            <div style="border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; background: #fff;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 10px; line-height: 1.45;">
+            <div style="border: 1px solid #94a3b8; border-radius: 4px; overflow: hidden; background: #fff;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5;">
                     <tr>
                         <td style="color: #64748b; padding: 3px 8px;">Total Value (Before Discount)</td>
                         <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format($totalBeforeDisc, 2) }}</td>
@@ -527,24 +570,26 @@
                             <td style="text-align: right; padding: 3px 8px;">- ₹ {{ number_format($totalDiscount, 2) }}</td>
                         </tr>
                     @endif
-                    <tr>
-                        <td style="color: #64748b; padding: 3px 8px;">Taxable Amount</td>
-                        <td style="text-align: right; padding: 3px 8px; font-weight: 600;">₹ {{ number_format($taxableTotal, 2) }}</td>
-                    </tr>
-                    @if($isInterstate)
+                    @if($branchGstEnabled)
                         <tr>
-                            <td style="color: #64748b; padding: 3px 8px;">IGST Total</td>
-                            <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format((float) ($salesBill->total_igst ?? 0), 2) }}</td>
+                            <td style="color: #64748b; padding: 3px 8px;">Taxable Amount</td>
+                            <td style="text-align: right; padding: 3px 8px; font-weight: 600;">₹ {{ number_format($taxableTotal, 2) }}</td>
                         </tr>
-                    @else
-                        <tr>
-                            <td style="color: #64748b; padding: 3px 8px;">CGST Total</td>
-                            <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format(((float) ($salesBill->total_gst ?? 0)) / 2, 2) }}</td>
-                        </tr>
-                        <tr>
-                            <td style="color: #64748b; padding: 3px 8px;">SGST Total</td>
-                            <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format(((float) ($salesBill->total_gst ?? 0)) / 2, 2) }}</td>
-                        </tr>
+                        @if($isInterstate)
+                            <tr>
+                                <td style="color: #64748b; padding: 3px 8px;">IGST Total</td>
+                                <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format((float) ($salesBill->total_igst ?? 0), 2) }}</td>
+                            </tr>
+                        @else
+                            <tr>
+                                <td style="color: #64748b; padding: 3px 8px;">CGST Total</td>
+                                <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format(((float) ($salesBill->total_gst ?? 0)) / 2, 2) }}</td>
+                            </tr>
+                            <tr>
+                                <td style="color: #64748b; padding: 3px 8px;">SGST Total</td>
+                                <td style="text-align: right; padding: 3px 8px;">₹ {{ number_format(((float) ($salesBill->total_gst ?? 0)) / 2, 2) }}</td>
+                            </tr>
+                        @endif
                     @endif
                     @if(!empty($salesBill->round_off) && (float) $salesBill->round_off != 0)
                         <tr>
@@ -552,9 +597,9 @@
                             <td style="text-align: right; padding: 3px 8px;">{{ number_format((float) $salesBill->round_off, 2) }}</td>
                         </tr>
                     @endif
-                    <tr style="background: var(--accent); color: #ffffff; font-weight: 800; font-size: 13px;">
-                        <td style="padding: 6px 8px; letter-spacing: 0.5px;">Grand Total</td>
-                        <td style="text-align: right; padding: 6px 8px;">₹ {{ number_format($salesBill->total, 2) }}</td>
+                    <tr style="background: var(--accent); color: #ffffff; font-weight: 800; font-size: 16px;">
+                        <td style="padding: 8px 10px; letter-spacing: 0.5px;">Grand Total</td>
+                        <td style="text-align: right; padding: 8px 10px;">₹ {{ number_format($salesBill->total, 2) }}</td>
                     </tr>
                 </table>
             </div>
@@ -563,7 +608,7 @@
 
     {{-- ── 5. AMOUNT IN WORDS BANNER ─────────────────────────────────────────── --}}
     @if($receiptSettings->show_amount_in_words ?? true)
-        <div style="background: color-mix(in srgb, var(--accent) 8%, #f8fafc); border: 1px solid color-mix(in srgb, var(--accent) 25%, #e2e8f0); border-radius: 3px; padding: 5px 10px; font-size: 10px; margin-bottom: 12px;">
+        <div style="background: color-mix(in srgb, var(--accent) 8%, #f8fafc); border: 1px solid color-mix(in srgb, var(--accent) 25%, #e2e8f0); border-radius: 4px; padding: 7px 12px; font-size: 12.5px; margin-bottom: 14px;">
             <strong>Amount in Words :</strong> <span style="color: #0f172a; font-weight: 600;">{{ $amountInWords }}</span>
         </div>
     @endif
@@ -656,17 +701,19 @@
 
     {{-- ── 7. TERMS & CONDITIONS FOOTER ───────────────────────────────────────── --}}
     @if($receiptSettings->show_terms_conditions ?? true)
-        <div style="border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 8.5px; color: #64748b; line-height: 1.35;">
+        <div style="border-top: 1px solid #94a3b8; padding-top: 10px; font-size: 11px; color: #334155; line-height: 1.45;">
             <div style="display: flex; justify-content: space-between; align-items: flex-end;">
-                <div style="width: 70%;">
-                    <div style="font-weight: bold; color: #334155; margin-bottom: 2px;">Terms &amp; Conditions / Return Policy:</div>
+                <div style="width: 68%;">
+                    <div style="font-weight: bold; color: #0f172a; margin-bottom: 3px; font-size: 11.5px;">Terms &amp; Conditions / Return Policy:</div>
                     <div>{!! nl2br(e($receiptSettings->terms_conditions ?: ($receiptSettings->footer_policy ?: "1. Please check goods at the time of purchase/delivery for any damage or defect.\n2. Returns or exchanges accepted only with original bill within 7 days.\n3. Subject to local jurisdiction."))) !!}</div>
                 </div>
-                <div style="width: 28%; text-align: right; color: var(--accent); font-weight: bold; font-size: 9.5px;">
-                    <div>{{ $receiptSettings->footer_note ?: 'Thank You for Shopping! 🐾' }}</div>
-                    <div style="font-size: 8px; color: #94a3b8; font-weight: normal; margin-top: 2px;">{{ $email }}</div>
+                <div style="width: 30%; text-align: right; color: var(--accent); font-weight: bold; font-size: 12px;">
+                    <div>{{ $receiptSettings->footer_note ?: 'Thank You for Visiting!' }}</div>
+                    <div style="font-size: 10px; color: #64748b; font-weight: normal; margin-top: 3px;">{{ $email }}</div>
                 </div>
             </div>
         </div>
     @endif
+    </div>
+    </div>
 </div>

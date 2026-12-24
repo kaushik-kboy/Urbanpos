@@ -113,8 +113,8 @@ class HomeController extends Controller
             ->distinct('item_id')
             ->count('item_id');
 
-        $totalCustomers = (int) Customer::count();
-        $totalItems = (int) Item::where('status', true)->count();
+        $totalCustomers = (int) Customer::forBranch($branchId)->count();
+        $totalItems = (int) Item::forBranch($branchId)->where('status', true)->count();
 
         // 2. 30-Day Revenue Trend
         $thirtyDaysAgo = now()->subDays(29)->format('Y-m-d');

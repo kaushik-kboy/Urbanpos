@@ -263,8 +263,8 @@
                 <i class="fas fa-receipt" style="margin-right: 5px;"></i> Thermal Slip
             </a>
         @else
-            <a href="{{ request()->fullUrlWithQuery(['format' => 'a4']) }}" class="btn btn-secondary" style="background: #374151;" title="Switch to A4 GST Invoice format">
-                <i class="fas fa-file-invoice" style="margin-right: 5px;"></i> A4 GST Invoice
+            <a href="{{ request()->fullUrlWithQuery(['format' => 'a4']) }}" class="btn btn-secondary" style="background: #374151;" title="Switch to A4 Bill format">
+                <i class="fas fa-file-invoice" style="margin-right: 5px;"></i> {{ ($salesBill->branch ? $salesBill->branch->isGstBillingEnabled() : true) ? 'A4 GST Invoice' : 'A4 Estimate' }}
             </a>
         @endif
 
@@ -293,8 +293,11 @@
         @endif
 
         {{-- Store Header --}}
+        @php
+            $branchGstEnabled = $salesBill->branch ? $salesBill->branch->isGstBillingEnabled() : true;
+        @endphp
         <div class="text-center">
-            <div class="store-title">{{ $receiptSettings->store_name ?: 'URBAN PETS' }}</div>
+            <div class="store-title" style="font-size: {{ max(14, min(28, (int) ($receiptSettings->store_name_size ?: 16))) }}px;">{{ $receiptSettings->store_name ?: 'RAMDEV CAR ACCESSORIES' }}</div>
             @if ($receiptSettings->tagline)
                 <div class="store-sub font-bold">{{ $receiptSettings->tagline }}</div>
             @endif
@@ -306,7 +309,7 @@
             @if ($receiptSettings->phone || $salesBill->branch?->phone)
                 <div class="store-sub">Tel: {{ $receiptSettings->phone ?: $salesBill->branch?->phone }}@if ($receiptSettings->phone_alt) / {{ $receiptSettings->phone_alt }}@endif</div>
             @endif
-            @if ($receiptSettings->gstin || $salesBill->branch?->gst_number)
+            @if ($branchGstEnabled && ($receiptSettings->gstin || $salesBill->branch?->gst_number))
                 <div class="store-sub font-bold">GSTIN: {{ $receiptSettings->gstin ?: $salesBill->branch?->gst_number }}</div>
             @endif
         </div>
@@ -314,7 +317,7 @@
         <div class="divider"></div>
 
         <div class="text-center font-bold text-uppercase" style="font-size: 12px;">
-            {{ $receiptSettings->document_title ?: ($salesBill->invoice_type ?? $receiptSettings->getDocumentTitle()) }}
+            {{ !$branchGstEnabled ? 'ESTIMATE' : ($receiptSettings->document_title ?: ($salesBill->invoice_type ?? $receiptSettings->getDocumentTitle())) }}
         </div>
 
         <div class="divider"></div>
@@ -393,11 +396,14 @@
                                 [{{ $item->item->item_code ?: $item->item->ean_upc_code }}]
                             @endif
                             {{-- HSN Code (Dynamic Toggle) --}}
-                            @if ($receiptSettings->show_hsn_code && $item->item?->hsn_code)
+                            @if ($branchGstEnabled && $receiptSettings->show_hsn_code && $item->item?->hsn_code)
                                 (HSN: {{ $item->item->hsn_code }})
                             @endif
-                            @if ($item->gst_percent > 0)
+                            @if ($branchGstEnabled && $item->gst_percent > 0)
                                 (GST {{ $item->gst_percent }}%)
+                            @endif
+                            @if (!empty($item->item?->warranty_months) && $item->item->warranty_months > 0)
+                                (Warranty: {{ $item->item->warranty_months }}M)
                             @endif
                         </td>
                         <td class="text-right font-bold">{{ number_format($item->qty, 0) }}</td>
@@ -421,7 +427,7 @@
                     <tr>
                         <td class="store-sub" style="color: #444;">
                             [MIGRATED-ITEM]
-                            @if ($salesBill->total_gst > 0 && $salesBill->total_taxable > 0)
+                            @if ($branchGstEnabled && $salesBill->total_gst > 0 && $salesBill->total_taxable > 0)
                                 (GST {{ round(($salesBill->total_gst / $salesBill->total_taxable) * 100) }}%)
                             @endif
                         </td>
@@ -447,7 +453,7 @@
                     <td class="text-right">-₹{{ number_format($salesBill->disc_amount, 2) }}</td>
                 </tr>
             @endif
-            @if ($receiptSettings->show_tax_breakup)
+            @if ($branchGstEnabled && $receiptSettings->show_tax_breakup)
                 <tr>
                     <td class="text-left">Taxable Subtotal:</td>
                     <td class="text-right">₹{{ number_format(max(0, $salesBill->total - $salesBill->total_gst - $salesBill->round_off), 2) }}</td>

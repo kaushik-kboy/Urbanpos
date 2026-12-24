@@ -13,8 +13,8 @@
             <a href="{{ route('purchase.purchase-invoices.index', request()->query() ?: session('purchase_invoices_filters', [])) }}" class="btn btn-secondary btn-sm font-weight-bold mr-2">
                 <i class="fas fa-arrow-left mr-1"></i> Back to List
             </a>
-            <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $purchaseInvoice->id, 'format' => '50x38_2up']) }}" target="_blank" class="btn btn-warning btn-sm font-weight-bold shadow-sm mr-2">
-                <i class="fas fa-barcode mr-1"></i> Print Stickers (TSC TE244)
+            <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $purchaseInvoice->id, 'format' => '38x38_2up']) }}" target="_blank" class="btn btn-warning btn-sm font-weight-bold shadow-sm mr-2">
+                <i class="fas fa-barcode mr-1"></i> Print Stickers (38x38mm 2-Up)
             </a>
             <a href="{{ route('purchase.purchase-invoices.print', $purchaseInvoice) }}" target="_blank" class="btn btn-outline-secondary btn-sm font-weight-bold">
                 <i class="fas fa-print mr-1"></i> Print Invoice
@@ -47,7 +47,7 @@
                     <div id="final-amount-match-badge" class="d-inline-block ml-2"></div>
                 </x-slot:customLeft>
                 <x-slot:extraActions>
-                    <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $purchaseInvoice->id, 'format' => '50x38_2up']) }}" target="_blank" class="btn btn-warning btn-sm font-weight-bold shadow-sm">
+                    <a href="{{ route('master.barcodes.print', ['purchase_invoice_id' => $purchaseInvoice->id, 'format' => '38x38_2up']) }}" target="_blank" class="btn btn-warning btn-sm font-weight-bold shadow-sm">
                         <i class="fas fa-barcode mr-1"></i> Print Stickers
                     </a>
                 </x-slot:extraActions>

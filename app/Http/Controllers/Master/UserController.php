@@ -120,6 +120,9 @@ class UserController extends Controller
 
         $user->update($update);
         $user->syncRoles([$data['role']]);
+        if (! $isActive) {
+            $user->tokens()->delete();
+        }
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         return redirect()->route('master.users.index')->with('status', 'User updated successfully.');

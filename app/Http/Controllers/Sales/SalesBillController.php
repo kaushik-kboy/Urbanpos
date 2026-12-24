@@ -250,13 +250,18 @@ class SalesBillController extends Controller
         $options['breeds'] = Breed::where('status', true)->orderBy('name')->pluck('name', 'id');
         $options['colors'] = Color::where('status', true)->orderBy('name')->pluck('name', 'id');
 
-        // Default or walk-in customer detection
+        // Default or walk-in customer detection (scoped to active branch)
+        $activeBranchId = (int) $this->resolveActiveBranchId($request);
         $walkInCust = Customer::where('status', true)
+            ->where(function ($bq) use ($activeBranchId) {
+                $bq->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
+            })
             ->where(function ($q) {
                 $q->where('name', 'like', '%walk%')
                     ->orWhere('name', 'like', '%cash%')
                     ->orWhere('name', 'like', '%retail%');
-            })->first();
+            })->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$activeBranchId])
+            ->first();
 
         if ($walkInCust && ! isset($options['customers'][$walkInCust->id])) {
             $options['customers']->put($walkInCust->id, $walkInCust->name);
@@ -829,6 +834,16 @@ class SalesBillController extends Controller
 
     public function destroy(SalesBill $salesBill)
     {
+        if ($salesBill->hasIrn()) {
+            return redirect()->route('sales.sales-bills.show', $salesBill)
+                ->with('error', "Bill #{$salesBill->bill_number} has an active Government E-Invoice IRN and cannot be deleted.");
+        }
+
+        if ($salesBill->salesReturns()->exists()) {
+            return redirect()->route('sales.sales-bills.show', $salesBill)
+                ->with('error', "Bill #{$salesBill->bill_number} cannot be deleted because Sales Return(s) already exist against it.");
+        }
+
         // No assertEditable() guard here: destroy() already IS the cancel/reversal action.
         $oldValues = $salesBill->only(['bill_number', 'bill_date', 'customer_id', 'branch_id', 'total', 'status']);
 
@@ -1341,8 +1356,8 @@ class SalesBillController extends Controller
 
         // --- Single optimised query: items LEFT JOINed with stock & earliest expiry ---
         $limit = 100;
-        $where = ['i.status = 1'];
-        $params = [$branchId];
+        $where = ['i.status = 1', '(i.branch_id = ? OR i.branch_id IS NULL)'];
+        $params = [$branchId, $branchId];
         $candJoins = [];
         $candParams = [];
 
@@ -1718,13 +1733,15 @@ class SalesBillController extends Controller
         $exactMatchOnly = $request->boolean('exact_match_only');
 
         $item = null;
+        $branchScope = fn ($bq) => $bq->where('branch_id', $branchId)->orWhereNull('branch_id');
         if (! empty($itemId)) {
-            $item = Item::where('status', true)->with('gstTax:id,percentage')->find($itemId);
+            $item = Item::where('status', true)->where($branchScope)->with('gstTax:id,percentage')->find($itemId);
         }
 
         if (! $item && $query !== '') {
             // Check exact item_code, ean_upc_code, or part_number first (crucial for barcode / code / OEM inputs)
             $item = Item::where('status', true)
+                ->where($branchScope)
                 ->where(function ($q) use ($query) {
                     $q->where('item_code', $query)
                         ->orWhere('ean_upc_code', $query)
@@ -1737,6 +1754,7 @@ class SalesBillController extends Controller
             // Check item name, part number, car compatibility only if NOT exact_match_only
             if (! $item && ! $exactMatchOnly) {
                 $item = Item::where('status', true)
+                    ->where($branchScope)
                     ->with('gstTax:id,percentage')
                     ->where(function ($subQ) use ($query) {
                         $subQ->where('name', 'like', "%{$query}%")
@@ -1917,6 +1935,7 @@ class SalesBillController extends Controller
                 'part_number' => $item->part_number ?? '',
                 'car_compatibility' => $item->car_compatibility ?? '',
                 'warranty_months' => (int) ($item->warranty_months ?? 0),
+                'units_per_box' => max(1, (int) ($item->units_per_box ?? 1)),
                 'cost_price' => (float) $defaultCost,
                 'sell_price' => (float) $defaultSell,
                 'mrp' => (float) $defaultMrp,
@@ -1939,8 +1958,12 @@ class SalesBillController extends Controller
     public function customerSearch(Request $request)
     {
         $q = trim((string) $request->input('q', ''));
+        $resolvedBranch = $this->resolveActiveBranchId($request, allowAll: true);
+        $branchScopeId = ($resolvedBranch && $resolvedBranch !== 'all' && is_numeric($resolvedBranch)) ? (int) $resolvedBranch : null;
+
         if ($q === '') {
             $customerModels = Customer::where('status', true)
+                ->when($branchScopeId, fn ($cq) => $cq->where('branch_id', $branchScopeId))
                 ->with(['pets.petType', 'pets.breed', 'addresses.area', 'area'])
                 ->orderBy('name')
                 ->limit(30)
@@ -2017,8 +2040,9 @@ class SalesBillController extends Controller
             return response()->json(['results' => $customers]);
         }
 
-        $exactHit = Customer::where('status', true)->where(fn ($e) => $e->where('mobile', $q)->orWhere('phone', $q))->exists();
+        $exactHit = Customer::where('status', true)->when($branchScopeId, fn ($cq) => $cq->where('branch_id', $branchScopeId))->where(fn ($e) => $e->where('mobile', $q)->orWhere('phone', $q))->exists();
         $customerModels = Customer::where('status', true)
+            ->when($branchScopeId, fn ($cq) => $cq->where('branch_id', $branchScopeId))
             ->with(['pets.petType', 'pets.breed', 'addresses.area', 'area'])
             ->when($exactHit, function ($query) use ($q) {
                 // Exact mobile / phone: index lookup, strictly no customer_code matching.
@@ -2107,7 +2131,10 @@ class SalesBillController extends Controller
 
     public function quickCustomerStore(Request $request)
     {
+        $activeBranchId = (int) $this->resolveActiveBranchId($request);
+
         $defaults = [
+            'branch_id' => $activeBranchId,
             'payment_mode' => 'Cash Only',
             'state' => 'Gujarat',
             'city' => 'Ahmedabad',
@@ -2126,6 +2153,10 @@ class SalesBillController extends Controller
             if (! $request->has($key) || $request->input($key) === null || $request->input($key) === '') {
                 $request->merge([$key => $val]);
             }
+        }
+
+        if (! in_array($request->input('sales_type'), ['Local', 'Interstate'], true)) {
+            $request->merge(['sales_type' => 'Local']);
         }
 
         return app(CustomerController::class)->store($request);
@@ -2156,9 +2187,14 @@ class SalesBillController extends Controller
 
     private function formOptions(?SalesBill $salesBill = null, $convertedItems = null, ?int $explicitCustomerId = null): array
     {
-        // 1. Initial customers (top 20 active plus selected customer if editing or converting)
+        $activeBranchId = (int) ($salesBill?->branch_id ?: $this->resolveActiveBranchId());
+
+        // 1. Initial customers (top 20 active in branch plus selected customer if editing or converting)
         $selectedCustId = old('customer_id', old('header.customer_id', $explicitCustomerId ?? $salesBill?->customer_id));
         $customers = Customer::where('status', true)
+            ->where(function ($bq) use ($activeBranchId) {
+                $bq->where('branch_id', $activeBranchId)->orWhereNull('branch_id');
+            })
             ->orderBy('name')
             ->limit(20)
             ->get(['id', 'name', 'mobile', 'customer_type', 'sales_type'])
@@ -2263,15 +2299,14 @@ class SalesBillController extends Controller
     {
         $itemsById = Item::with('gstTax')->whereIn('id', collect($items)->pluck('item_id')->unique())->get()->keyBy('id');
         $isInterstate = ($header['purchase_type'] ?? null) === 'Interstate' || ($header['sales_type'] ?? null) === 'Interstate';
+        $branch = ! empty($header['branch_id']) ? Branch::find($header['branch_id']) : null;
+        $gstEnabled = $branch ? $branch->isGstBillingEnabled() : true;
 
-        return collect($items)->map(function ($line) use ($itemsById, $isInterstate) {
+        return collect($items)->map(function ($line) use ($itemsById, $isInterstate, $gstEnabled) {
             $qty = (float) $line['qty'];
             $item = $itemsById[$line['item_id']];
             $mrp = isset($line['mrp']) && (float) $line['mrp'] > 0 ? (float) $line['mrp'] : (float) ($item->mrp ?? 0);
             $sellPrice = (float) $line['sell_price'];
-            if ($mrp > 0 && $sellPrice > $mrp) {
-                $sellPrice = $mrp;
-            }
 
             $discPercent = (float) ($line['disc_percent'] ?? 0);
             $discAmount = (float) ($line['disc_amount'] ?? 0);
@@ -2284,7 +2319,8 @@ class SalesBillController extends Controller
                 $discAmount,
                 0.0,
                 $isInterstate,
-                isTaxInclusive: true
+                isTaxInclusive: true,
+                overrideGstPercent: $gstEnabled ? null : 0.0
             );
 
             $batchNo = ! empty($line['batch_no']) ? trim($line['batch_no']) : null;
@@ -2395,18 +2431,23 @@ class SalesBillController extends Controller
             'customer_id' => ['required', 'exists:customers,id'],
             'customer_address_id' => ['nullable', 'exists:customer_addresses,id'],
             'customer_pet_id' => ['nullable', 'exists:customer_pets,id'],
+            'vehicle_no' => ['nullable', 'string', 'max:50'],
+            'vehicle_model' => ['nullable', 'string', 'max:100'],
+            'odometer_km' => ['nullable', 'integer', 'min:0'],
+            'mechanic_name' => ['nullable', 'string', 'max:100'],
+            'vehicle_type' => ['nullable', 'string', 'max:50'],
             'branch_id' => ['required', 'exists:branches,id'],
             'user_id' => ['nullable', 'exists:users,id'],
             'sales_delivery_note_id' => ['nullable', 'exists:sales_delivery_notes,id'],
             'invoice_type' => ['required', 'in:Retail Invoice,Tax Invoice,Exempted'],
-            'delivery_type' => ['required', 'string', 'max:255'],
+            'delivery_type' => ['nullable', 'string', 'max:255'],
             'fulfillment' => ['nullable', 'string', 'max:50'],
             'delivery_time' => ['nullable', 'date_format:H:i'],
             'sales_type' => ['required', 'string', 'max:100'],
             'purchase_type' => ['nullable', 'string', 'max:50'],
             'payment_type' => ['nullable', 'string', 'max:255'],
             'till_session_id' => ['nullable', 'exists:till_sessions,id'],
-            'round_off' => ['nullable', 'numeric'],
+            'round_off' => ['nullable', 'numeric', 'between:-10,10'],
             'bill_discount' => ['nullable', 'numeric', 'min:0'],
             'total_extra_cess' => ['nullable', 'numeric', 'min:0'],
             'gst_calamity_cess' => ['nullable', 'numeric', 'min:0'],
@@ -2499,14 +2540,6 @@ class SalesBillController extends Controller
             if ($gross > 0 && $discAmount > $gross) {
                 throw ValidationException::withMessages([
                     "items.{$idx}.disc_amount" => ['Row #'.($idx + 1).": Discount amount (₹{$discAmount}) cannot exceed item gross total (₹{$gross})."],
-                ]);
-            }
-            if ($mrp > 0 && $sellPrice > $mrp) {
-                $err = ! empty($configs['sell_price']->custom_error_message)
-                    ? $configs['sell_price']->custom_error_message
-                    : 'Row #'.($idx + 1).": Selling price (₹{$sellPrice}) cannot exceed MRP (₹{$mrp}).";
-                throw ValidationException::withMessages([
-                    "items.{$idx}.sell_price" => [$err],
                 ]);
             }
         }

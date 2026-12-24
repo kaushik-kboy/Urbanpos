@@ -57,9 +57,12 @@ class BarcodePrintingController extends Controller
             return response()->json([]);
         }
 
-        $items = Item::where('name', 'like', "%{$q}%")
-            ->orWhere('ean_upc_code', 'like', "%{$q}%")
-            ->orWhere('alias', 'like', "%{$q}%")
+        $items = Item::forBranch(session('active_branch_id'))
+            ->where(function ($sub) use ($q) {
+                $sub->where('name', 'like', "%{$q}%")
+                    ->orWhere('ean_upc_code', 'like', "%{$q}%")
+                    ->orWhere('alias', 'like', "%{$q}%");
+            })
             ->limit(20)
             ->get(['id', 'name', 'ean_upc_code', 'sell_price', 'mrp']);
 

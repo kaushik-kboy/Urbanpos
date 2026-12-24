@@ -355,12 +355,12 @@ $(document).ready(function() {
 
     // Default template text generator
     function getDefaultTemplate() {
-        var header = ($('#header_title').val() || 'URBAN PETS').toUpperCase();
+        var header = ($('#header_title').val() || 'RAMDEV CAR ACCESSORIES').toUpperCase();
         var footer = $('#footer_message').val() || 'Have an Awesome Day!';
         var phone = $('#support_phone').val() || '7383056626';
 
-        return "🐾 *" + header + "* 🐾\n" +
-               "*Official Tax Invoice Receipt*\n" +
+        return "🚗 *" + header + "* 🚗\n" +
+               "*Official Invoice Receipt*\n" +
                "━━━━━━━━━━━━━━━━━━━━\n" +
                "Dear *{customer_name}*,\n" +
                "Thank you for shopping with us! Here are your bill details:\n\n" +
@@ -374,7 +374,7 @@ $(document).ready(function() {
                "{bill_url}\n\n" +
                "━━━━━━━━━━━━━━━━━━━━\n" +
                "📞 *Store Helpline:* " + phone + "\n" +
-               "🐾 *" + footer + "*";
+               "🚗 *" + footer + "*";
     }
 
     // Fill sample standard template text
@@ -386,10 +386,10 @@ $(document).ready(function() {
     // Real-time Preview synchronization
     function updatePreview() {
         var custom = $('#custom_message').val().trim();
-        var header = ($('#header_title').val() || 'URBAN PETS').toUpperCase();
+        var header = ($('#header_title').val() || 'RAMDEV CAR ACCESSORIES').toUpperCase();
         var footer = $('#footer_message').val() || 'Have an Awesome Day!';
         var phone = $('#support_phone').val() || '7383056626';
-        var branchName = "{{ $activeBranch ? $activeBranch->name : 'URBAN PETS - MOTERA' }}";
+        var branchName = "{{ $activeBranch ? $activeBranch->name : 'RAMDEV CAR ACCESSORIES' }}";
 
         var template = custom || getDefaultTemplate();
 
