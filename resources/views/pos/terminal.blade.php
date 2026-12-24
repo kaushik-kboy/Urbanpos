@@ -145,6 +145,9 @@
                     <button type="button" class="btn btn-primary btn-sm px-3 ml-2 font-weight-bold shadow-sm text-nowrap d-flex align-items-center" id="pos-btn-item-lookup" onclick="if(window.openPosItemSearchModal) window.openPosItemSearchModal();" title="Open Item List Popup (F2)" style="border-radius: 8px; height: 48px; font-size: 0.95rem;">
                         <i class="fas fa-search-plus mr-1"></i> Item List (F2)
                     </button>
+                    <button type="button" class="btn btn-success btn-sm px-3 ml-2 font-weight-bold shadow-sm text-nowrap d-flex align-items-center" id="pos-btn-quick-item" data-toggle="modal" data-target="#posQuickItemModal" title="Quick Create New Item & Bill Immediately" style="border-radius: 8px; height: 48px; font-size: 0.95rem;">
+                        <i class="fas fa-plus-circle mr-1"></i> Quick Item
+                    </button>
                 </div>
                 <!-- Live Search Suggestions Dropdown -->
                 <div id="posSearchResults" class="pos-search-results"></div>
@@ -1815,12 +1818,99 @@
     }
 </script>
 
+<div class="modal fade" id="posQuickItemModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white py-2">
+                <h6 class="modal-title font-weight-bold"><i class="fas fa-plus-circle mr-1"></i> Quick Item (Local / Urgent Purchase)</h6>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <form id="posQuickItemForm">
+                <div class="modal-body p-3">
+                    <div id="posQuickItemErr" class="alert alert-danger py-1 px-2 small d-none"></div>
+                    <div class="form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Item Name <span class="text-danger">*</span></label>
+                        <input type="text" id="posQi_name" class="form-control form-control-sm" required placeholder="e.g. Car Seat Cover / LED Bulb">
+                    </div>
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Sell Price (₹) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" id="posQi_sell" class="form-control form-control-sm" required placeholder="0.00">
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">MRP (₹)</label>
+                            <input type="number" step="0.01" min="0" id="posQi_mrp" class="form-control form-control-sm" placeholder="Same as Sell">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Buy / Cost Price (₹)</label>
+                            <input type="number" step="0.01" min="0" id="posQi_cost" class="form-control form-control-sm" placeholder="0.00 (Optional)">
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Barcode / Part No</label>
+                            <input type="text" id="posQi_part" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                    </div>
+                    <small class="text-muted"><i class="fas fa-info-circle mr-1"></i> Negative stock automatically enabled rahega; baad mein Purchase Invoice dal sakte hain.</small>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button>
+                    <button type="submit" id="posQi_submitBtn" class="btn btn-success btn-sm font-weight-bold"><i class="fas fa-check mr-1"></i> Create & Add to Bill</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script src="{{ asset('js/indian-states-cities.js') }}"></script>
 <script>
 $(document).ready(function () {
     if (typeof initIndianStateCity === 'function') {
         initIndianStateCity('#posCust_state', '#posCust_city', 'Gujarat', 'Ahmedabad');
     }
+
+    $('#posQuickItemModal').on('shown.bs.modal', function () {
+        $('#posQuickItemErr').addClass('d-none').text('');
+        $('#posQi_name').focus();
+    });
+
+    $('#posQuickItemForm').on('submit', function (e) {
+        e.preventDefault();
+        const $btn = $('#posQi_submitBtn').prop('disabled', true);
+        $('#posQuickItemErr').addClass('d-none').text('');
+
+        $.ajax({
+            url: '{{ route("sales.sales-bills.quick-item") }}',
+            method: 'POST',
+            data: {
+                _token: window.CSRF_TOKEN || $('meta[name="csrf-token"]').attr('content'),
+                branch_id: $('#posBranchSelect').val() || '',
+                name: $('#posQi_name').val(),
+                sell_price: $('#posQi_sell').val(),
+                mrp: $('#posQi_mrp').val(),
+                cost_price: $('#posQi_cost').val(),
+                part_number: $('#posQi_part').val()
+            },
+            success: function (res) {
+                if (res && res.item && typeof window.posAddItemToCart === 'function') {
+                    window.posAddItemToCart(res.item);
+                    $('#posQuickItemForm')[0].reset();
+                    $('#posQuickItemModal').modal('hide');
+                }
+            },
+            error: function (xhr) {
+                let msg = xhr.responseJSON?.message || 'Unable to create item.';
+                if (xhr.responseJSON?.errors) {
+                    msg = Object.values(xhr.responseJSON.errors).flat().join(' ');
+                }
+                $('#posQuickItemErr').removeClass('d-none').text(msg);
+            },
+            complete: function () {
+                $btn.prop('disabled', false);
+            }
+        });
+    });
 });
 </script>
 <script src="{{ asset('js/pos-telemetry.js') }}?v={{ file_exists(public_path('js/pos-telemetry.js')) ? filemtime(public_path('js/pos-telemetry.js')) : '1.0' }}"></script>

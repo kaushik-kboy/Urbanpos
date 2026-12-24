@@ -2162,6 +2162,79 @@ class SalesBillController extends Controller
         return app(CustomerController::class)->store($request);
     }
 
+    public function quickItemStore(Request $request)
+    {
+        $branchId = (int) $this->resolveActiveBranchId($request);
+        $branchScope = fn ($q) => $q->where('branch_id', $branchId);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('items', 'name')->where($branchScope)],
+            'ean_upc_code' => ['nullable', 'string', 'max:100', \Illuminate\Validation\Rule::unique('items', 'ean_upc_code')->where($branchScope)],
+            'part_number' => ['nullable', 'string', 'max:100'],
+            'car_compatibility' => ['nullable', 'string', 'max:255'],
+            'cost_price' => ['nullable', 'numeric', 'min:0'],
+            'sell_price' => ['required', 'numeric', 'min:0'],
+            'mrp' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $cost = (float) ($data['cost_price'] ?? 0);
+        $sell = (float) $data['sell_price'];
+        $mrp = ! empty($data['mrp']) ? (float) $data['mrp'] : $sell;
+
+        $seq = Item::where('branch_id', $branchId)->count() + 1;
+        $code = 'RCA-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        while (Item::where('branch_id', $branchId)->where('item_code', $code)->exists()) {
+            $seq++;
+            $code = 'RCA-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        }
+
+        $zeroGst = \App\Models\GstTax::where('percentage', 0)->first();
+
+        $item = Item::create([
+            'branch_id' => $branchId,
+            'item_code' => $code,
+            'name' => trim($data['name']),
+            'ean_upc_code' => ! empty($data['ean_upc_code']) ? trim($data['ean_upc_code']) : null,
+            'part_number' => ! empty($data['part_number']) ? trim($data['part_number']) : null,
+            'car_compatibility' => ! empty($data['car_compatibility']) ? trim($data['car_compatibility']) : null,
+            'product_type' => 'Standard',
+            'cost_price' => $cost,
+            'landing_cost' => $cost,
+            'sell_price' => $sell,
+            'mrp' => $mrp,
+            'gst_tax_id' => $zeroGst?->id,
+            'tax_inclusive' => true,
+            'allow_negative_stock' => true,
+            'status' => true,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Item created & added for billing.',
+            'item' => [
+                'id' => $item->id,
+                'code' => $item->item_code,
+                'item_code' => $item->item_code,
+                'ean_upc_code' => $item->ean_upc_code,
+                'name' => $item->name,
+                'part_number' => $item->part_number ?? '',
+                'car_compatibility' => $item->car_compatibility ?? '',
+                'warranty_months' => 0,
+                'exp_date' => null,
+                'qty' => 0,
+                'stock' => 0,
+                'is_service' => false,
+                'product_type' => 'Standard',
+                'other_stocks' => [],
+                'cost_price' => (float) $item->cost_price,
+                'sell_price' => (float) $item->sell_price,
+                'mrp' => (float) $item->mrp,
+                'gst_percent' => 0,
+                'allow_negative_stock' => true,
+            ],
+        ], 201);
+    }
+
     public function quickCustomerShow(Request $request, Customer $customer)
     {
         return app(CustomerController::class)->show($request, $customer);

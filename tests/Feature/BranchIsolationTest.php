@@ -213,4 +213,25 @@ class BranchIsolationTest extends TestCase
         $this->assertContains($cust2->id, $cIds2);
         $this->assertNotContains($cust1->id, $cIds2);
     }
+
+    public function test_sales_quick_item_creates_branch_scoped_negative_stock_item(): void
+    {
+        $this->actingAs($this->admin);
+
+        $res = $this->withSession(['active_branch_id' => $this->branch2->id])
+            ->postJson(route('sales.sales-bills.quick-item'), [
+                'name' => 'Urgent Local Bumper Guard',
+                'sell_price' => 450,
+            ]);
+
+        $res->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('item.name', 'Urgent Local Bumper Guard')
+            ->assertJsonPath('item.allow_negative_stock', true);
+
+        $created = Item::find($res->json('item.id'));
+        $this->assertNotNull($created);
+        $this->assertEquals($this->branch2->id, $created->branch_id);
+        $this->assertTrue((bool) $created->allow_negative_stock);
+    }
 }

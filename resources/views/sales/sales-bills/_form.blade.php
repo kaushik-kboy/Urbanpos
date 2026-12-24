@@ -680,6 +680,7 @@
     <h6 class="mb-0 font-weight-bold text-dark"><i class="fas fa-boxes mr-1 text-primary"></i> Bill Items</h6>
     <div class="d-flex align-items-center">
         <button type="button" id="sb-add-row" class="btn btn-primary btn-xs font-weight-bold mr-2" title="Add new row (F3)"><i class="fas fa-plus"></i> Add Row</button>
+        <button type="button" id="sb-btn-quick-item" class="btn btn-success btn-xs font-weight-bold mr-2" data-toggle="modal" data-target="#sbQuickItemModal" title="Quick Create New Item & Add to Bill"><i class="fas fa-plus-circle"></i> Quick Item</button>
         <button type="button" class="btn btn-outline-danger btn-xs mr-2 btn-reset-table" id="sb-btn-reset-table" title="Clear all table items and reset to 1 empty row"><i class="fas fa-trash-alt mr-1"></i> Reset Table</button>
         <x-table-column-customizer
             table-key="sales.sales-bills.items"
@@ -4740,6 +4741,116 @@
         });
 
     });
+</script>
+
+{{-- Quick Item Modal (Sales Bill Create) --}}
+<div class="modal fade" id="sbQuickItemModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white py-2">
+                <h6 class="modal-title font-weight-bold"><i class="fas fa-plus-circle mr-1"></i> Quick Item (Local / Urgent Purchase)</h6>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <form id="sbQuickItemForm">
+                <div class="modal-body p-3">
+                    <div id="sbQuickItemErr" class="alert alert-danger py-1 px-2 small d-none"></div>
+                    <div class="form-group mb-2">
+                        <label class="small font-weight-bold mb-1">Item Name <span class="text-danger">*</span></label>
+                        <input type="text" id="sbQi_name" class="form-control form-control-sm" required placeholder="e.g. Car Seat Cover / LED Bulb">
+                    </div>
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Sell Price (₹) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" id="sbQi_sell" class="form-control form-control-sm" required placeholder="0.00">
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">MRP (₹)</label>
+                            <input type="number" step="0.01" min="0" id="sbQi_mrp" class="form-control form-control-sm" placeholder="Same as Sell">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Buy / Cost Price (₹)</label>
+                            <input type="number" step="0.01" min="0" id="sbQi_cost" class="form-control form-control-sm" placeholder="0.00 (Optional)">
+                        </div>
+                        <div class="col-6 form-group mb-2">
+                            <label class="small font-weight-bold mb-1">Part No</label>
+                            <input type="text" id="sbQi_part" class="form-control form-control-sm" placeholder="Optional">
+                        </div>
+                    </div>
+                    <small class="text-muted"><i class="fas fa-info-circle mr-1"></i> Negative stock automatically enabled rahega; baad mein Purchase Invoice dal sakte hain.</small>
+                </div>
+                <div class="modal-footer bg-light py-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Cancel</button>
+                    <button type="submit" id="sbQi_submitBtn" class="btn btn-success btn-sm font-weight-bold"><i class="fas fa-check mr-1"></i> Create & Add to Bill</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+$(function () {
+    $('#sbQuickItemModal').on('shown.bs.modal', function () {
+        $('#sbQuickItemErr').addClass('d-none').text('');
+        $('#sbQi_name').focus();
+    });
+
+    $('#sbQuickItemForm').on('submit', function (e) {
+        e.preventDefault();
+        const $btn = $('#sbQi_submitBtn').prop('disabled', true);
+        $('#sbQuickItemErr').addClass('d-none').text('');
+
+        $.ajax({
+            url: '{{ route("sales.sales-bills.quick-item") }}',
+            method: 'POST',
+            data: {
+                _token: '{{ csrf_token() }}',
+                branch_id: $('select[name="branch_id"], input[name="branch_id"]').first().val() || '',
+                name: $('#sbQi_name').val(),
+                sell_price: $('#sbQi_sell').val(),
+                mrp: $('#sbQi_mrp').val(),
+                cost_price: $('#sbQi_cost').val(),
+                part_number: $('#sbQi_part').val()
+            },
+            success: function (res) {
+                if (res && res.item) {
+                    let $targetRow = $('#sb-items-body tr').filter(function () {
+                        return !$(this).find('.sb-item-select').val();
+                    }).first();
+                    if (!$targetRow.length) {
+                        $('#sb-add-row').trigger('click');
+                        $targetRow = $('#sb-items-body tr:last');
+                    }
+                    $targetRow.find('.sb-item-select').val(res.item.id);
+                    $targetRow.find('.sb-item-code').val(res.item.item_code || '');
+                    $targetRow.find('.sb-item-desc').val(res.item.name);
+                    $targetRow.find('.sb-sell-price').val(parseFloat(res.item.sell_price).toFixed(2));
+                    $targetRow.find('.sb-mrp').val(parseFloat(res.item.mrp).toFixed(2));
+                    $targetRow.attr('data-stock', '0').attr('data-allow-negative-stock', '1');
+                    $targetRow.data('allow-negative-stock', 1);
+                    if (!$targetRow.find('.sb-qty').val()) {
+                        $targetRow.find('.sb-qty').val(1);
+                    }
+                    $targetRow.find('.sb-sell-price').trigger('input');
+                    $('#sbQuickItemForm')[0].reset();
+                    $('#sbQuickItemModal').modal('hide');
+                    $targetRow.find('.sb-qty').focus().select();
+                }
+            },
+            error: function (xhr) {
+                let msg = xhr.responseJSON?.message || 'Unable to create item.';
+                if (xhr.responseJSON?.errors) {
+                    msg = Object.values(xhr.responseJSON.errors).flat().join(' ');
+                }
+                $('#sbQuickItemErr').removeClass('d-none').text(msg);
+            },
+            complete: function () {
+                $btn.prop('disabled', false);
+            }
+        });
+    });
+});
 </script>
 
 {{-- Box / Unit Price Converter Modal (Sales Bill) --}}

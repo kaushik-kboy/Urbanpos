@@ -395,6 +395,7 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     Route::get('sales-bills/customer-loyalty/{customer}', [SalesBillController::class, 'customerLoyalty'])->name('sales-bills.customer-loyalty');
     Route::get('sales-bills/customer-invoices/{customer}', [SalesBillController::class, 'customerInvoices'])->name('sales-bills.customer-invoices');
     Route::post('sales-bills/quick-customer', [SalesBillController::class, 'quickCustomerStore'])->name('sales-bills.quick-customer');
+    Route::post('sales-bills/quick-item', [SalesBillController::class, 'quickItemStore'])->name('sales-bills.quick-item');
     Route::get('sales-bills/quick-customer/{customer}', [SalesBillController::class, 'quickCustomerShow'])->name('sales-bills.quick-customer-show');
     Route::match(['put', 'post'], 'sales-bills/quick-customer/{customer}', [SalesBillController::class, 'quickCustomerUpdate'])->name('sales-bills.quick-customer-update');
     Route::get('sales-bills/open-by-number/{billNumber}', [SalesBillController::class, 'openByBillNumber'])->name('sales-bills.open-by-number')->where('billNumber', '.*');
