@@ -404,6 +404,14 @@
                         </button>
                     </div>
                 </div>
+                <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="pinv-isl-show-all-suppliers">
+                        <label class="custom-control-label small font-weight-bold text-muted" for="pinv-isl-show-all-suppliers" style="cursor: pointer;">
+                            Show all suppliers' items <span class="font-weight-normal">(use if item is linked to another supplier)</span>
+                        </label>
+                    </div>
+                </div>
 
                 <!-- Loading / No-results / Hint states -->
                 <div id="pinv-isl-loading" class="text-center py-4 d-none">
@@ -1061,7 +1069,8 @@
             }
 
             let supplierId = $('#supplier_id').val() || '';
-            let cacheKey = branchId + '|' + supplierId + '|' + srch + '|' + code + '|' + expiry;
+            let showAllSuppliers = $('#pinv-isl-show-all-suppliers').is(':checked');
+            let cacheKey = branchId + '|' + (showAllSuppliers ? 'ALL' : supplierId) + '|' + srch + '|' + code + '|' + expiry;
 
             // Return cached result if available (always re-render into table)
             if (islCache[cacheKey]) {
@@ -1074,6 +1083,9 @@
             let params = { branch_id: branchId, search: srch, code: code, expiry: expiry };
             if (supplierId) {
                 params.supplier_id = supplierId;
+            }
+            if (showAllSuppliers) {
+                params.show_all_suppliers = 1;
             }
 
             $('#pinv-isl-loading').removeClass('d-none');
@@ -1140,9 +1152,15 @@
             $tbody.empty();
 
             if (items.length === 0) {
+                let suppId = $('#supplier_id').val() || '';
+                let showAll = $('#pinv-isl-show-all-suppliers').is(':checked');
+                let fallbackBtn = (suppId && !showAll)
+                    ? '<div class="mt-2"><button type="button" id="pinv-isl-btn-show-all" class="btn btn-sm btn-outline-primary font-weight-bold"><i class="fas fa-globe mr-1"></i>Search across all suppliers</button></div>'
+                    : '';
                 $('#pinv-isl-no-results').removeClass('d-none').html(
                     '<i class="fas fa-inbox fa-2x text-muted"></i>' +
-                    '<p class="mt-2 text-muted">No items found.</p>'
+                    '<p class="mt-2 mb-0 text-muted">' + (suppId && !showAll ? 'No items found for the selected supplier.' : 'No items found.') + '</p>' +
+                    fallbackBtn
                 );
                 $('#pinv-isl-count-label').text('');
                 islSelectedIdx = -1;
@@ -1150,6 +1168,7 @@
             }
 
             let html = '';
+            let activeSupplierId = $('#supplier_id').val() || '';
             items.forEach(function (it, idx) {
                 let expBadge = '<span class="text-muted">—</span>';
                 if (it.exp_date) {
@@ -1161,6 +1180,9 @@
                 let codeBadge = it.code
                     ? `<span class="badge badge-secondary px-2 py-1">${it.code}</span>`
                     : `<span class="text-muted">—</span>`;
+                let otherSuppBadge = (it.supplier_name && activeSupplierId && String(it.supplier_id || '') !== String(activeSupplierId))
+                    ? ` <span class="badge badge-light border text-muted font-weight-normal ml-1" title="Linked Supplier">${it.supplier_name}</span>`
+                    : '';
 
                 let qtyClass = it.qty <= 0 ? 'text-muted' : 'text-primary font-weight-bold';
                 let costDisplay = it.cost_price > 0 ? '₹' + parseFloat(it.cost_price).toFixed(2) : '—';
@@ -1173,7 +1195,7 @@
                         data-code="${it.code}"
                         data-batch-expiry="${it.batch_expiry_details || 'Not Required'}">
                         <td data-col-key="seq" class="align-middle text-center font-weight-bold text-muted">${idx + 1}</td>
-                        <td data-col-key="name" class="align-middle font-weight-bold text-dark">${it.name}</td>
+                        <td data-col-key="name" class="align-middle font-weight-bold text-dark">${it.name}${otherSuppBadge}</td>
                         <td data-col-key="code" class="align-middle text-center">${codeBadge}</td>
                         <td data-col-key="cost_price" class="align-middle text-right font-weight-bold text-primary">${costDisplay}</td>
                         <td data-col-key="sell_price" class="align-middle text-right font-weight-bold text-success">${sellDisplay}</td>
@@ -1196,6 +1218,19 @@
             $('#pinv-isl-count-label').text(items.length + (items.length === 100 ? '+ (showing top 100)' : '') + ' item(s) found');
             islSelectedIdx = items.length > 0 ? 0 : -1;
         }
+
+        $('#pinv-isl-show-all-suppliers').on('change', function () {
+            fetchAndRenderItems();
+        });
+
+        $(document).on('click', '#pinv-isl-btn-show-all', function () {
+            $('#pinv-isl-show-all-suppliers').prop('checked', true);
+            fetchAndRenderItems();
+        });
+
+        $('#pinvItemSearchModal').on('hidden.bs.modal', function () {
+            $('#pinv-isl-show-all-suppliers').prop('checked', false);
+        });
 
         let islModalClosing = false;
         let itemSelectedInModal = false;
@@ -1857,6 +1892,9 @@
             let params = { branch_id: branchId };
             if (supplierId) {
                 params.supplier_id = supplierId;
+            }
+            if (itemId || $('#pinv-isl-show-all-suppliers').is(':checked')) {
+                params.show_all_suppliers = 1;
             }
             if (itemId) {
                 params.item_id = itemId;

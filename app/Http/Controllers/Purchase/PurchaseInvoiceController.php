@@ -779,6 +779,7 @@ class PurchaseInvoiceController extends Controller
     {
         $branchId = (int) $this->resolveActiveBranchId($request);
         $supplierId = (int) $request->input('supplier_id', 0);
+        $showAllSuppliers = $request->boolean('show_all_suppliers');
         $search = trim((string) $request->input('search', ''));
         $expiry = trim((string) $request->input('expiry', ''));
         $code = trim((string) $request->input('code', ''));
@@ -795,7 +796,7 @@ class PurchaseInvoiceController extends Controller
         $todayIndia = Carbon::now('Asia/Kolkata')->toDateString();
         $params = [$branchId];
 
-        if ($supplierId > 0) {
+        if ($supplierId > 0 && ! $showAllSuppliers) {
             $where[] = 'i.supplier_id = ?';
             $params[] = $supplierId;
         }
@@ -896,11 +897,14 @@ class PurchaseInvoiceController extends Controller
                 COALESCE(i.batch_expiry_details, 'Not Required') AS batch_expiry_details,
                 i.shelf_life_days,
                 i.minimum_shelf_life_days,
-                COALESCE(gt.percentage, 0) AS gst_percent
+                COALESCE(gt.percentage, 0) AS gst_percent,
+                i.supplier_id,
+                COALESCE(sup.name, '') AS supplier_name
             FROM items i
             LEFT JOIN item_stocks st
                    ON st.item_id = i.id AND st.branch_id = ?
             LEFT JOIN gst_taxes gt ON gt.id = i.gst_tax_id
+            LEFT JOIN suppliers sup ON sup.id = i.supplier_id
             {$whereClause}
             ORDER BY {$orderSql}
             LIMIT {$limit}
@@ -1026,6 +1030,8 @@ class PurchaseInvoiceController extends Controller
                 'shelf_life_days' => $row->shelf_life_days ? (int) $row->shelf_life_days : null,
                 'minimum_shelf_life_days' => $row->minimum_shelf_life_days ? (int) $row->minimum_shelf_life_days : null,
                 'gst_percent' => (float) $row->gst_percent,
+                'supplier_id' => $row->supplier_id ? (int) $row->supplier_id : null,
+                'supplier_name' => $row->supplier_name ?? '',
             ];
         }
 
@@ -1039,10 +1045,11 @@ class PurchaseInvoiceController extends Controller
         $branchId = (int) $this->resolveActiveBranchId($request);
 
         $supplierId = (int) $request->input('supplier_id', 0);
+        $showAllSuppliers = $request->boolean('show_all_suppliers');
         $exactMatchOnly = $request->boolean('exact_match_only');
 
         $baseQuery = fn () => Item::where('status', true)
-            ->when($supplierId > 0, fn ($q) => $q->where('supplier_id', $supplierId))
+            ->when($supplierId > 0 && ! $showAllSuppliers && empty($itemId), fn ($q) => $q->where('supplier_id', $supplierId))
             ->with('gstTax:id,percentage');
 
         $item = null;
