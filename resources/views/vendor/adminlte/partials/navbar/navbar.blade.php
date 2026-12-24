@@ -37,7 +37,7 @@
             @php
                 $user = auth()->user();
                 $allBranches = \App\Models\Branch::where('status', true)->orderBy('id')->get();
-                $isGlobalAdmin = ! $user || $user->branch_id === null || $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $user->email === 'admin@urbanpos.com';
+                $isGlobalAdmin = ! $user || $user->branch_id === null || $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator', 'Manager']) || $user->email === 'admin@urbanpos.com';
                 if (! $isGlobalAdmin && $user->branch_id !== null) {
                     $activeBranchId = (int) $user->branch_id;
                     session(['active_branch_id' => $activeBranchId]);

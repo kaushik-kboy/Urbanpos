@@ -34,7 +34,7 @@
             </div>
             @php
                 $user = auth()->user();
-                $isGlobalAdmin = ! $user || $user->branch_id === null || $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator']) || $user->email === 'admin@urbanpos.com';
+                $isGlobalAdmin = ! $user || $user->branch_id === null || $user->hasRole(['Owner', 'Admin', 'Super Admin', 'Administrator', 'Manager']) || $user->email === 'admin@urbanpos.com';
                 $firstBrKey = ($branches instanceof \Illuminate\Support\Collection) ? $branches->keys()->first() : (is_array($branches) ? (array_key_first($branches) ?? 1) : 1);
                 $firstBrVal = ($branches instanceof \Illuminate\Support\Collection) ? $branches->first() : (is_array($branches) ? (reset($branches) ?: 'Branch') : 'Branch');
                 $activeBrId = (! $isGlobalAdmin && $user?->branch_id)

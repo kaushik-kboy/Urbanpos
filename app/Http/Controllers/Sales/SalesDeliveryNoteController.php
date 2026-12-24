@@ -357,7 +357,8 @@ class SalesDeliveryNoteController extends Controller
             : collect();
 
         $selectedCustId = old('customer_id', $existingNote?->customer_id);
-        $customers = Customer::where('status', true)->orderBy('name')->limit(20)
+        $customers = Customer::forBranch($existingNote?->branch_id ?: session('active_branch_id'))
+            ->where('status', true)->orderBy('name')->limit(20)
             ->get(['id', 'name', 'mobile'])
             ->mapWithKeys(fn ($c) => [$c->id => $c->mobile ? "{$c->name} ({$c->mobile})" : $c->name]);
         if ($selectedCustId && ! isset($customers[$selectedCustId])) {
