@@ -4745,7 +4745,7 @@
 
 {{-- Quick Item Modal (Sales Bill Create) --}}
 <div class="modal fade" id="sbQuickItemModal" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-success text-white py-2">
                 <h6 class="modal-title font-weight-bold"><i class="fas fa-plus-circle mr-1"></i> Quick Item (Local / Urgent Purchase)</h6>
@@ -4757,7 +4757,7 @@
                     <div class="form-group mb-2 position-relative">
                         <label class="small font-weight-bold mb-1">Item Name <span class="text-danger">*</span></label>
                         <input type="text" id="sbQi_name" class="form-control form-control-sm" required autocomplete="off" placeholder="Type to search existing item or enter new name...">
-                        <div id="sbQi_suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060; max-height: 200px; overflow-y: auto; top: 100%; left: 0;"></div>
+                        <div id="sbQi_suggestions" class="position-absolute w-100 bg-white border rounded shadow d-none" style="z-index: 1060; max-height: 280px; overflow-y: auto; top: 100%; left: 0;"></div>
                     </div>
                     <div class="row">
                         <div class="col-6 form-group mb-2">
@@ -4845,13 +4845,25 @@ $(function () {
                     return;
                 }
                 items.forEach(function (it) {
-                    const $a = $('<button type="button" class="list-group-item list-group-item-action py-1 px-2 small d-flex justify-content-between align-items-center"></button>');
-                    $a.append($('<span class="font-weight-bold text-dark text-truncate mr-2"></span>').text(it.name));
-                    $a.append($('<span class="badge badge-light border text-nowrap"></span>').text((it.code || '') + ' | ₹' + parseFloat(it.sell_price || 0).toFixed(2) + ' | Qty: ' + parseFloat(it.stock || 0)));
-                    $a.on('click', function () {
+                    const stk = parseFloat(it.stock || 0);
+                    const stkBadge = stk > 0
+                        ? '<span class="badge badge-success">Stock: ' + stk + '</span>'
+                        : '<span class="badge badge-danger">Stock: 0</span>';
+                    const $row = $('<div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom" style="cursor:pointer;"></div>');
+                    $row.on('mouseenter', function () { $(this).css('background-color', '#F4F7FD'); })
+                        .on('mouseleave', function () { $(this).css('background-color', ''); });
+                    const $left = $('<div></div>');
+                    $left.append($('<strong class="text-dark"></strong>').text(it.name));
+                    const $meta = $('<div class="small text-muted"></div>');
+                    $meta.append('Code: ').append($('<code></code>').text(it.item_code || it.code || '-')).append(' &bull; ' + stkBadge);
+                    $left.append($meta);
+                    const $right = $('<div class="text-right text-nowrap ml-3"></div>')
+                        .append($('<strong class="text-primary" style="font-size: 1rem;"></strong>').text('₹ ' + parseFloat(it.sell_price || 0).toFixed(2)));
+                    $row.append($left).append($right);
+                    $row.on('click', function () {
                         sbApplyQuickItemToRow(it);
                     });
-                    $box.append($a);
+                    $box.append($row);
                 });
                 $box.removeClass('d-none');
             });
