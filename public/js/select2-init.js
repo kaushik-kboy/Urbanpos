@@ -385,7 +385,9 @@ $(document).ready(function () {
         var targetVal = (!val || val === 'all' || val === '0') ? 'all' : String(val);
         var currentActive = activeBranchId || 'all';
         if (targetVal !== currentActive) {
-            syncBranchAcrossApp(targetVal, false);
+            var isEntryForm = $(this).closest('form:not([method="GET"])').length > 0 && $(this).closest('.modal').length === 0;
+            var shouldReload = isEntryForm && targetVal !== 'all';
+            syncBranchAcrossApp(targetVal, shouldReload);
         }
     });
 
