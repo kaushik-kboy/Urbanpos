@@ -3607,11 +3607,13 @@
                 const petDesc = curPet ? `${curPet.name || 'Pet'} ${curPet.breed ? '('+curPet.breed+')' : ''}` : 'Tagged';
                 $('#posActiveTaggedPetName').text(petDesc);
                 $('#posActiveTaggedPetBox').show();
+                $('#posCustPetChips').toggle(pets.length > 1);
             } else {
                 state.customer_pet_id = null;
                 $('#posTaggedPetId').val('');
                 $('#posActiveTaggedPetName').text('None');
                 $('#posActiveTaggedPetBox').hide();
+                $('#posCustPetChips').show();
             }
         } else {
             state.customer_pet_id = null;
@@ -3750,6 +3752,7 @@
             $('#posTaggedPetId').val('');
             $('.pos-pet-chip').removeClass('active btn-success text-white').addClass('btn-outline-primary');
             $('#posActiveTaggedPetBox').hide();
+            $('#posCustPetChips').show();
             $('#posPetSelectDropdown').val('');
             showNotification('Pet untagged from sale.', 'info');
         } else {
@@ -3763,6 +3766,7 @@
         $('#posTaggedPetId').val('');
         $('.pos-pet-chip').removeClass('active btn-success text-white').addClass('btn-outline-primary');
         $('#posActiveTaggedPetBox').hide();
+        $('#posCustPetChips').show();
         $('#posPetSelectDropdown').val('');
         showNotification('Pet untagged from sale.', 'info');
     });
