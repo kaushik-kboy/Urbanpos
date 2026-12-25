@@ -2265,11 +2265,18 @@
                 allow_negative_stock: allowNeg,
                 gst_percent: parseFloat(item.gst_percent || 0),
                 disc_percent: parseFloat(item.disc_percent || 0),
-                disc_amount: parseFloat(item.disc_amount || 0)
+                disc_amount: parseFloat(item.disc_amount || 0),
+                consumption_category: item.consumption_category || null,
+                default_cycle_days: item.default_cycle_days ? parseInt(item.default_cycle_days, 10) : null,
+                multiply_cycle_by_qty: item.multiply_cycle_by_qty !== undefined ? !!item.multiply_cycle_by_qty : true,
+                cycle_days: item.default_cycle_days ? parseInt(item.default_cycle_days, 10) : null,
+                cycle_source: item.default_cycle_days ? 'master' : null,
+                override_cycle_days: null
             };
             state.cart.push(newItem);
             targetIdx = state.cart.length - 1;
             renderCart();
+            scheduleConsumptionCycleRefresh();
         }
 
         state.last_added_idx = targetIdx;
@@ -2334,6 +2341,9 @@
                     ? parseInt(qtyVal, 10)
                     : '<span class="text-danger font-weight-bold">Qty</span>';
             }
+        }
+        if (!item.override_cycle_days && item.consumption_category) {
+            scheduleConsumptionCycleRefresh();
         }
 
         // Update Sell Price cell
@@ -2749,6 +2759,8 @@
                 ? `<button type="button" class="btn btn-xs btn-outline-info ml-1 px-1 py-0 font-weight-bold text-nowrap" style="font-size: 0.72rem; line-height: 1.2;" onclick="window.posEngine.chooseBatchForRow(${idx})" title="Batch: ${escapeHtml(item.batch_no)} (Click to switch batch)"><i class="fas fa-layer-group mr-1"></i>${escapeHtml(item.batch_no)}</button>`
                 : '';
 
+            const cycleBadge = buildCycleBadgeHtml(idx, item);
+
             html += `
                 <tr>
                     <td class="text-center font-weight-bold text-muted" style="width: 35px;">${idx + 1}</td>
@@ -2756,9 +2768,9 @@
                         <span class="badge badge-light border font-monospace text-dark" title="Item Code: ${escapeHtml(itemCodeDisp)} (ID: ${item.id})">${escapeHtml(itemCodeDisp)}</span>
                     </td>
                     <td>
-                        <div class="d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap">
                             <div class="font-weight-bold text-dark text-truncate" style="max-width: 210px;" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
-                            ${batchBadge}
+                            <div class="d-flex align-items-center"><span class="pos-cycle-slot" data-idx="${idx}">${cycleBadge}</span>${batchBadge}</div>
                         </div>
                     </td>
                     <td class="text-center small text-nowrap ${item.exp_date ? 'font-weight-bold text-dark' : 'text-muted'}" style="width: 105px; white-space: nowrap;">
@@ -4454,6 +4466,7 @@
 
     // Customer Loyalty & Available Coupons Load
     async function loadCustomerLoyalty(custId) {
+        scheduleConsumptionCycleRefresh();
         const badge = document.getElementById('posLoyaltyBadge');
         const couponsBox = document.getElementById('posCouponsBox');
         clearAppliedCoupon(true);
@@ -4966,7 +4979,8 @@
                 sell_price: item.sell_price,
                 mrp: item.mrp,
                 disc_percent: item.disc_percent,
-                disc_amount: item.disc_amount
+                disc_amount: item.disc_amount,
+                override_cycle_days: item.override_cycle_days ? parseInt(item.override_cycle_days, 10) : null
             })),
             payments: payments,
             tenders: payments
@@ -5615,6 +5629,96 @@
     });
 
     // Expose methods to window for inline onclick handlers
+    function buildCycleBadgeHtml(idx, item) {
+        if (!item || !item.cycle_days) return '';
+        const cls = item.override_cycle_days ? 'btn-warning text-dark' : 'btn-info text-white';
+        const src = escapeHtml(item.cycle_source || 'auto');
+        return `<button type="button" tabindex="-1" class="btn btn-xs ${cls} ml-1 px-2 py-0 font-weight-bold text-nowrap shadow-xs" style="font-size: 0.72rem; line-height: 1.35;" onclick="window.posEngine.editCycleForRow(${idx})" title="Predicted cycle (${src}): Click to adjust days">📅 Cycle: ${parseInt(item.cycle_days, 10)}d</button>`;
+    }
+
+    function updateCycleSlotInDom(idx) {
+        const slot = cartTableBody ? cartTableBody.querySelector(`.pos-cycle-slot[data-idx="${idx}"]`) : null;
+        if (slot && state.cart[idx]) {
+            slot.innerHTML = buildCycleBadgeHtml(idx, state.cart[idx]);
+        }
+    }
+
+    let _cycleRefreshTimer = null;
+    function scheduleConsumptionCycleRefresh() {
+        clearTimeout(_cycleRefreshTimer);
+        _cycleRefreshTimer = setTimeout(refreshConsumptionCycles, 150);
+    }
+
+    async function refreshConsumptionCycles() {
+        const hasTaggedItems = state.cart.some(it => !!it.consumption_category || !!it.override_cycle_days);
+        if (!hasTaggedItems || state.cart.length === 0) return;
+
+        try {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            const resp = await fetch(`${window.APP_URL || ''}/sales/sales-bills/preview-consumption-cycles`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrf
+                },
+                body: JSON.stringify({
+                    customer_id: state.customer_id || null,
+                    items: state.cart.map(c => ({
+                        item_id: c.id,
+                        qty: parseFloat(c.qty) > 0 ? parseFloat(c.qty) : 1,
+                        override_cycle_days: c.override_cycle_days || null
+                    }))
+                })
+            });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (!data.success || !Array.isArray(data.cycles)) return;
+
+            data.cycles.forEach((res, idx) => {
+                if (!state.cart[idx] || !res || !res.applicable) return;
+                if (state.cart[idx].cycle_days !== res.cycle_days || state.cart[idx].cycle_source !== res.source) {
+                    state.cart[idx].cycle_days = res.cycle_days;
+                    state.cart[idx].cycle_source = res.source;
+                    updateCycleSlotInDom(idx);
+                }
+            });
+        } catch (err) {
+            // Silent fail — cycle preview never interrupts billing
+        }
+    }
+
+    function editCycleForRow(idx) {
+        const item = state.cart[idx];
+        if (!item) return;
+
+        const currentVal = item.override_cycle_days || item.cycle_days || '';
+        const input = window.prompt(
+            `Adjust consumption cycle (days) for "${item.name}":\n(Enter number of days like 6 or 14, or leave blank to reset to auto)`,
+            currentVal
+        );
+        if (input === null) return;
+
+        const trimmed = String(input).trim();
+        if (trimmed === '') {
+            item.override_cycle_days = null;
+            item.cycle_source = 'auto';
+            refreshConsumptionCycles();
+            return;
+        }
+
+        const parsed = parseInt(trimmed, 10);
+        if (isNaN(parsed) || parsed < 1 || parsed > 365) {
+            showNotification('Please enter a valid number of days between 1 and 365.', 'warning');
+            return;
+        }
+
+        item.override_cycle_days = parsed;
+        item.cycle_days = parsed;
+        item.cycle_source = 'staff_override';
+        updateCycleSlotInDom(idx);
+    }
+
     window.lockPosScreen = lockPosScreen;
     window.unlockPosScreen = unlockPosScreen;
     window.posAddItemToCart = addItemToCart;
@@ -5626,6 +5730,7 @@
         setSalesType: setSalesType,
         setPurchaseType: setPurchaseType,
         chooseBatchForRow: chooseBatchForRow,
+        editCycleForRow: editCycleForRow,
         openAddCustomer: openAddCustomerModalWithTerm,
         focusQty: focusRowQty,
         triggerCreateCustomer: function (term) {

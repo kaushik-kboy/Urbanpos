@@ -976,6 +976,38 @@ class SalesBillController extends Controller
         ]);
     }
 
+    public function previewConsumptionCycles(Request $request): JsonResponse
+    {
+        $customerId = $request->filled('customer_id') ? $request->integer('customer_id') : null;
+        $lines = is_array($request->input('items')) ? $request->input('items') : [];
+
+        if ($lines === []) {
+            return response()->json(['success' => true, 'cycles' => []]);
+        }
+
+        $itemIds = collect($lines)->pluck('item_id')->filter()->unique()->values()->all();
+        $itemsById = Item::whereIn('id', $itemIds)->get()->keyBy('id');
+        $cycleService = app(\App\Services\Consumption\ConsumptionCycleService::class);
+
+        $results = [];
+        foreach ($lines as $idx => $line) {
+            $itemId = (int) ($line['item_id'] ?? 0);
+            $item = $itemsById[$itemId] ?? null;
+            if (! $item) {
+                $results[$idx] = ['applicable' => false];
+                continue;
+            }
+            $qty = max(1, (float) ($line['qty'] ?? 1));
+            $override = ! empty($line['override_cycle_days']) ? (int) $line['override_cycle_days'] : null;
+            $results[$idx] = $cycleService->resolveCycle($item, $customerId, $qty, $override);
+        }
+
+        return response()->json([
+            'success' => true,
+            'cycles' => $results,
+        ]);
+    }
+
     public function customerInvoices(Request $request, $customer)
     {
         if (! ($customer instanceof Customer)) {
@@ -1620,6 +1652,9 @@ class SalesBillController extends Controller
                 i.name,
                 COALESCE(i.product_type, 'Standard') AS product_type,
                 COALESCE(i.allow_negative_stock, 0) AS allow_negative_stock,
+                i.consumption_category,
+                i.default_cycle_days,
+                COALESCE(i.multiply_cycle_by_qty, 1) AS multiply_cycle_by_qty,
                 COALESCE(i.item_code, '')  AS item_code,
                 COALESCE(i.ean_upc_code, '') AS ean_upc_code,
                 COALESCE(i.part_number, '') AS part_number,
@@ -1841,6 +1876,9 @@ class SalesBillController extends Controller
                 'mrp' => (float) $row->mrp,
                 'gst_percent' => (float) $row->gst_percent,
                 'allow_negative_stock' => $isService ? true : (bool) ($row->allow_negative_stock ?? false),
+                'consumption_category' => $row->consumption_category ?? null,
+                'default_cycle_days' => !empty($row->default_cycle_days) ? (int) $row->default_cycle_days : null,
+                'multiply_cycle_by_qty' => (bool) ($row->multiply_cycle_by_qty ?? true),
             ];
         }
 
@@ -2068,6 +2106,9 @@ class SalesBillController extends Controller
                 'gst_percent' => (float) ($item->gstTax?->percentage ?? 0),
                 'batch_expiry_details' => $item->batch_expiry_details ?? 'Not Required',
                 'allow_negative_stock' => $isService ? true : (bool) ($item->allow_negative_stock ?? false),
+                'consumption_category' => $item->consumption_category,
+                'default_cycle_days' => $item->default_cycle_days ? (int) $item->default_cycle_days : null,
+                'multiply_cycle_by_qty' => (bool) ($item->multiply_cycle_by_qty ?? true),
             ],
             'other_stocks' => $otherStocks,
             'batches' => $batches,

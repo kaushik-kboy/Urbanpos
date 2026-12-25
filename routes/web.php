@@ -369,6 +369,7 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     Route::get('sales-bills/customer-search', [SalesBillController::class, 'customerSearch'])->name('sales-bills.customer-search');
     Route::get('sales-bills/customer-loyalty/{customer}', [SalesBillController::class, 'customerLoyalty'])->name('sales-bills.customer-loyalty');
     Route::post('sales-bills/preview-coupon', [SalesBillController::class, 'previewCoupon'])->middleware(['branch.access', 'permission:sales-bills.create|sales-bills.edit'])->name('sales-bills.preview-coupon');
+    Route::post('sales-bills/preview-consumption-cycles', [SalesBillController::class, 'previewConsumptionCycles'])->middleware(['branch.access', 'permission:sales-bills.create|sales-bills.edit'])->name('sales-bills.preview-consumption-cycles');
     Route::get('sales-bills/customer-invoices/{customer}', [SalesBillController::class, 'customerInvoices'])->name('sales-bills.customer-invoices');
     Route::post('sales-bills/quick-customer', [SalesBillController::class, 'quickCustomerStore'])->name('sales-bills.quick-customer');
     Route::get('sales-bills/quick-customer/{customer}', [SalesBillController::class, 'quickCustomerShow'])->name('sales-bills.quick-customer-show');
