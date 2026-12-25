@@ -17,28 +17,54 @@ class LoyaltyPointsUpdateController extends Controller
     public function index(Request $request)
     {
         $selectedCustomerId = $request->input('customer_id');
+        $search = trim((string) $request->input('search', ''));
+        $filterType = (string) $request->input('type', 'manual');
+
         $selectedCustomer = $selectedCustomerId ? Customer::find($selectedCustomerId) : null;
-        $customers = Customer::where('status', true)->orderBy('name')->limit(30)->get(['id', 'name', 'phone']);
-        if ($selectedCustomer && !$customers->contains('id', $selectedCustomer->id)) {
+        $customers = Customer::where('status', true)->orderBy('name')->limit(30)->get(['id', 'name', 'mobile', 'phone']);
+        if ($selectedCustomer && ! $customers->contains('id', $selectedCustomer->id)) {
             $customers->prepend($selectedCustomer);
         }
 
-        $query = CustomerLoyaltyPoint::with(['customer', 'creator'])
-            ->whereIn('type', ['Adjustment_Add', 'Adjustment_Deduct'])
-            ->latest();
+        $query = CustomerLoyaltyPoint::with(['customer', 'creator'])->latest();
+
+        if ($filterType === 'all') {
+            $query->whereIn('type', ['Earn', 'Redeem', 'Adjustment_Add', 'Adjustment_Deduct']);
+        } else {
+            $query->whereIn('type', ['Adjustment_Add', 'Adjustment_Deduct']);
+        }
 
         if ($request->filled('customer_id')) {
             $query->where('customer_id', $request->input('customer_id'));
         }
 
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('remarks', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%")
+                            ->orWhere('phone', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $stats = [
+            'added' => (float) CustomerLoyaltyPoint::where('type', 'Adjustment_Add')->sum('points'),
+            'deducted' => (float) CustomerLoyaltyPoint::where('type', 'Adjustment_Deduct')->sum('points'),
+            'entries' => (int) CustomerLoyaltyPoint::whereIn('type', ['Adjustment_Add', 'Adjustment_Deduct'])->count(),
+        ];
+
         $adjustments = $query->paginate(20)->withQueryString();
 
-        return view('master.loyalty-points.index', compact('customers', 'adjustments'));
+        return view('master.loyalty-points.index', compact('customers', 'adjustments', 'stats', 'search', 'filterType'));
     }
 
     public function customerPoints(Customer $customer): JsonResponse
     {
         $data = $this->loyaltyService->getCustomerLoyalty($customer);
+        $data['is_excluded'] = (bool) ($customer->exclude_from_rewards ?? false);
+        $data['mobile'] = $customer->mobile ?: ($customer->phone ?: '');
 
         return response()->json($data);
     }

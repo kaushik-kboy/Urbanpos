@@ -627,6 +627,23 @@ class SalesBillController extends Controller
             Log::warning("Failed to dispatch DispatchCouponTriggersJob for bill {$salesBill->bill_number}: ".$e->getMessage());
         }
 
+        // Non-blocking: compute 3-level consumption cycles, cancel early-repurchase reminders, & attribute conversions
+        try {
+            $cycleOverrides = ['by_line' => [], 'by_item' => []];
+            foreach ($request->input('items', []) as $idx => $line) {
+                $ovr = $line['override_cycle_days'] ?? null;
+                if (! empty($ovr) && (int) $ovr > 0) {
+                    $cycleOverrides['by_line'][$idx] = (int) $ovr;
+                    if (! empty($line['item_id'])) {
+                        $cycleOverrides['by_item'][(int) $line['item_id']] = (int) $ovr;
+                    }
+                }
+            }
+            app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->syncForBill($salesBill, $cycleOverrides);
+        } catch (\Throwable $e) {
+            Log::warning("ConsumptionScheduleEngine sync failed on bill {$salesBill->bill_number}: ".$e->getMessage());
+        }
+
         if ($request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -889,6 +906,11 @@ class SalesBillController extends Controller
             $this->ledgerPosting->reverse(SalesBill::class, $salesBill->id);
             $this->loyaltyService->reverseBillPoints($salesBill);
             $this->couponService->reverseForBill($salesBill);
+            try {
+                app(\App\Services\Consumption\ConsumptionScheduleEngine::class)->cancelForBill($salesBill);
+            } catch (\Throwable $e) {
+                Log::warning("Consumption cancel failed on bill delete {$salesBill->bill_number}: ".$e->getMessage());
+            }
             $this->auditLogger->log('cancel', $salesBill, $oldValues, null);
             $salesBill->delete();
         });

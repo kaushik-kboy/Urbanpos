@@ -398,6 +398,19 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     Route::get('aux/{module}', [SalesAuxController::class, 'renderModule'])->name('aux');
 });
 
+// Follow-Up Cockpit & Consumption Lifecycle
+Route::middleware('auth')->prefix('follow-up-cockpit')->name('follow-up-cockpit.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'index'])->name('index');
+    Route::get('/bulk-classify', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'bulkClassify'])->name('bulk-classify');
+    Route::post('/bulk-classify', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'saveBulkClassify'])->name('bulk-classify.save');
+    Route::post('/toggle-mode', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'toggleMode'])->name('toggle-mode');
+    Route::post('/run-now', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'runNow'])->name('run-now');
+    Route::post('/{reminder}/log-call', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'logCall'])->name('log-call');
+    Route::post('/{reminder}/send-whatsapp', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'sendWhatsApp'])->name('send-whatsapp');
+    Route::post('/{reminder}/snooze', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'snooze'])->name('snooze');
+    Route::post('/{reminder}/decline', [\App\Http\Controllers\Crm\FollowUpCockpitController::class, 'decline'])->name('decline');
+});
+
 Route::middleware('auth')->get('pos', [\App\Http\Controllers\Sales\SalesBillController::class, 'posTerminal'])->name('pos.terminal');
 Route::middleware('auth')->get('pos/customer-favorites/{customerId}', [\App\Http\Controllers\Sales\SalesBillController::class, 'customerFavorites'])->name('pos.customer-favorites');
 Route::middleware('auth')->post('pos/verify-pin', [\App\Http\Controllers\Pos\PosLockController::class, 'verifyPin'])->name('pos.verify-pin');

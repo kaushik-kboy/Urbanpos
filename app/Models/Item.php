@@ -17,6 +17,7 @@ class Item extends Model
         'tax_inclusive', 'batch_expiry_details', 'shelf_life_days', 'minimum_shelf_life_days',
         'allow_negative_stock', 'department_value_id', 'category_value_id', 'brand_value_id',
         'gst_tax_id', 'hsn_code', 'part_number', 'car_compatibility', 'warranty_months',
+        'consumption_category', 'pet_species', 'pack_weight_grams', 'default_cycle_days', 'multiply_cycle_by_qty',
     ];
 
     protected $casts = [
@@ -28,6 +29,9 @@ class Item extends Model
         'store_pickup' => 'boolean',
         'tax_inclusive' => 'boolean',
         'allow_negative_stock' => 'boolean',
+        'pack_weight_grams' => 'integer',
+        'default_cycle_days' => 'integer',
+        'multiply_cycle_by_qty' => 'boolean',
     ];
 
     protected static function booted(): void
