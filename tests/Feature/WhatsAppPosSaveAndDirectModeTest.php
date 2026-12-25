@@ -114,7 +114,7 @@ class WhatsAppPosSaveAndDirectModeTest extends TestCase
         ];
 
         $response = $this->actingAs($this->user)
-            ->postJson(route('sales.sales-bills.store'), $payload);
+            ->postJson(route('sales.sales-bills.store'), $payload + ['posting_key' => (string) \Illuminate\Support\Str::uuid()]);
 
         $response->assertOk()
             ->assertJsonPath('success', true)

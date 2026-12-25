@@ -28,6 +28,7 @@ use App\Http\Controllers\Master\TenderTypeController;
 use App\Http\Controllers\Master\TenderTypeValueController;
 use App\Http\Controllers\Master\UomController;
 use App\Http\Controllers\Master\BrandController;
+use App\Http\Controllers\Master\CouponController;
 use App\Http\Controllers\Purchase\PurchaseInvoiceController;
 use App\Http\Controllers\Purchase\PurchaseIndentController;
 use App\Http\Controllers\Purchase\PurchaseOrderController;
@@ -194,6 +195,16 @@ Route::middleware('auth')->prefix('master')->name('master.')->group(function () 
 
     // Loyalty Programs & Points Update
     $gatedResource('loyalty-programs', LoyaltyProgramController::class, 'loyalty-programs');
+    // Coupons & WhatsApp Offers
+    Route::middleware(['permission:loyalty-programs.create', 'branch.access'])
+        ->get('coupons/search-targets', [CouponController::class, 'searchTargets'])->name('coupons.search-targets');
+    Route::middleware(['permission:loyalty-programs.create', 'branch.access'])
+        ->get('coupons/search-customers', [CouponController::class, 'searchCustomers'])->name('coupons.search-customers');
+    $gatedResource('coupons', CouponController::class, 'loyalty-programs');
+    Route::middleware(['permission:loyalty-programs.create', 'branch.access'])
+        ->get('coupons/{coupon}/issue', [CouponController::class, 'issueForm'])->name('coupons.issue-form');
+    Route::middleware(['permission:loyalty-programs.create', 'branch.access'])
+        ->post('coupons/{coupon}/issue', [CouponController::class, 'issue'])->name('coupons.issue');
     Route::get('loyalty-points', [LoyaltyPointsUpdateController::class, 'index'])->name('loyalty-points.index');
     Route::get('loyalty-points/customer/{customer}', [LoyaltyPointsUpdateController::class, 'customerPoints'])->name('loyalty-points.customer');
     Route::middleware(['permission:loyalty-programs.create', 'branch.access'])
@@ -357,6 +368,7 @@ Route::middleware('auth')->prefix('sales')->name('sales.')->group(function () us
     Route::post('sales-bills/verify-stock', [SalesBillController::class, 'verifyStock'])->name('sales-bills.verify-stock');
     Route::get('sales-bills/customer-search', [SalesBillController::class, 'customerSearch'])->name('sales-bills.customer-search');
     Route::get('sales-bills/customer-loyalty/{customer}', [SalesBillController::class, 'customerLoyalty'])->name('sales-bills.customer-loyalty');
+    Route::post('sales-bills/preview-coupon', [SalesBillController::class, 'previewCoupon'])->middleware(['branch.access', 'permission:sales-bills.create|sales-bills.edit'])->name('sales-bills.preview-coupon');
     Route::get('sales-bills/customer-invoices/{customer}', [SalesBillController::class, 'customerInvoices'])->name('sales-bills.customer-invoices');
     Route::post('sales-bills/quick-customer', [SalesBillController::class, 'quickCustomerStore'])->name('sales-bills.quick-customer');
     Route::get('sales-bills/quick-customer/{customer}', [SalesBillController::class, 'quickCustomerShow'])->name('sales-bills.quick-customer-show');

@@ -23,3 +23,16 @@ Schedule::command('pos:backup --type=nightly')
 Schedule::command('db:backup --clean')
     ->dailyAt('23:00')
     ->timezone('Asia/Kolkata');
+
+// Daily 10:00 AM IST: 30-day & 45-day refill WhatsApp coupon reminders
+Schedule::command('coupons:send-refill-reminders')
+    ->dailyAt('10:00')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping();
+
+// Smart Anti-Spam Consumption & Health Reminders (strict 10:30 AM - 6:30 PM IST window)
+Schedule::command('consumption:send-reminders')
+    ->everyFifteenMinutes()
+    ->between('10:30', '18:30')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping();

@@ -190,6 +190,100 @@ class ChatOnClickWhatsAppService
     }
 
     /**
+     * Send an approved Meta / ChatOnClick template message with ordered body variables.
+     */
+    public function sendTemplateMessage(
+        string $phone,
+        string $templateName,
+        array $variables = [],
+        ?string $language = null,
+        ?int $branchId = null
+    ): array {
+        $this->refreshSettings($branchId);
+
+        if (empty($this->appKey) || empty($this->authKey)) {
+            return [
+                'success' => false,
+                'error'   => 'ChatOnClick API credentials (appkey / authkey) are not configured.',
+            ];
+        }
+
+        $cleanPhone = $this->sanitizePhone($phone);
+        if (!$cleanPhone) {
+            return [
+                'success' => false,
+                'error'   => 'Invalid mobile number format. Please provide a valid 10-digit number.',
+            ];
+        }
+
+        $multipart = [
+            [
+                'name'     => 'appkey',
+                'contents' => $this->appKey,
+            ],
+            [
+                'name'     => 'authkey',
+                'contents' => $this->authKey,
+            ],
+            [
+                'name'     => 'to',
+                'contents' => $cleanPhone,
+            ],
+            [
+                'name'     => 'template_name',
+                'contents' => trim($templateName),
+            ],
+            [
+                'name'     => 'language',
+                'contents' => trim((string) ($language ?: ($this->templateLang ?: 'en_US'))),
+            ],
+        ];
+
+        foreach (array_values($variables) as $var) {
+            $multipart[] = [
+                'name'     => 'variables[]',
+                'contents' => (string) $var,
+            ];
+        }
+
+        try {
+            $response = Http::asMultipart()
+                ->timeout(15)
+                ->post($this->url . '/api/whatsapp/message', $multipart);
+
+            $json = $response->json();
+
+            if ($response->successful() && ($json['success'] ?? false)) {
+                $deliveryStatus = $json['data']['status'] ?? 'sent';
+                if ($deliveryStatus === 'failed') {
+                    return [
+                        'success' => false,
+                        'error'   => 'ChatOnClick device reported delivery failed. Please verify Meta template is approved and WhatsApp device is active.',
+                    ];
+                }
+
+                return [
+                    'success' => true,
+                    'phone'   => $cleanPhone,
+                    'wamid'   => $json['data']['mid'] ?? null,
+                    'message' => "Template ({$templateName}) sent to +{$cleanPhone}",
+                ];
+            }
+
+            $errorMessage = $json['error'] ?? ($json['message'] ?? 'Failed to send WhatsApp template via ChatOnClick.');
+            return [
+                'success' => false,
+                'error'   => $errorMessage,
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'success' => false,
+                'error'   => 'Connection error: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Send arbitrary text message to a specific phone number.
      */
     public function sendTextMessage(string $phone, string $message, ?int $branchId = null): array

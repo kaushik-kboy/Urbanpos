@@ -446,6 +446,12 @@
                         </div>
                     </div>
                 </div>
+                <div class="pos-summary-line" id="posCouponDiscountRow" style="{{ isset($editBill) && ($editBill->coupon_discount ?? 0) > 0 ? '' : 'display: none;' }}">
+                    <span class="text-success font-weight-bold">
+                        <i class="fas fa-ticket-alt mr-1"></i> Coupon (<span id="posCouponCodeLabel">{{ isset($editBill) ? ($editBill->coupon_code ?? '') : '' }}</span>)
+                    </span>
+                    <span id="posCouponDiscountDisp" class="text-success font-weight-bold">- ₹ {{ isset($editBill) && ($editBill->coupon_discount ?? 0) > 0 ? number_format((float)$editBill->coupon_discount, 2) : '0.00' }}</span>
+                </div>
                 <div class="pos-summary-line">
                     <span id="posTaxLabel">{{ (isset($editBill) && $editBill->sales_type === 'Interstate') ? 'Tax (IGST Included)' : 'Tax (GST Included)' }}</span>
                     <span id="posGst" class="text-muted">₹ 0.00</span>

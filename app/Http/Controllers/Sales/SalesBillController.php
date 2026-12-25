@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\HasSorting;
 use App\Http\Controllers\Concerns\PaginatesDeep;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Master\CustomerController;
+use App\Jobs\DispatchCouponTriggersJob;
 use App\Jobs\SyncBillToFollowUpJob;
 use App\Models\Area;
 use App\Models\Branch;
@@ -13,6 +14,7 @@ use App\Models\Breed;
 use App\Models\Color;
 use App\Models\Customer;
 use App\Models\CustomerCategory;
+use App\Models\CustomerCoupon;
 use App\Models\CustomerType;
 use App\Models\DocumentSequence;
 use App\Models\Item;
@@ -36,6 +38,7 @@ use App\Services\Accounting\DocumentNumberingService;
 use App\Services\Accounting\FinancialYearGuard;
 use App\Services\Accounting\LedgerPostingService;
 use App\Services\Audit\AuditLogger;
+use App\Services\Coupons\CouponService;
 use App\Services\DynamicValidationService;
 use App\Services\GST\EInvoiceService;
 use App\Services\GST\EWayBillService;
@@ -66,6 +69,7 @@ class SalesBillController extends Controller
         private CreditLimitGuard $creditLimitGuard,
         private FinancialYearGuard $financialYearGuard,
         private LoyaltyService $loyaltyService,
+        private CouponService $couponService,
         private ChatOnClickWhatsAppService $whatsAppService,
     ) {}
 
@@ -431,6 +435,29 @@ class SalesBillController extends Controller
 
                 $totals = $this->computeTotals($lines, $data);
 
+                $couponDiscount = 0.0;
+                $couponCode = null;
+                $customerCouponId = $request->filled('customer_coupon_id') ? (int) $request->input('customer_coupon_id') : null;
+                if ($customerCouponId) {
+                    $cc = CustomerCoupon::findOrFail($customerCouponId);
+                    $channel = strtolower((string) ($data['header']['invoice_type'] ?? '')) === 'spa' ? 'spa' : 'retail';
+                    $calc = $this->couponService->calculateDiscount(
+                        $cc,
+                        (int) $data['header']['customer_id'],
+                        $lines,
+                        $channel,
+                        (float) $request->input('redeemed_loyalty_points', 0),
+                        ! empty($data['header']['branch_id']) ? (int) $data['header']['branch_id'] : null
+                    );
+                    $couponDiscount = $calc['discount'];
+                    $couponCode = $cc->unique_code;
+                    if ($couponDiscount > 0) {
+                        $totals['bill_discount'] = round($totals['bill_discount'] + $couponDiscount, 2);
+                        $totals['disc_amount'] = round($totals['disc_amount'] + $couponDiscount, 2);
+                        $totals['total'] = round(max(0, $totals['total'] - $couponDiscount), 2);
+                    }
+                }
+
                 $this->assertCreditPaymentAllowed((int) $data['header']['customer_id'], $data);
                 $this->assertCreditLimit((int) $data['header']['customer_id'], $totals['total']);
 
@@ -460,7 +487,14 @@ class SalesBillController extends Controller
                 $salesBill = SalesBill::create(array_merge($data['header'], $totals, [
                     'bill_number' => $assignedBillNumber,
                     'customer_gstin' => $customerGstin ?: null,
+                    'customer_coupon_id' => $customerCouponId,
+                    'coupon_code' => $couponCode,
+                    'coupon_discount' => $couponDiscount,
                 ]));
+
+                if ($customerCouponId) {
+                    $this->couponService->redeemForBill($customerCouponId, $salesBill);
+                }
 
                 $createdItems = $salesBill->items()->createMany($lines);
 
@@ -584,6 +618,13 @@ class SalesBillController extends Controller
             SyncBillToFollowUpJob::dispatch($salesBill->id);
         } catch (\Throwable $e) {
             Log::warning("Failed to dispatch SyncBillToFollowUpJob for bill {$salesBill->bill_number}: ".$e->getMessage());
+        }
+
+        // Auto-issue 2nd-visit / Retail<->Spa cross-sell coupons & send WhatsApp
+        try {
+            DispatchCouponTriggersJob::dispatch($salesBill->id);
+        } catch (\Throwable $e) {
+            Log::warning("Failed to dispatch DispatchCouponTriggersJob for bill {$salesBill->bill_number}: ".$e->getMessage());
         }
 
         if ($request->wantsJson()) {
@@ -847,6 +888,7 @@ class SalesBillController extends Controller
 
             $this->ledgerPosting->reverse(SalesBill::class, $salesBill->id);
             $this->loyaltyService->reverseBillPoints($salesBill);
+            $this->couponService->reverseForBill($salesBill);
             $this->auditLogger->log('cancel', $salesBill, $oldValues, null);
             $salesBill->delete();
         });
@@ -864,7 +906,52 @@ class SalesBillController extends Controller
 
     public function customerLoyalty(Customer $customer)
     {
-        return response()->json($this->loyaltyService->getCustomerLoyalty($customer));
+        $data = $this->loyaltyService->getCustomerLoyalty($customer);
+        $channel = strtolower((string) request('channel', 'retail'));
+        $branchId = request()->filled('branch_id') ? (int) request('branch_id') : null;
+        $coupons = $this->couponService->getAvailableForCustomer($customer->id, $channel, $branchId)
+            ->map(fn (CustomerCoupon $cc) => [
+                'id' => $cc->id,
+                'code' => $cc->unique_code,
+                'name' => $cc->coupon?->name,
+                'discount_label' => $cc->coupon?->formattedDiscount(),
+                'min_bill' => (float) ($cc->coupon?->min_bill_amount ?? 0),
+                'expires_at' => $cc->expires_at?->format('d M Y'),
+                'allow_with_loyalty' => (bool) ($cc->coupon?->allow_with_loyalty ?? false),
+            ])->values();
+
+        $data['available_coupons'] = $coupons;
+
+        return response()->json($data);
+    }
+
+    public function previewCoupon(Request $request)
+    {
+        $request->validate([
+            'customer_coupon_id' => ['required', 'integer', 'exists:customer_coupons,id'],
+            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'items' => ['required', 'array', 'min:1'],
+            'channel' => ['nullable', 'string'],
+            'redeemed_loyalty_points' => ['nullable', 'numeric'],
+        ]);
+
+        $cc = CustomerCoupon::findOrFail((int) $request->input('customer_coupon_id'));
+        $calc = $this->couponService->calculateDiscount(
+            $cc,
+            (int) $request->input('customer_id'),
+            $request->input('items', []),
+            strtolower((string) $request->input('channel', 'retail')),
+            (float) $request->input('redeemed_loyalty_points', 0),
+            $request->filled('branch_id') ? (int) $request->input('branch_id') : null
+        );
+
+        return response()->json([
+            'success' => true,
+            'customer_coupon_id' => $cc->id,
+            'code' => $cc->unique_code,
+            'discount' => $calc['discount'],
+            'eligible_subtotal' => $calc['eligible_subtotal'],
+        ]);
     }
 
     public function customerInvoices(Request $request, $customer)
