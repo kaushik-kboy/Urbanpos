@@ -299,6 +299,10 @@ class CouponService
 
     public function sendCouponWhatsApp(CustomerCoupon $customerCoupon, ?string $petName = null): array
     {
+        if (! config('services.coupons.auto_whatsapp_enabled', false)) {
+            return ['success' => false, 'disabled' => true, 'error' => 'Coupon WhatsApp dispatch is currently paused.'];
+        }
+
         $customerCoupon->loadMissing(['coupon', 'customer']);
         $customer = $customerCoupon->customer;
         $coupon = $customerCoupon->coupon;

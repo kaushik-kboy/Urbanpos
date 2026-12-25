@@ -33,6 +33,7 @@ class CouponAndRewardSystemTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['services.coupons.auto_whatsapp_enabled' => true]);
         User::factory()->create();
         $this->owner = User::factory()->create(['name' => 'Owner', 'email' => 'owner_coupon@example.test']);
         $this->owner->assignRole('Owner');

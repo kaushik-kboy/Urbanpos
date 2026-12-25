@@ -52,5 +52,9 @@ return [
         'allowed_ips'  => array_filter(array_map('trim', explode(',', env('INTERNAL_SYNC_ALLOWED_IPS', '127.0.0.1,::1,*')))),
     ],
 
+    'coupons' => [
+        'auto_whatsapp_enabled' => env('COUPON_AUTO_WHATSAPP_ENABLED', false),
+    ],
+
 ];
 
