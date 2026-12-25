@@ -110,6 +110,9 @@
             <div class="field-wrapper col-md-6" data-field="sms_consent" data-label="I wish to receive SMS" data-default-order="18">
                 <x-bool-select name="sms_consent" label="I wish to receive SMS" :value="$c->sms_consent ?? true" true-label="Yes" false-label="No" />
             </div>
+            <div class="field-wrapper col-md-6" data-field="exclude_from_rewards" data-label="Exclude from Rewards & Coupons" data-default-order="19">
+                <x-bool-select name="exclude_from_rewards" label="Exclude from Rewards & Coupons" :value="$c->exclude_from_rewards ?? false" true-label="Yes" false-label="No" />
+            </div>
         </div>
     </div>
 
